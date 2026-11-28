@@ -31,6 +31,9 @@ The user confirmed the elevated script completed successfully. Its final `CLEANU
 
 ## Phase 1 status
 
-This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated one-root legacy-text read slice passed its elevated end-to-end acceptance. The new binary-framed transport integration is build-verified only and still requires its updated elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
+This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated one-root legacy-text read slice passed its elevated end-to-end acceptance. The new binary-framed transport integration passed its focused elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
 
 For the new binary-framed protocol, run `run-framed-acceptance.ps1` from an elevated PowerShell session. This focused script rebuilds the service and runs only the newly added framed REQUEST/response/ACK/ERROR and WORKSPACE_ROOTS client cases; it does not repeat the prior DACL-negative, restricted-token, hard-link, or pinned-path replacement acceptance suites. It cleans up the disposable service, fixtures, and build outputs.
+
+
+The user confirmed `run-framed-acceptance.ps1` passed: framed configured-root read, unknown-root rejection, unsupported-operation ERROR, and root-ID-only WORKSPACE_ROOTS all passed; `CLEANUP_VERIFIED` confirmed all disposable artifacts absent. This acceptance remains limited to one configured root and the read/root-enumeration operations.

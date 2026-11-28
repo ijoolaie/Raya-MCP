@@ -590,3 +590,17 @@ User ran `.native-probe/broker-v2-integrated-read/run-elevated-acceptance.ps1` f
 - Cleanup verified service absent, zero broker processes, original/renamed fixtures absent, image absent, and build outputs absent (`CLEANUP_VERIFIED`).
 
 This accepts the isolated one-root legacy-text authenticated read vertical slice only. It does NOT accept the binary framed transport, dynamic multi-root configuration, or any of the 15 Local MCP operations. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Next integration gate is binary message-mode framed request/response transport in the same authenticated service process, followed by trusted multi-root config and operation-by-operation acceptance. Do not rerun this successful Elevated test unless the integrated service code or its security dependencies change.
+## 2026-11-28 binary-framed integrated Broker acceptance PASS
+
+User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` from an elevated PowerShell session after commit `2b5d1ec`. Observed evidence:
+
+- MSVC build completed for `broker-v2.c`, `relative-path.c`, `handle-chain.c`, `read-frame.c`, `root-registry.c`, service-account helper and security-negative helper.
+- Disposable service created as `NT SERVICE\RayaFsBrokerV2Integrated20261128`; fixture prepared and protected service image installed.
+- `PASS binary framed read-only configured root`.
+- `PASS binary framed unknown root rejected`.
+- `PASS known but unsupported operation rejected with ERROR frame`.
+- `PASS WORKSPACE_ROOTS exposes configured IDs only`.
+- `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` observed.
+- Cleanup completed and verified service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent (`CLEANUP_VERIFIED`).
+
+This accepts the isolated one-root binary-framed authenticated read + root-ID enumeration vertical slice only. It does not accept dynamic multi-root configuration, other filesystem operations, full async deadline/cancellation behavior in this integrated service, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not rerun this successful focused framed acceptance unless its code or security dependencies change.
