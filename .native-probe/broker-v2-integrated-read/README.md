@@ -1,7 +1,7 @@
-﻿# Broker v2 integrated pinned-root read vertical slice
+# Broker v2 integrated pinned-root read vertical slice
 
 Date: 2026-11-28
-Status: Compiles locally; elevated end-to-end acceptance is pending. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
+Status: Build and elevated end-to-end acceptance PASS. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
 
 ## What is integrated in this probe
 
@@ -27,8 +27,8 @@ Status: Compiles locally; elevated end-to-end acceptance is pending. Test-only d
 
 Run `run-elevated-acceptance.ps1` from an elevated PowerShell session. It builds this new integrated binary, creates only uniquely named disposable service/root/config/image fixtures under `C:\ProgramData`, exercises the integrated read path and DACL-negative startup checks, and invokes the matching cleanup script. It intentionally does not rerun the separate `--peer-auth-test` or `--io-cancel-test` suites whose unchanged standalone evidence already exists; the integrated request path still exercises actual peer authentication.
 
-The current ChatGPT local execution context is not elevated, so the elevated script has not been run here. Confirm all four fixture paths and the service name are absent before running. The cleanup script refuses to claim success unless the service, process, fixture directories, image, and build outputs are absent.
+The user confirmed the elevated script completed successfully. Its final `CLEANUP_VERIFIED` line confirms service absence, zero broker processes, all disposable fixture directories and image absent, and build outputs absent.
 
 ## Phase 1 status
 
-This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. It is not accepted until the new elevated end-to-end run passes. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
+This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated legacy-text one-root read slice passed its elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.

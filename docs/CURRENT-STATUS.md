@@ -576,3 +576,17 @@ The active isolated implementation branch is `phase1/filesystem-confinement-comp
 - Created `.native-probe/broker-v2-integrated-read`: the service now initializes the root registry from its already-pinned root HANDLE, performs the read through a request-scoped registry context, copies to a service-private snapshot, and reads the returned bytes from that snapshot. Build succeeded under MSVC `/W4 /WX`.
 - Elevated end-to-end acceptance for this new combined service path is pending. The current tool execution context is not elevated, so no service, ProgramData fixture, or ACL was created. `run-elevated-acceptance.ps1` is prepared to run only the new integrated path; it does not rerun the unchanged standalone peer-auth or I/O-cancellation suites.
 - This is one integrated read-only vertical slice, not all 15 operations. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+
+## 2026-11-28 — integrated Broker read Elevated acceptance PASS
+
+User ran `.native-probe/broker-v2-integrated-read/run-elevated-acceptance.ps1` from an elevated PowerShell session after commit `6da70f3`. Observed evidence:
+
+- Service created and ran as `NT SERVICE\RayaFsBrokerV2Integrated20261128`; service process ExitCode 0.
+- `PASS read-only configured root`; `PASS unknown root rejected`; `PASS unsupported operation rejected`; `PASS caller-supplied absolute path rejected`.
+- Independent config and protected root each rejected an over-broad Everyone Modify DACL and passed again after restoration.
+- Restricted-token checks denied file data write, WRITE_DAC, WRITE_OWNER, FILE_WRITE_ATTRIBUTES, directory FILE_ADD_FILE, broker image GENERIC_WRITE, and hard-link creation into the protected fixture.
+- Pinned-root acceptance completed after the configured root path was renamed/replaced with a decoy; service continued to use its pinned original root HANDLE.
+- `BROKER_V2_PINNED_ROOT_ACCEPTANCE_PASS` and `BROKER_V2_INTEGRATED_READ_ACCEPTANCE_COMPLETED` observed.
+- Cleanup verified service absent, zero broker processes, original/renamed fixtures absent, image absent, and build outputs absent (`CLEANUP_VERIFIED`).
+
+This accepts the isolated one-root legacy-text authenticated read vertical slice only. It does NOT accept the binary framed transport, dynamic multi-root configuration, or any of the 15 Local MCP operations. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Next integration gate is binary message-mode framed request/response transport in the same authenticated service process, followed by trusted multi-root config and operation-by-operation acceptance. Do not rerun this successful Elevated test unless the integrated service code or its security dependencies change.
