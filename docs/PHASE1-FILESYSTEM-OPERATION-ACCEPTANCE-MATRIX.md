@@ -1,6 +1,6 @@
 # Phase 1 filesystem operation acceptance matrix
 
-Date: 2026-11-27
+Date: 2026-11-28
 
 Status vocabulary:
 - **Research slice exists**: a test-only native primitive or operation contract exists; it is not Production acceptance.
@@ -11,9 +11,9 @@ No operation is Production-accepted by this matrix. All 15 registered production
 
 | # | Production operation/mode | Current native research evidence | Status | Required acceptance work |
 |---:|---|---|---|---|
-| 1 | workspace_roots | Test-only WORKSPACE_ROOTS operation (code 6) returns stable root IDs from configured registry; message-mode request/response and ACK path tested; no absolute paths disclosed | Partial | Bind the actual named-pipe peer PID/token/session to trusted client.policy before returning IDs; integrate the tested owner/protected-DACL validator into the real service startup; define and test policy-approved display metadata |
+| 1 | workspace_roots | Integrated test-only Broker authenticates the real named-pipe peer, loads client SID/session and root IDs from independently pinned service-owned config, validates protected root HANDLEs, and returns exactly the configured root IDs over binary frames; two-root positive and invalid-policy startup acceptance passed | Partial | Complete policy-approved display metadata/production response contract, integrate the authenticated Broker path into Local MCP dispatch only after all operations pass, and run per-operation authorization/resource/cancellation/cleanup acceptance |
 | 2 | workspace_list | Test-only workspace_list aggregate adapter enumerates each configured root through an independent identity-verified HANDLE view; bounded first page, rootId/relative names only, per-root error isolation and truncation signal | Partial | Continuation/session token and stable pagination semantics; define concurrent mutation behavior (enumeration is not a snapshot); integrate authenticated peer and root authorization; complete metadata/reparse filtering and production response contract |
-| 3 | file_read | READ_FILE opens final regular file relative to pinned parent and reads same validated HANDLE | Research slice exists | Integrate into framed transport; UTF-8/text contract; preserve 256 KiB limit; adversarial replacement/reparse/link tests |
+| 3 | file_read | Integrated test-only authenticated binary-framed Broker READ_FILE uses request-scoped registry context, reads through the validated source HANDLE, snapshots to a service-private random-name object, and returns bytes read from the validated snapshot HANDLE; two configured roots accepted | Partial | Complete production UTF-8/text and 256 KiB response contract, operation-specific mutation/race and failure tests, full async cancellation/deadline/disconnect behavior, and Local MCP dispatcher integration after the complete operation gate |
 | 4 | file_read_chunk | READ_FILE_CHUNK validates overflow-safe offset/length and exact in-file range | Research slice exists | Integrate offsetBytes/nextOffsetBytes/totalBytes/done/base64 response semantics; test file mutation and chunk continuity |
 | 5 | file_write | No native write implementation | Not started | Same-HANDLE destination identity, create-new vs explicit overwrite, bounded content, temp-file write, flush, atomic publish, cleanup and no-follow policy |
 | 6 | file_write_chunk | No native upload/session implementation | Not started | Upload ID binding, ordered offsets, 32 MiB total cap, 200 KiB chunk cap, expiry/concurrency control, temp-file ownership, final atomic publish, abort/cleanup and crash recovery |

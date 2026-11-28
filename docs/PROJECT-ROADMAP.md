@@ -1,6 +1,6 @@
 # Project Roadmap — Raya Local MCP Bridge
 
-Last updated: 2026-10-30
+Last updated: 2026-11-28
 Authority: this file is the phase sequence; CURRENT-STATUS.md is the live snapshot; HANDOFF.md is the chronological transfer record.
 
 ## Mission
@@ -331,4 +331,10 @@ ADR-0001 is accepted for isolated implementation. The Broker service identity ow
 
 ## 2026-11-28 integrated Broker read vertical slice
 
-The service/registry boundary now has an initial code integration: a secure registry can adopt already-pinned root HANDLEs without reopening configured paths. The new API duplicates inputs, validates each duplicate and exact root policy, and fails atomically. Its focused MSVC test passes 10/10. A separate integrated Broker copy uses this API and request-scoped `READ_FILE` context, then returns data only from the private snapshot. The integrated service compiles with `/W4 /WX`; elevated fixture acceptance remains pending. Next: run only this new elevated integrated acceptance, then integrate the framed protocol and trusted multi-root config before expanding operation families. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
+The service/registry boundary now has an initial code integration: a secure registry can adopt already-pinned root HANDLEs without reopening configured paths. The new API duplicates inputs, validates each duplicate and exact root policy, and fails atomically. Its focused MSVC test passes 10/10. A separate integrated Broker copy uses this API and request-scoped `READ_FILE` context, then returns data only from the private snapshot. The integrated service compiles with `/W4 /WX`; the subsequent elevated binary-framed, two-root and roots.policy negative acceptances are recorded in the 2026-11-28 entries below. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
+
+## 2026-11-28 Phase 1 scope clarification and latest evidence
+
+The binding operation-level gate is defined by `docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md` and ADR-0001: all 15 registered Local MCP filesystem operations/modes must have supported authenticated Broker implementations and pass their operation-specific acceptance criteria before Phase 1 is complete. The high-level phase map labels Phase 2 as Safe filesystem operations, which overlaps conceptually with the Phase 1 matrix. This is a documentation scope ambiguity; do not silently move any of the 15 matrix entries out of Phase 1. Until the roadmap/ADR are explicitly amended by the project owner, use the stricter, operation-specific Phase 1 acceptance gate.
+
+The 2026-11-28 elevated `run-roots-policy-negative-acceptance.ps1` run passed nine invalid-policy startup cases, restored and revalidated the valid two-root framed read/root-list slice, and verified complete cleanup. See the latest CURRENT-STATUS and HANDOFF entries and the operation acceptance matrix. This is not Phase 1 completion or Production authorization.
