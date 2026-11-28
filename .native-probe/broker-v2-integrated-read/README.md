@@ -97,7 +97,7 @@ The isolated Broker now dispatches READ_FILE_TAIL and GET_FILE_INFO after the sa
 
 
 The expanded `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` builds the native client and runs `node-broker-client-acceptance.mjs` against the disposable service before cleanup. This is the Node-to-Broker end-to-end acceptance runner; its Elevated pass is recorded below.
-- Contract divergence to resolve before acceptance: `.native-probe/broker-v2-read-ops/read-only-operation-contracts.md` currently specifies that READ_FILE_CHUNK rejects a range extending beyond EOF. This integrated probe instead clamps to the remaining bytes to preserve the existing Local MCP chunk contract. Treat clamp-at-EOF as provisional until the operation contract and its tests are formally aligned.
+- EOF contract discrepancy resolved on 2026-11-28: the research operation contract now matches the existing Local MCP behavior. The Elevated acceptance passed on 2026-11-28. It covers a short final chunk, offset exactly at EOF (empty completed response), and offset beyond EOF (rejected), with MCP tools/call through the native client and authenticated Broker. Cleanup was verified: service, broker processes, fixture, renamed fixture, image, and build outputs absent.
 
 ## 2026-11-28 Elevated Local MCP-to-Broker acceptance PASS
 

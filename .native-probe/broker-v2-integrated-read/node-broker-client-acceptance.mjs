@@ -31,6 +31,8 @@ assert.equal(atEof.nextOffsetBytes, expected.length);
 assert.equal(atEof.done, true);
 assert.equal(atEof.contentBase64, "");
 
+await assert.rejects(() => readFileChunkViaBroker({ input: file, offsetBytes: expected.length + 1, maxBytes: 1, allowedRoots: [root] }), /Broker rejected the file-read request/);
+
 const serverEntry = fileURLToPath(new URL("../../packages/raya-local-mcp/src/server.mjs", import.meta.url));
 const transport = new StdioClientTransport({
   command: process.execPath,
@@ -64,4 +66,5 @@ console.log("PASS MCP tools/call -> Local MCP handler -> native Windows client -
 console.log("PASS Broker chunk envelope carries totalBytes and requested offset");
 console.log("PASS bounded chunk and short final chunk semantics");
 console.log("PASS EOF offset returns an empty completed chunk");
+console.log("PASS offset beyond EOF rejected");
 console.log("PASS path outside Broker roots rejected before IPC");

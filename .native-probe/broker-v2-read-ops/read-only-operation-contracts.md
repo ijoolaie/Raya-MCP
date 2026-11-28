@@ -23,7 +23,7 @@ Then comes a 1–64 byte ASCII rootId and a UTF-16LE relative path. The path is 
 |---|---|---|
 | READ_FILE | Nonempty relative path; offset=0; length=0 | Reads the complete file; rejects files larger than the 256 KiB response ceiling or caller buffer |
 | GET_FILE_INFO | Nonempty relative path; offset=0; length=0 | Returns size, link count, attributes, creation/access/write timestamps, directory/reparse/delete-pending flags from the same validated file HANDLE |
-| READ_FILE_CHUNK | Nonempty relative path; length 1..256 KiB; overflow-safe offset+length | Reads exactly the requested range; range extending beyond EOF is rejected |
+| READ_FILE_CHUNK | Nonempty relative path; length 1..256 KiB; overflow-safe offset+length | Reads up to the requested length from the supplied byte offset. If the requested range reaches or crosses EOF, returns the remaining bytes (possibly zero when offset equals EOF). An offset greater than EOF is rejected. |
 | READ_FILE_TAIL | Nonempty relative path; offset=0; length 1..256 KiB | Reads up to the requested final bytes; if the file is shorter, returns the entire file |
 | LIST_DIRECTORY | Relative path may be empty; offset=0; length=0 | Pins the configured root or nested directory HANDLE; enumeration is a separate bounded page operation |
 
@@ -106,3 +106,7 @@ and negative descriptors and secure-init behavior. The test uses the current
 process SID as a synthetic service identity; it does not authenticate the actual
 service process or pipe client. Production client.policy and peer-token binding
 remain unimplemented.
+
+## 2026-11-28 READ_FILE_CHUNK EOF semantics decision
+
+The canonical contract follows the existing Raya Local MCP file_read_chunk behavior and the integrated Broker v1 response: requested length is clamped to bytes remaining at EOF; offset equal to file size returns an empty completed chunk; offset greater than file size is rejected. This is intentional compatibility behavior, not an exact-range read API. The offset-plus-length arithmetic must still be validated for overflow before filesystem access. The integrated Local MCP acceptance exercises all three EOF boundaries. Cross-request object identity/version continuity is a separate unresolved requirement and is not implied by this EOF decision.
