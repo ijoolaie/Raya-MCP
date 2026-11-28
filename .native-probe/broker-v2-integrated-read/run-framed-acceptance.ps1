@@ -33,6 +33,13 @@ try {
   if ($info.StartName -ne ('NT SERVICE\' + $svc) -or $info.State -ne 'Running') { throw "service identity/state mismatch: $($info.StartName) / $($info.State)" }
   & $exe --client-test
   if ($LASTEXITCODE -ne 0) { throw "binary framed protocol acceptance failed: $LASTEXITCODE" }
+  $repoRoot = (Resolve-Path (Join-Path $work '..\..')).Path
+  $nativeClientBuild = Join-Path $repoRoot 'packages\raya-local-mcp\native\broker-client\build.cmd'
+  & $nativeClientBuild
+  if ($LASTEXITCODE -ne 0) { throw "Node Broker client native build failed: $LASTEXITCODE" }
+  $nodeAcceptance = Join-Path $work 'node-broker-client-acceptance.mjs'
+  & node $nodeAcceptance
+  if ($LASTEXITCODE -ne 0) { throw "Node-to-Broker client acceptance failed: $LASTEXITCODE" }
   Write-Output 'BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS'
 }
 catch {

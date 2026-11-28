@@ -819,11 +819,15 @@ BOOL raya_request_context_begin(
             SetLastError(ERROR_FILE_TOO_LARGE);
             goto fail;
         }
-        if (request->operation == RAYA_OPERATION_READ_FILE_CHUNK &&
-            (context->offset > context->file_size ||
-             (ULONGLONG)context->length > context->file_size - context->offset)) {
-            SetLastError(ERROR_HANDLE_EOF);
-            goto fail;
+        if (request->operation == RAYA_OPERATION_READ_FILE_CHUNK) {
+            if (context->offset > context->file_size) {
+                SetLastError(ERROR_HANDLE_EOF);
+                goto fail;
+            }
+            /* Return the available suffix when the requested range reaches EOF. */
+            ULONGLONG remaining = context->file_size - context->offset;
+            if ((ULONGLONG)context->length > remaining)
+                context->length = (uint32_t)remaining;
         }
         context->directory_handle = parent;
     }

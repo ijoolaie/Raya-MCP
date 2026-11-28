@@ -305,7 +305,8 @@ static bool request_arguments_valid(
     case RAYA_OPERATION_GET_FILE_INFO:
         return offset == 0 && length == 0;
     case RAYA_OPERATION_READ_FILE_CHUNK:
-        return length != 0 && length <= RAYA_MAX_RESPONSE_BYTES &&
+        /* Chunk v1 reserves 16 response bytes for total size and offset. */
+        return length != 0 && length <= RAYA_MAX_RESPONSE_BYTES - 16u &&
             offset <= UINT64_MAX - (uint64_t)length;
     case RAYA_OPERATION_READ_FILE_TAIL:
         return offset == 0 && length != 0 &&

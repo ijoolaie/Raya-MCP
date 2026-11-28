@@ -136,8 +136,9 @@ BOOL raya_request_context_begin(
     RAYA_REQUEST_CONTEXT *context);
 
 /* Reads READ_FILE, READ_FILE_CHUNK or READ_FILE_TAIL using the same validated
-   file HANDLE. The request's range is checked against the opened file size and
-   the 256 KiB response limit. Calls on one context are serialized. */
+   file HANDLE. READ_FILE_CHUNK clamps its requested length to bytes remaining
+   at EOF and rejects offsets beyond EOF. All reads are bounded by the 256 KiB
+   response limit. Calls on one context are serialized. */
 BOOL raya_request_context_read(
     RAYA_REQUEST_CONTEXT *context,
     void *buffer,

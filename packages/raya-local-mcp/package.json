@@ -7,10 +7,12 @@
                     ".":  "./src/server.mjs",
                     "./advanced-tools":  "./src/advanced-tools.mjs",
                     "./format-tools":  "./src/format-tools.mjs",
-                    "./url-tools":  "./src/url-tools.mjs"
+                    "./url-tools":  "./src/url-tools.mjs",
+                    "./broker-client": "./src/broker-client.mjs"
                 },
     "files":  [
                   "src",
+                  "native",
                   "README.md"
               ],
     "engines":  {
@@ -18,7 +20,8 @@
                 },
     "scripts":  {
                     "start":  "node src/server.mjs",
-                    "start:http":  "node src/server.mjs --http"
+                    "start:http":  "node src/server.mjs --http",
+                    "build:broker-client": "cmd /d /c native\\broker-client\\build.cmd"
                 },
     "dependencies":  {
                          "@ijoolaie/mcp-core":  "0.1.0",

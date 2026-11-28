@@ -10,6 +10,7 @@ import { z } from "zod";
 import { registerAdvancedTools } from "./advanced-tools.mjs";
 import { registerFormatTools } from "./format-tools.mjs";
 import { registerUrlTools } from "./url-tools.mjs";
+import { brokerModeEnabled, MAX_BROKER_CHUNK_BYTES, readFileChunkViaBroker } from "./broker-client.mjs";
 
 const HOME = process.env.USERPROFILE || os.homedir();
 const DEFAULT_ROOTS = [
@@ -227,10 +228,13 @@ function createMcpServer() {
     if (stat.size > MAX_READ_BYTES) throw new Error("File is larger than 256 KiB; choose a smaller file.");
     return textResult(await fs.readFile(target, "utf8"));
   });
-  registerAuditedTool(server, "file_read_chunk", "Read a UTF-8 file in bounded byte chunks. Use offsetBytes from the previous response until complete.", {
+  registerAuditedTool(server, "file_read_chunk", "Read a file in bounded byte chunks. When Raya Broker mode is enabled, the operation is performed only by the authenticated Broker; use offsetBytes from the previous response until complete.", {
     path: z.string(), offsetBytes: z.number().int().min(0).optional().default(0),
-    maxBytes: z.number().int().min(1).max(MAX_READ_BYTES).optional().default(MAX_READ_BYTES)
+    maxBytes: z.number().int().min(1).max(MAX_BROKER_CHUNK_BYTES).optional().default(MAX_BROKER_CHUNK_BYTES)
   }, async ({ path: input, offsetBytes, maxBytes }) => {
+    if (brokerModeEnabled()) {
+      return textResult(await readFileChunkViaBroker({ input, offsetBytes, maxBytes, allowedRoots: ROOTS }));
+    }
     const target = checkedPath(input), stat = await fs.stat(target);
     if (!stat.isFile()) throw new Error("Path is not a file.");
     if (offsetBytes > stat.size) throw new Error("offsetBytes exceeds file size.");
