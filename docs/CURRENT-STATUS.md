@@ -560,3 +560,19 @@ $note = @'
 - Rejects extra/unknown trustees (including Everyone), duplicate ACEs, wrong client rights, wrong inheritance flags and default inherited DACLs. Secure registry initialization closes all opened root HANDLEs if any root fails validation.
 - New build-root-security-policy-tests.cmd passes 31 assertions locally. Fixture uses current process user SID as a synthetic service owner and LocalService as synthetic client; it does not prove actual service identity or authenticated pipe peer identity.
 - The CI workflow now includes the root-security policy test. Production client.policy loading and named-pipe client token/session binding remain open.
+
+## 2026-11-28 architecture decision — service-owned workspace roots
+
+The user approved ADR-0001 for isolated Phase 1 implementation: a dedicated Broker service identity owns protected workspace roots; the authorized client has direct read-only access; every mutation is Broker-mediated; trusted root/client policy is loaded from an independent service-owned config directory; unsupported operations fail closed. Read results must use service-private snapshots rather than relying on an admission-time source link-count check. This decision resolves the architecture choice, not the implementation or acceptance gates. Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO. Real workspace ACL/owner migration, persistent deployment, production handler integration, and Production release remain unauthorized.
+
+The active isolated implementation branch is `phase1/filesystem-confinement-completion-20261128` in `C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128`. The original `C:\Users\Ali\local-mcp-bridge` checkout remains untouched. Already-passing tests for unchanged commits are not to be repeated.
+
+
+## 2026-11-28 — first integrated Broker read slice (acceptance pending)
+
+- Added `raya_root_registry_init_secure_handles`: it duplicates already-pinned root HANDLEs, validates disk-directory/non-reparse/non-delete-pending state and the exact service-owner/client-read-only DACL, and publishes the registry only after all roots pass. The caller retains ownership of input HANDLEs; partial initialization closes registry-owned duplicates.
+- Added a separate focused test target. New targeted run: `PINNED_HANDLE_REGISTRY_TESTS: 10 passed, 0 failed` (MSVC x64). It covers duplicate ownership, caller-HANDLE preservation, atomic failure on a later invalid root, and invalid input HANDLE rejection.
+- One earlier bundled test invocation also ran the legacy 31 security assertions along with the 7 new assertions. This repeated historical checks because the old harness bundled them; a focused target has since been added to avoid repeats.
+- Created `.native-probe/broker-v2-integrated-read`: the service now initializes the root registry from its already-pinned root HANDLE, performs the read through a request-scoped registry context, copies to a service-private snapshot, and reads the returned bytes from that snapshot. Build succeeded under MSVC `/W4 /WX`.
+- Elevated end-to-end acceptance for this new combined service path is pending. The current tool execution context is not elevated, so no service, ProgramData fixture, or ACL was created. `run-elevated-acceptance.ps1` is prepared to run only the new integrated path; it does not rerun the unchanged standalone peer-auth or I/O-cancellation suites.
+- This is one integrated read-only vertical slice, not all 15 operations. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.

@@ -1219,3 +1219,24 @@ No Production service installation, production ACL migration, real workspace dep
 - Secure registry initialization closes all opened roots if any root fails validation. New root-security-policy test passes 31 assertions locally.
 - The fixture uses current process user SID as a synthetic service identity and LocalService as client. It does not authenticate the actual service or named-pipe peer; production client.policy loading, service identity validation and token/session binding remain open.
 - New CI step was added for this test; run all thirteen native commands and poll the new CI run after push.
+
+## 2026-11-28 Phase 1 continuation handoff — architecture approved
+
+- User approved ADR-0001: dedicated service identity owns protected workspace roots; client direct access is read-only; all mutations are Broker-mediated; client/root policy comes from an independent service-owned config directory; named-pipe identity is derived from the OS token/session; reads are returned from service-private snapshots; unsupported operations fail closed.
+- ADR: `docs/ADR-0001-service-owned-workspace-roots.md`.
+- Active isolated clone: `C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128`.
+- Active branch: `phase1/filesystem-confinement-completion-20261128`.
+- PR #20 read-operation foundation is merged into this local branch. PR #19 pinned-read/service probe files are imported selectively; the PR #19 HANDOFF conflict was intentionally not merged. The imported probe is still test-only.
+- The current service probe has actual service identity checks, independent config directory, client SID/session policy, named-pipe peer authentication and private read snapshots, but it still serves a legacy one-root text request. The read-operations harness has a multi-root registry and framed transport but is not connected to that service. This integration gap is the next implementation target.
+- No test was rerun during this continuation. Previously successful elevated acceptance and native suites remain historical evidence for their exact unchanged commits only.
+- No real workspace ACL/owner migration, production deployment, production handler integration, or changes to the original checkout were performed or authorized. Production remains NO-GO; Phase 1 remains IN PROGRESS / NOT ACCEPTED.
+
+
+## 2026-11-28 integrated read implementation checkpoint
+
+- New registry API: `raya_root_registry_init_secure_handles` in `.native-probe/broker-v2-read-ops/root-registry.c/.h`. It accepts already-pinned root HANDLEs, duplicates and validates them, keeps caller HANDLE ownership unchanged, and atomically rejects partial invalid root sets.
+- New focused test: `.native-probe/broker-v2-read-ops/build-pinned-handle-registry-focused-tests.cmd` / `pinned-handle-registry-focused-tests.c`; latest run: 10 passed, 0 failed. Do not rerun the old full root-security suite for this API.
+- New integrated service copy: `.native-probe/broker-v2-integrated-read`. It is based on the prior isolated service probe but uses unique service/fixture names. The service passes its pinned root HANDLE into the registry; `READ fixture` now reads via a request-scoped registry context and returns bytes from the service-private snapshot.
+- `build.cmd` succeeded under MSVC `/W4 /WX`. Elevated end-to-end acceptance has NOT run because this execution context is not elevated. The exact runner is `.native-probe/broker-v2-integrated-read/run-elevated-acceptance.ps1`; run it from an elevated PowerShell session. It skips unchanged standalone peer-auth and I/O-cancel suites and exercises actual peer authentication through the integrated request path.
+- This is not the final binary framed protocol integration, does not yet load a multi-root config file, and supports only one read request/root fixture. Other 14 operation modes remain unaccepted. No Production integration or real workspace migration.
+- No test was run against the original checkout. Original `C:\Users\Ali\local-mcp-bridge` remains untouched. Production remains NO-GO.

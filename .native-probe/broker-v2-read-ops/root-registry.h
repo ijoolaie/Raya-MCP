@@ -16,6 +16,11 @@ typedef struct RAYA_ROOT_CONFIG {
     const wchar_t *absolute_path;
 } RAYA_ROOT_CONFIG;
 
+typedef struct RAYA_ROOT_HANDLE_CONFIG {
+    const char *root_id;
+    HANDLE root_handle; /* Borrowed input; registry duplicates and owns its copy. */
+} RAYA_ROOT_HANDLE_CONFIG;
+
 typedef struct RAYA_ROOT_ENTRY {
     char root_id[RAYA_MAX_ROOT_ID_BYTES + 1u];
     HANDLE root_handle;
@@ -87,6 +92,15 @@ BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid)
 BOOL raya_root_registry_init_secure(
     RAYA_ROOT_REGISTRY *registry,
     const RAYA_ROOT_CONFIG *configs,
+    size_t config_count,
+    PSID service_sid,
+    PSID client_sid);
+/* Initializes from already pinned root HANDLEs. Inputs remain caller-owned;
+   the registry duplicates each HANDLE and validates the duplicate's type,
+   reparse/delete state, owner and exact protected DACL before publication. */
+BOOL raya_root_registry_init_secure_handles(
+    RAYA_ROOT_REGISTRY *registry,
+    const RAYA_ROOT_HANDLE_CONFIG *configs,
     size_t config_count,
     PSID service_sid,
     PSID client_sid);

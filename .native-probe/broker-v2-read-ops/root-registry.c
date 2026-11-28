@@ -353,6 +353,86 @@ BOOL raya_root_registry_init_secure(
     }
     return TRUE;
 }
+BOOL raya_root_registry_init_secure_handles(
+    RAYA_ROOT_REGISTRY *registry,
+    const RAYA_ROOT_HANDLE_CONFIG *configs,
+    size_t config_count,
+    PSID service_sid,
+    PSID client_sid)
+{
+    if (registry == NULL || configs == NULL || config_count == 0 ||
+        config_count > RAYA_ROOT_REGISTRY_MAX_ROOTS ||
+        service_sid == NULL || client_sid == NULL ||
+        !IsValidSid(service_sid) || !IsValidSid(client_sid)) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    memset(registry, 0, sizeof(*registry));
+    InitializeSRWLock(&registry->lock);
+
+    for (size_t i = 0; i < config_count; ++i) {
+        size_t id_length;
+        HANDLE duplicate = NULL;
+        FILE_ATTRIBUTE_TAG_INFO tag_info;
+        FILE_STANDARD_INFO standard_info;
+
+        if (configs[i].root_id == NULL || configs[i].root_handle == NULL ||
+            configs[i].root_handle == INVALID_HANDLE_VALUE) {
+            SetLastError(ERROR_INVALID_PARAMETER);
+            goto fail;
+        }
+        id_length = bounded_root_id_length(configs[i].root_id);
+        if (!root_id_is_valid(configs[i].root_id, id_length)) {
+            SetLastError(ERROR_INVALID_NAME);
+            goto fail;
+        }
+        for (size_t j = 0; j < registry->count; ++j) {
+            if (strcmp(registry->entries[j].root_id, configs[i].root_id) == 0) {
+                SetLastError(ERROR_DUP_NAME);
+                goto fail;
+            }
+        }
+        if (!DuplicateHandle(GetCurrentProcess(), configs[i].root_handle,
+                GetCurrentProcess(), &duplicate, 0, FALSE, DUPLICATE_SAME_ACCESS))
+            goto fail;
+        if (GetFileType(duplicate) != FILE_TYPE_DISK ||
+            !GetFileInformationByHandleEx(duplicate, FileAttributeTagInfo,
+                &tag_info, sizeof(tag_info)) ||
+            !GetFileInformationByHandleEx(duplicate, FileStandardInfo,
+                &standard_info, sizeof(standard_info)) ||
+            (tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+            (tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+            !standard_info.Directory || standard_info.DeletePending ||
+            !raya_validate_root_security(duplicate, service_sid, client_sid)) {
+            DWORD error = GetLastError();
+            CloseHandle(duplicate);
+            SetLastError(error == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error);
+            goto fail;
+        }
+        memcpy(registry->entries[registry->count].root_id,
+            configs[i].root_id, id_length);
+        registry->entries[registry->count].root_id[id_length] = '\0';
+        registry->entries[registry->count].root_handle = duplicate;
+        ++registry->count;
+    }
+
+    registry->initialized = true;
+    return TRUE;
+
+fail:
+    for (size_t i = 0; i < registry->count; ++i) {
+        HANDLE root = registry->entries[i].root_handle;
+        if (root != NULL && root != INVALID_HANDLE_VALUE)
+            (void)CloseHandle(root);
+    }
+    memset(registry->entries, 0, sizeof(registry->entries));
+    registry->count = 0;
+    registry->active_contexts = 0;
+    registry->initialized = false;
+    registry->closing = false;
+    return FALSE;
+}
 BOOL raya_root_registry_encode_root_ids(
     RAYA_ROOT_REGISTRY *registry,
     uint8_t *payload,

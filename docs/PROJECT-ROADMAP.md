@@ -323,3 +323,12 @@ CI run #63 for d74c23c is fully green. The new helper and its CI step are being 
 ## 2026-11-27 latest WORKSPACE_ROOTS update
 
 The root discovery contract now has a rootless operation code 6. Its request contains no rootId or path; the test registry returns only stable root IDs, not absolute paths. The message-mode pipe harness now exercises the request and bounded framed response with ACKs. Local counts: root registry/request contexts 72; REQUEST/ERROR contracts 69; directory enumeration 39 (four optional symlink assertions unavailable locally); message-pipe transport 123. All eleven native test commands pass locally. These latest changes are still uncommitted/unpushed; remote CI green status applies only to earlier head 78c87be. Production dispatch, async deadlines, caller identity, owner/DACL checks and all 15 operation-family acceptances remain outstanding. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
+
+## Phase 1 architecture decision — 2026-11-28
+
+ADR-0001 is accepted for isolated implementation. The Broker service identity owns protected roots and the independent trusted configuration directory. Clients receive read-only access; all writes are mediated by the Broker. The Broker authenticates the named-pipe peer from its OS token/session, loads root IDs and client identity only from service-owned configuration, pins roots/descendants by HANDLE, and fails closed for unsupported operations. Read responses use service-private snapshots. This does not mark Phase 1 complete: all registered filesystem operations still require one integrated authenticated service path and per-operation acceptance. No real workspace migration or Production deployment is authorized.
+
+
+## 2026-11-28 integrated Broker read vertical slice
+
+The service/registry boundary now has an initial code integration: a secure registry can adopt already-pinned root HANDLEs without reopening configured paths. The new API duplicates inputs, validates each duplicate and exact root policy, and fails atomically. Its focused MSVC test passes 10/10. A separate integrated Broker copy uses this API and request-scoped `READ_FILE` context, then returns data only from the private snapshot. The integrated service compiles with `/W4 /WX`; elevated fixture acceptance remains pending. Next: run only this new elevated integrated acceptance, then integrate the framed protocol and trusted multi-root config before expanding operation families. Phase 1 remains IN PROGRESS / NOT ACCEPTED.

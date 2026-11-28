@@ -162,7 +162,8 @@ done:
 static HANDLE open_policy_directory(const wchar_t *path)
 {
     return CreateFileW(path,
-        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES |
+            READ_CONTROL | SYNCHRONIZE,
         FILE_SHARE_READ, NULL, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
 }
@@ -398,6 +399,53 @@ int main(void)
             RAYA_ROOT_CONFIG config = { "untrusted", paths[1] };
             CHECK("secure registry init rejects overbroad root DACL",
                 !raya_root_registry_init_secure(&registry, &config, 1,
+                    sids.service, sids.client) &&
+                !registry.initialized && registry.count == 0);
+        }
+        {
+            RAYA_ROOT_REGISTRY registry = { 0 };
+            HANDLE original = open_policy_directory(paths[0]);
+            RAYA_ROOT_HANDLE_CONFIG config = { "pinned", original };
+            CHECK("open already-pinned root HANDLE for registry adoption",
+                original != INVALID_HANDLE_VALUE);
+            CHECK("secure registry duplicates and accepts pinned root HANDLE",
+                original != INVALID_HANDLE_VALUE &&
+                raya_root_registry_init_secure_handles(&registry, &config, 1,
+                    sids.service, sids.client));
+            CHECK("registry owns a distinct duplicate HANDLE",
+                registry.initialized && registry.count == 1 &&
+                registry.entries[0].root_handle != original);
+            CHECK("closing registry preserves caller-owned pinned HANDLE",
+                raya_root_registry_close(&registry) &&
+                GetFileType(original) == FILE_TYPE_DISK);
+            if (original != INVALID_HANDLE_VALUE)
+                CloseHandle(original);
+        }
+
+        {
+            RAYA_ROOT_REGISTRY registry = { 0 };
+            HANDLE valid = open_policy_directory(paths[0]);
+            HANDLE invalid = open_policy_directory(paths[1]);
+            RAYA_ROOT_HANDLE_CONFIG configs[2] = {
+                { "first", valid }, { "second", invalid }
+            };
+            CHECK("atomic pinned-handle registry rejects a later invalid root",
+                valid != INVALID_HANDLE_VALUE && invalid != INVALID_HANDLE_VALUE &&
+                !raya_root_registry_init_secure_handles(&registry, configs, 2,
+                    sids.service, sids.client) &&
+                !registry.initialized && registry.count == 0);
+            CHECK("failed pinned-handle init preserves both borrowed HANDLEs",
+                GetFileType(valid) == FILE_TYPE_DISK &&
+                GetFileType(invalid) == FILE_TYPE_DISK);
+            if (valid != INVALID_HANDLE_VALUE) CloseHandle(valid);
+            if (invalid != INVALID_HANDLE_VALUE) CloseHandle(invalid);
+        }
+
+        {
+            RAYA_ROOT_REGISTRY registry = { 0 };
+            RAYA_ROOT_HANDLE_CONFIG config = { "invalid", INVALID_HANDLE_VALUE };
+            CHECK("pinned-handle registry rejects invalid borrowed HANDLE",
+                !raya_root_registry_init_secure_handles(&registry, &config, 1,
                     sids.service, sids.client) &&
                 !registry.initialized && registry.count == 0);
         }
