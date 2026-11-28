@@ -689,7 +689,8 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
     ZeroMemory(&context, sizeof(context));
     if (request == NULL || data == NULL || length == NULL ||
         (request->operation != RAYA_OPERATION_READ_FILE &&
-         request->operation != RAYA_OPERATION_READ_FILE_CHUNK)) {
+         request->operation != RAYA_OPERATION_READ_FILE_CHUNK &&
+         request->operation != RAYA_OPERATION_READ_FILE_TAIL)) {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
@@ -712,6 +713,40 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
     ok = TRUE;
 done:
     if (source != NULL) HeapFree(GetProcessHeap(), 0, source);
+    if (context_started && !raya_request_context_close(&context)) ok = FALSE;
+    return ok;
+}
+static BOOL get_file_info_payload_from_registry(const raya_request *request, BYTE *data, DWORD *length)
+{
+    RAYA_REQUEST_CONTEXT context;
+    RAYA_FILE_INFO info;
+    BOOL context_started = FALSE, ok = FALSE;
+    DWORD flags = 0;
+    ZeroMemory(&context, sizeof(context));
+    if (request == NULL || data == NULL || length == NULL ||
+        request->operation != RAYA_OPERATION_GET_FILE_INFO) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!raya_request_context_begin(&g_root_registry, request, (ULONGLONG)-1, &context))
+        return FALSE;
+    context_started = TRUE;
+    if (!raya_request_context_get_file_info(&context, &info))
+        goto done;
+    /* Wire v1: size:u64, links:u64, attributes:u32, three FILETIMEs, flags:u32. */
+    memcpy(data, &info.size, sizeof(info.size));
+    memcpy(data + 8u, &info.link_count, sizeof(info.link_count));
+    memcpy(data + 16u, &info.attributes, sizeof(info.attributes));
+    memcpy(data + 20u, &info.creation_time, sizeof(info.creation_time));
+    memcpy(data + 28u, &info.last_access_time, sizeof(info.last_access_time));
+    memcpy(data + 36u, &info.last_write_time, sizeof(info.last_write_time));
+    if (info.directory) flags |= 1u;
+    if (info.reparse_point) flags |= 2u;
+    if (info.delete_pending) flags |= 4u;
+    memcpy(data + 44u, &flags, sizeof(flags));
+    *length = 48u;
+    ok = TRUE;
+done:
     if (context_started && !raya_request_context_close(&context)) ok = FALSE;
     return ok;
 }
@@ -968,13 +1003,22 @@ static void serve_one(HANDLE pipe, PSID expected, DWORD session)
         (void)send_response_frames(pipe, roots, (DWORD)roots_length);
         return;
     }
-    if (request.operation != RAYA_OPERATION_READ_FILE && request.operation != RAYA_OPERATION_READ_FILE_CHUNK) {
+    if (request.operation == RAYA_OPERATION_GET_FILE_INFO) {
+        if (!get_file_info_payload_from_registry(&request, data, &length)) {
+            request_error = GetLastError();
+            (void)send_error_frame(pipe, map_request_error(request_error));
+            return;
+        }
+    } else if (request.operation == RAYA_OPERATION_READ_FILE ||
+               request.operation == RAYA_OPERATION_READ_FILE_CHUNK ||
+               request.operation == RAYA_OPERATION_READ_FILE_TAIL) {
+        if (!read_payload_from_registry(&request, data, &length)) {
+            request_error = GetLastError();
+            (void)send_error_frame(pipe, map_request_error(request_error));
+            return;
+        }
+    } else {
         (void)send_error_frame(pipe, RAYA_ERROR_UNSUPPORTED_OPERATION);
-        return;
-    }
-    if (!read_payload_from_registry(&request, data, &length)) {
-        request_error = GetLastError();
-        (void)send_error_frame(pipe, map_request_error(request_error));
         return;
     }
     (void)send_response_frames(pipe, data, length);
@@ -1096,6 +1140,7 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
     if (root_id != NULL && strcpy_s(request.root_id, sizeof(request.root_id), root_id) != 0) ok = FALSE;
     if (path != NULL && wcscpy_s(request.relative_path, ARRAYSIZE(request.relative_path), path) != 0) ok = FALSE;
     if (operation == RAYA_OPERATION_READ_FILE_CHUNK) { request.offset = 7u; request.length = 13u; }
+    if (operation == RAYA_OPERATION_READ_FILE_TAIL) { request.length = 16u; }
     if (ok) ok = client_send_request(&request);
     raya_response_rx_init(&rx);
     while (ok) {
@@ -1130,6 +1175,19 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
             size_t expected_length = (root_id != NULL && strcmp(root_id, "archive") == 0) ? sizeof(expected_payload2) - 1u : sizeof(expected_payload) - 1u;
             if (operation == RAYA_OPERATION_READ_FILE_CHUNK) {
                 ok = rx.ended && payload_length == 13u && memcmp(payload, expected + 7u, 13u) == 0;
+            } else if (operation == RAYA_OPERATION_READ_FILE_TAIL) {
+                ok = rx.ended && payload_length == 16u && memcmp(payload, expected + expected_length - 16u, 16u) == 0;
+            } else if (operation == RAYA_OPERATION_GET_FILE_INFO) {
+                ULONGLONG metadata_size = 0, metadata_links = 0;
+                DWORD metadata_attributes = 0, metadata_flags = 0;
+                if (payload_length == 48u) {
+                    memcpy(&metadata_size, payload, sizeof(metadata_size));
+                    memcpy(&metadata_links, payload + 8u, sizeof(metadata_links));
+                    memcpy(&metadata_attributes, payload + 16u, sizeof(metadata_attributes));
+                    memcpy(&metadata_flags, payload + 44u, sizeof(metadata_flags));
+                }
+                ok = rx.ended && payload_length == 48u && metadata_size == expected_length &&
+                    metadata_links == 1u && metadata_attributes == FILE_ATTRIBUTE_NORMAL && metadata_flags == 0u;
             } else {
                 ok = rx.ended && payload_length == expected_length && memcmp(payload, expected, expected_length) == 0;
             }
@@ -1150,13 +1208,17 @@ static int client_test(void)
     wprintf(L"%ls binary framed read-only second configured root\n", b ? L"PASS" : L"FAIL");
     BOOL chunk = client_case(RAYA_OPERATION_READ_FILE_CHUNK, "fixture", L"payload.txt", 0, TRUE, FALSE);
     wprintf(L"%ls binary framed bounded file chunk\n", chunk ? L"PASS" : L"FAIL");
+    BOOL tail = client_case(RAYA_OPERATION_READ_FILE_TAIL, "fixture", L"payload.txt", 0, TRUE, FALSE);
+    wprintf(L"%ls binary framed bounded file tail\\n", tail ? L"PASS" : L"FAIL");
+    BOOL metadata = client_case(RAYA_OPERATION_GET_FILE_INFO, "fixture", L"payload.txt", 0, TRUE, FALSE);
+    wprintf(L"%ls binary framed regular-file metadata\\n", metadata ? L"PASS" : L"FAIL");
     BOOL unknown = client_case(RAYA_OPERATION_READ_FILE, "unknown", L"payload.txt", RAYA_ERROR_NOT_FOUND, FALSE, FALSE);
     wprintf(L"%ls binary framed unknown root rejected\n", unknown ? L"PASS" : L"FAIL");
     BOOL c = client_case(RAYA_OPERATION_LIST_DIRECTORY, "fixture", L"", RAYA_ERROR_UNSUPPORTED_OPERATION, FALSE, FALSE);
     wprintf(L"%ls known but unsupported operation rejected with ERROR frame\\n", c ? L"PASS" : L"FAIL");
     BOOL d = client_case(RAYA_OPERATION_WORKSPACE_ROOTS, NULL, NULL, 0, FALSE, TRUE);
     wprintf(L"%ls WORKSPACE_ROOTS exposes exactly two configured IDs\n", d ? L"PASS" : L"FAIL");
-    return a && b && chunk && unknown && c && d ? 0 : 2;
+    return a && b && chunk && tail && metadata && unknown && c && d ? 0 : 2;
 }
 
 static int io_cancel_test(void)

@@ -678,3 +678,11 @@ User ran .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 eleva
 - CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent
 
 This closes the Elevated runtime gate for the isolated Broker READ_FILE_CHUNK vertical slice only. The Local MCP production offsetBytes/nextOffsetBytes/totalBytes/done/base64 mapping, cross-request chunk continuity/mutation semantics, dispatcher integration, and remaining operation acceptance are still open. No production acceptance is implied.
+## 2026-11-28 — framed READ_FILE_TAIL and GET_FILE_INFO implementation (Elevated acceptance pending)
+
+- Added authenticated Broker dispatch for READ_FILE_TAIL. It uses the existing request-scoped validated regular-file HANDLE, bounded byte-suffix read (request.length <= 256 KiB), service-private snapshot, and framed response/ACK transport. The client acceptance runner requests the final 16 bytes and compares them exactly.
+- Added authenticated Broker dispatch for GET_FILE_INFO. It serializes a fixed 48-byte record from the same validated regular-file HANDLE: size, link count, attributes, creation/access/write FILETIMEs, and directory/reparse/delete-pending flags. Metadata requests are not artificially limited by the 256 KiB content-read cap. The client acceptance runner validates fixture size, one link, normal attributes, and clear flags.
+- MSVC x64 `/W4 /WX` build passed after these changes. `npm run lint`, `npm test` and `git diff --check` passed.
+- Elevated framed runtime acceptance has not yet been run because the connected PowerShell process is not elevated. The updated `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` includes both new cases; do not mark either operation accepted until the user-run script passes and cleanup is verified.
+- Scope limitations remain: READ_FILE_TAIL is currently byte-suffix semantics, not production line-count/UTF-8-boundary semantics; GET_FILE_INFO currently admits regular files only, not directories/reparse entries. `read_multiple_files` still has no native batch request/response contract and remains unintegrated. The Node Local MCP dispatcher is not connected to this test-only Broker, and no path-based fallback or Production integration was added.
+- Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
