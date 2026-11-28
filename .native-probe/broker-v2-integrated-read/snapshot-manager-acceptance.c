@@ -102,24 +102,22 @@ static DWORD WINAPI race_close_thread(void *parameter) {
 }
 
 static BOOL protected_acl(const wchar_t *path, PSID service_sid) {
-    PSID owner = NULL, system_sid = NULL, admin_sid = NULL;
+    PSID owner = NULL, system_sid = NULL;
     PACL dacl = NULL;
     PSECURITY_DESCRIPTOR descriptor = NULL;
     SECURITY_DESCRIPTOR_CONTROL control = 0;
     DWORD revision = 0;
     SID_IDENTIFIER_AUTHORITY nt_authority = SECURITY_NT_AUTHORITY;
-    BOOL seen_system = FALSE, seen_service = FALSE, seen_admin = FALSE;
+    BOOL seen_system = FALSE, seen_service = FALSE;
     BOOL ok = FALSE;
     if (GetNamedSecurityInfoW((LPWSTR)path, SE_FILE_OBJECT,
             OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
             &owner, NULL, &dacl, NULL, &descriptor) != ERROR_SUCCESS ||
         !GetSecurityDescriptorControl(descriptor, &control, &revision) ||
         !(control & SE_DACL_PROTECTED) || owner == NULL || !EqualSid(owner, service_sid) ||
-        dacl == NULL || dacl->AceCount != 3 ||
+        dacl == NULL || dacl->AceCount != 2 ||
         !AllocateAndInitializeSid(&nt_authority, 1, SECURITY_LOCAL_SYSTEM_RID,
-            0,0,0,0,0,0,0, &system_sid) ||
-        !AllocateAndInitializeSid(&nt_authority, 2, SECURITY_BUILTIN_DOMAIN_RID,
-            DOMAIN_ALIAS_RID_ADMINS,0,0,0,0,0,0, &admin_sid))
+            0,0,0,0,0,0,0, &system_sid))
         goto done;
     for (DWORD i = 0; i < dacl->AceCount; ++i) {
         void *raw = NULL;
@@ -131,13 +129,11 @@ static BOOL protected_acl(const wchar_t *path, PSID service_sid) {
         if (ace->Mask != FILE_ALL_ACCESS) goto done;
         if (EqualSid(sid, system_sid)) seen_system = TRUE;
         else if (EqualSid(sid, service_sid)) seen_service = TRUE;
-        else if (EqualSid(sid, admin_sid)) seen_admin = TRUE;
         else goto done;
     }
-    ok = seen_system && seen_service && seen_admin;
+    ok = seen_system && seen_service;
 done:
     if (system_sid) FreeSid(system_sid);
-    if (admin_sid) FreeSid(admin_sid);
     if (descriptor) LocalFree(descriptor);
     return ok;
 }
@@ -282,12 +278,28 @@ int wmain(void) {
         "restore source fixture for quota and resource tests");
 
 
-    /* Two snapshots per SID/session; eight total across four identities. */
+    /* Two snapshots per SID across sessions; eight total across four SIDs. */
     identities[0] = client;
     if (!ConvertStringSidToSidW(L"S-1-5-21-111-222-333-445", &identities[1]) ||
         !ConvertStringSidToSidW(L"S-1-5-21-111-222-333-446", &identities[2]) ||
         !ConvertStringSidToSidW(L"S-1-5-21-111-222-333-447", &identities[3]))
         goto cleanup;
+    BYTE per_client_tokens[2][32];
+    ZeroMemory(per_client_tokens, sizeof(per_client_tokens));
+    ULONGLONG per_client_sizes[2] = {0, 0};
+    check(create_one(&manager, source_path, client, 20,
+        per_client_tokens[0], &per_client_sizes[0]) &&
+        create_one(&manager, source_path, client, 20,
+        per_client_tokens[1], &per_client_sizes[1]),
+        "per-client quota allows two snapshots in one session");
+    BYTE third_session_token[32];
+    ULONGLONG third_session_size = 0;
+    check(!create_one(&manager, source_path, client, 21,
+        third_session_token, &third_session_size),
+        "per-client quota is shared across logon sessions");
+    check(raya_snapshot_close(&manager, per_client_tokens[0], client, 20, "fixture") &&
+        raya_snapshot_close(&manager, per_client_tokens[1], client, 20, "fixture"),
+        "close per-client quota fixtures");
     BOOL quota_ok = TRUE;
     for (DWORD i = 0; i < 4; ++i) {
         for (DWORD j = 0; j < 2; ++j) {

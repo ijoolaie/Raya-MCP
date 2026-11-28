@@ -94,7 +94,7 @@ static BOOL create_relative(
     if (!nt || parent == INVALID_HANDLE_VALUE ||
         !ConvertSidToStringSidW(service_sid, &sid_text)) goto done;
     if (_snwprintf_s(sddl, ARRAYSIZE(sddl), _TRUNCATE,
-            L"O:%lsD:P(A;;FA;;;SY)(A;;FA;;;%ls)(A;;FA;;;BA)",
+            L"O:%lsD:P(A;;FA;;;SY)(A;;FA;;;%ls)",
             sid_text, sid_text) < 0 ||
         !ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl, SDDL_REVISION_1, &sd, NULL)) goto done;
@@ -259,14 +259,15 @@ BOOL raya_snapshot_create(
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
+    SecureZeroMemory(token_out, RAYA_SNAPSHOT_TOKEN_BYTES);
+    *size_out = 0;
     AcquireSRWLockExclusive(&m->lock);
     if (m->closing) { SetLastError(ERROR_OPERATION_ABORTED); goto done; }
     reap_locked(m, GetTickCount64());
     for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
         RAYA_READ_SNAPSHOT_ENTRY *current = m->entries[i];
         if (current == NULL) { if (free_slot == RAYA_SNAPSHOT_MAX_COUNT) free_slot = i; }
-        else if (current->session_id == session &&
-            current->client_sid_length == GetLengthSid(client_sid) &&
+        else if (current->client_sid_length == GetLengthSid(client_sid) &&
             EqualSid((PSID)current->client_sid, client_sid)) ++client_count;
     }
     if (free_slot == RAYA_SNAPSHOT_MAX_COUNT ||
@@ -396,6 +397,7 @@ BOOL raya_snapshot_read(
         return FALSE;
     }
     *bytes_read = 0;
+    *total_size = 0;
     AcquireSRWLockExclusive(&m->lock);
     if (m->closing) { SetLastError(ERROR_OPERATION_ABORTED); goto done; }
     if (!hash_token(m, token, digest)) goto done;
