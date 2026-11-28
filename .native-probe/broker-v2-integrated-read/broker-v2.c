@@ -17,6 +17,7 @@
 #define SERVICE_NAME L"RayaFsBrokerV2Integrated20261128"
 #define SERVICE_ACCOUNT L"NT SERVICE\\" SERVICE_NAME
 #define ROOT_PATH L"C:\\ProgramData\\RayaFsBrokerV2IntegratedRoot-20261128"
+#define ROOT2_PATH L"C:\\ProgramData\\RayaFsBrokerV2IntegratedRoot2-20261128"
 #define ROOT_OLD_PATH L"C:\\ProgramData\\RayaFsBrokerV2IntegratedRoot-20261128-original"
 #define OLD_PAYLOAD_PATH ROOT_OLD_PATH L"\\payload.txt"
 #define PAYLOAD_PATH ROOT_PATH L"\\payload.txt"
@@ -226,13 +227,16 @@ static BOOL prepare_fixture(void){
     if(!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&tok)||
        !set_privilege(tok,SE_RESTORE_NAME))goto done;
     if(!CreateDirectoryW(ROOT_PATH,&sa)){err(L"CreateDirectory fixture",GetLastError());goto done;}
+    if(!CreateDirectoryW(ROOT2_PATH,&sa)){err(L"CreateDirectory second fixture",GetLastError());goto done;}
     if(!ConvertSidToStringSidW(user,&sidtext))goto done;
     char policy[256];int pn=_snprintf_s(policy,sizeof(policy),_TRUNCATE,"%ls\n%lu\n",sidtext,(unsigned long)session);
     if(pn<=0)goto done;
     const char payload[]="Raya isolated Broker v2 pinned-root read-only fixture\n";
-    const char roots_policy[]="fixture|RayaFsBrokerV2IntegratedRoot-20261128\n";
+    const char payload2[]="Raya isolated Broker v2 second configured root\n";
+    const char roots_policy[]="fixture|RayaFsBrokerV2IntegratedRoot-20261128\narchive|RayaFsBrokerV2IntegratedRoot2-20261128\n";
     if(!create_config_directory(svc,sys,admins,policy,(DWORD)pn,roots_policy,(DWORD)(sizeof(roots_policy)-1))||
-       !write_file_secure(PAYLOAD_PATH,payload,(DWORD)(sizeof(payload)-1),&sa))goto done;
+       !write_file_secure(PAYLOAD_PATH,payload,(DWORD)(sizeof(payload)-1),&sa)||
+       !write_file_secure(ROOT2_PATH L"\\payload.txt",payload2,(DWORD)(sizeof(payload2)-1),&sa))goto done;
     wprintf(L"FIXTURE_READY session=%lu\n",session);ok=TRUE;
 done:
     if(tok)CloseHandle(tok);if(sidtext)LocalFree(sidtext);if(sd)LocalFree(sd);if(acl)LocalFree(acl);
@@ -1052,6 +1056,8 @@ static BOOL cleanup_fixture(void){
     if(GetFileAttributesW(CONFIG_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(CONFIG_PATH,TRUE,user))goto done;
     if(GetFileAttributesW(PAYLOAD_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(PAYLOAD_PATH,FALSE,user))goto done;
     if(GetFileAttributesW(ROOT_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT_PATH,TRUE,user))goto done;
+    if(GetFileAttributesW(ROOT2_PATH L"\\payload.txt")!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT2_PATH L"\\payload.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT2_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT2_PATH,TRUE,user))goto done;
     if(GetFileAttributesW(OLD_PAYLOAD_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(OLD_PAYLOAD_PATH,FALSE,user))goto done;
     if(GetFileAttributesW(ROOT_OLD_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT_OLD_PATH,TRUE,user))goto done;
     if(GetFileAttributesW(BIN_EXE_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(BIN_EXE_PATH,FALSE,user))goto done;
@@ -1115,11 +1121,14 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
     if ((valid_read || valid_roots) && ok) {
         if (valid_read) {
             static const BYTE expected_payload[] = "Raya isolated Broker v2 pinned-root read-only fixture\n";
-            ok = rx.ended && payload_length == sizeof(expected_payload) - 1u &&
-                memcmp(payload, expected_payload, sizeof(expected_payload) - 1u) == 0;
+            static const BYTE expected_payload2[] = "Raya isolated Broker v2 second configured root\n";
+            const BYTE *expected = (root_id != NULL && strcmp(root_id, "archive") == 0) ? expected_payload2 : expected_payload;
+            size_t expected_length = (root_id != NULL && strcmp(root_id, "archive") == 0) ? sizeof(expected_payload2) - 1u : sizeof(expected_payload) - 1u;
+            ok = rx.ended && payload_length == expected_length && memcmp(payload, expected, expected_length) == 0;
         } else {
-            ok = rx.ended && payload_length == 10u && payload[0] == 1u &&
-                payload[1] == 0u && payload[2] == 7u && memcmp(payload + 3, "fixture", 7u) == 0;
+            ok = rx.ended && payload_length == 18u && payload[0] == 2u &&
+                payload[1] == 0u && payload[2] == 7u && memcmp(payload + 3, "fixture", 7u) == 0 &&
+                payload[10] == 7u && memcmp(payload + 11, "archive", 7u) == 0;
         }
     }
     CloseHandle(g_client_pipe); g_client_pipe = INVALID_HANDLE_VALUE;
@@ -1129,13 +1138,15 @@ static int client_test(void)
 {
     BOOL a = client_case(RAYA_OPERATION_READ_FILE, "fixture", L"payload.txt", 0, TRUE, FALSE);
     wprintf(L"%ls binary framed read-only configured root\\n", a ? L"PASS" : L"FAIL");
-    BOOL b = client_case(RAYA_OPERATION_READ_FILE, "unknown", L"payload.txt", RAYA_ERROR_NOT_FOUND, FALSE, FALSE);
-    wprintf(L"%ls binary framed unknown root rejected\\n", b ? L"PASS" : L"FAIL");
+    BOOL b = client_case(RAYA_OPERATION_READ_FILE, "archive", L"payload.txt", 0, TRUE, FALSE);
+    wprintf(L"%ls binary framed read-only second configured root\n", b ? L"PASS" : L"FAIL");
+    BOOL unknown = client_case(RAYA_OPERATION_READ_FILE, "unknown", L"payload.txt", RAYA_ERROR_NOT_FOUND, FALSE, FALSE);
+    wprintf(L"%ls binary framed unknown root rejected\n", unknown ? L"PASS" : L"FAIL");
     BOOL c = client_case(RAYA_OPERATION_LIST_DIRECTORY, "fixture", L"", RAYA_ERROR_UNSUPPORTED_OPERATION, FALSE, FALSE);
     wprintf(L"%ls known but unsupported operation rejected with ERROR frame\\n", c ? L"PASS" : L"FAIL");
     BOOL d = client_case(RAYA_OPERATION_WORKSPACE_ROOTS, NULL, NULL, 0, FALSE, TRUE);
-    wprintf(L"%ls WORKSPACE_ROOTS exposes configured IDs only\n", d ? L"PASS" : L"FAIL");
-    return a && b && c && d ? 0 : 2;
+    wprintf(L"%ls WORKSPACE_ROOTS exposes exactly two configured IDs\n", d ? L"PASS" : L"FAIL");
+    return a && b && unknown && c && d ? 0 : 2;
 }
 
 static int io_cancel_test(void)

@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $svc = 'RayaFsBrokerV2Integrated20261128'
 $root = 'C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128'
+$root2 = 'C:\ProgramData\RayaFsBrokerV2IntegratedRoot2-20261128'
 $rootOld = 'C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128-original'
 $configRoot = 'C:\ProgramData\RayaFsBrokerV2IntegratedConfig-20261128'
 $bin = 'C:\ProgramData\RayaFsBrokerV2IntegratedBin-20261128'
@@ -10,7 +11,7 @@ $config = Join-Path $work 'configure-virtual-service-account.exe'
 $security = Join-Path $work 'broker-v2-security-negative.exe'
 
 if (Get-Service -Name $svc -ErrorAction SilentlyContinue) { throw 'Disposable v2 service already exists; refusing to overwrite.' }
-if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $rootOld) -or (Test-Path -LiteralPath $configRoot) -or (Test-Path -LiteralPath $bin)) {
+if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $root2) -or (Test-Path -LiteralPath $rootOld) -or (Test-Path -LiteralPath $configRoot) -or (Test-Path -LiteralPath $bin)) {
   throw 'Disposable v2 root/image path already exists; refusing to overwrite.'
 }
 if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $config) -or !(Test-Path -LiteralPath $security)) {

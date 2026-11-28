@@ -1290,3 +1290,10 @@ User reran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` a
 - Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
 
 This specifically revalidates service startup and root registration through the protected `roots.policy` loader. It accepts only the current one-root configuration and the framed READ_FILE/WORKSPACE_ROOTS vertical slice. It does not establish multi-root behavior, malformed/duplicate policy rejection by runtime acceptance, the other filesystem operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
+## 2026-11-28 two-root framed acceptance prepared (Elevated run pending)
+
+- Expanded the disposable `roots.policy` fixture from one root to two independently protected roots: `fixture` and `archive`, each with a distinct payload.
+- The framed client now verifies reads from both configured root IDs, rejects an unknown third ID, and verifies that `WORKSPACE_ROOTS` returns exactly the two configured IDs in policy order without paths.
+- Extended collision guards and cleanup inventories for the second disposable root. Cleanup removes both root payloads and directories; no persistent fixture is intended.
+- MSVC `/W4 /WX` build passed after these changes. PowerShell syntax checks passed for the framed runner, setup and cleanup scripts. The build outputs were then removed and `CLEANUP_VERIFIED` confirmed no service/process/fixture/image/build output remained.
+- This is implementation/build evidence only. The new two-root runtime behavior has NOT yet been run Elevated and is not accepted. The next action is the focused `run-framed-acceptance.ps1` Elevated run. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.

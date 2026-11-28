@@ -1,7 +1,7 @@
 # Broker v2 integrated pinned-root read vertical slice
 
 Date: 2026-11-28
-Status: Trusted roots.policy loader + binary-framed one-root elevated acceptance PASS. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
+Status: Trusted roots.policy loader + binary-framed one-root elevated acceptance PASS; two-root fixture and acceptance are prepared, Elevated validation pending. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
 
 ## What is integrated in this probe
 
@@ -15,7 +15,7 @@ Status: Trusted roots.policy loader + binary-framed one-root elevated acceptance
 
 ## Explicit limitations
 
-- Root IDs and root directory leaf names are now loaded from the independently pinned service-owned `roots.policy` file. The strict parser accepts 1–8 entries, ASCII root IDs (`A-Z`, `a-z`, `0-9`, `_`, `-`), and one direct-child directory name under the pinned `ProgramData` HANDLE; absolute paths, separators, traversal names, empty entries, malformed records and over-limit lists are rejected. Each opened root HANDLE is checked against the exact service-owner/client-read-only DACL and passed to the registry as an already-open HANDLE. The current fixture config contains one entry; multi-root behavior still needs dedicated acceptance.
+- Root IDs and root directory leaf names are now loaded from the independently pinned service-owned `roots.policy` file. The strict parser accepts 1–8 entries, ASCII root IDs (`A-Z`, `a-z`, `0-9`, `_`, `-`), and one direct-child directory name under the pinned `ProgramData` HANDLE; absolute paths, separators, traversal names, empty entries, malformed records and over-limit lists are rejected. Each opened root HANDLE is checked against the exact service-owner/client-read-only DACL and passed to the registry as an already-open HANDLE. The current fixture config is being expanded to two entries (`fixture` and `archive`); the two-root fixture/build is prepared, but its Elevated multi-root acceptance is still pending.
 - The service now accepts one binary `REQUEST` frame per message-mode pipe message, validates it with the PR #20 codec, and dispatches `READ_FILE` plus `WORKSPACE_ROOTS` through the authenticated registry initialized from the trusted roots policy. Responses use `RESPONSE_HEADER` / `DATA` / `END` frames with per-frame ACK validation; errors use structured `ERROR` frames with ACK. Known but unimplemented operations are rejected with `UNSUPPORTED_OPERATION`; there is no path-based fallback.
 - No write, upload, create-directory, metadata, enumeration, move, edit, or search dispatch is integrated.
 - The probe is not wired to `server.mjs` or `advanced-tools.mjs`; no path-based production fallback is allowed.

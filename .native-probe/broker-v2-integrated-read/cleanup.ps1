@@ -15,6 +15,7 @@ if ($service) {
 
 $fixturePaths = @(
   'C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128',
+  'C:\ProgramData\RayaFsBrokerV2IntegratedRoot2-20261128',
   'C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128-original',
   'C:\ProgramData\RayaFsBrokerV2IntegratedConfig-20261128',
   'C:\ProgramData\RayaFsBrokerV2IntegratedBin-20261128'
@@ -33,6 +34,7 @@ $expectedImage = 'C:\ProgramData\RayaFsBrokerV2IntegratedBin-20261128\broker-v2.
 $procs = Get-CimInstance Win32_Process -Filter "Name='broker-v2.exe'" | Where-Object { $_.ExecutablePath -eq $expectedImage }
 $paths = @(
   'C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128',
+  'C:\ProgramData\RayaFsBrokerV2IntegratedRoot2-20261128',
   'C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128-original',
   'C:\ProgramData\RayaFsBrokerV2IntegratedConfig-20261128',
   'C:\ProgramData\RayaFsBrokerV2IntegratedBin-20261128'

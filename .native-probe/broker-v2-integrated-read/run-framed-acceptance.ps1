@@ -12,7 +12,7 @@ try {
   $exe = Join-Path $work 'broker-v2.exe'
   $config = Join-Path $work 'configure-virtual-service-account.exe'
   if (Get-Service -Name $svc -ErrorAction SilentlyContinue) { throw 'Disposable Broker service already exists; refusing to overwrite.' }
-  foreach ($path in @('C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128','C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128-original','C:\ProgramData\RayaFsBrokerV2IntegratedConfig-20261128','C:\ProgramData\RayaFsBrokerV2IntegratedBin-20261128')) {
+  foreach ($path in @('C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128','C:\ProgramData\RayaFsBrokerV2IntegratedRoot2-20261128','C:\ProgramData\RayaFsBrokerV2IntegratedRoot-20261128-original','C:\ProgramData\RayaFsBrokerV2IntegratedConfig-20261128','C:\ProgramData\RayaFsBrokerV2IntegratedBin-20261128')) {
     if (Test-Path -LiteralPath $path) { throw "Disposable fixture already exists; refusing to overwrite: $path" }
   }
   & sc.exe create $svc binPath= ('"' + $exe + '" --service') start= demand
