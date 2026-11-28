@@ -665,3 +665,16 @@ This accepts the tested two-root trusted-policy loading and binary-framed READ_F
 - MSVC x64 build via .native-probe/broker-v2-integrated-read/build.cmd passed with /W4 /WX; git diff --check passed.
 - The current tool process is not elevated, so the focused .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 runtime test was not run. It now includes the new chunk case because it invokes --client-test. Do not mark file_read_chunk accepted until the Elevated runner passes.
 - No production dispatcher, legacy fallback, configured root, ACL, service, dependency, or production source was changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+## 2026-11-28 — Elevated framed READ_FILE_CHUNK acceptance passed
+
+User ran .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 elevated and supplied the complete output. It rebuilt all native components and reported:
+- PASS binary framed read-only configured root
+- PASS binary framed read-only second configured root
+- PASS binary framed bounded file chunk (13 bytes at offset 7, exact byte comparison)
+- PASS binary framed unknown root rejected
+- PASS known but unsupported operation rejected with ERROR frame
+- PASS WORKSPACE_ROOTS exposes exactly two configured IDs
+- BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS
+- CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent
+
+This closes the Elevated runtime gate for the isolated Broker READ_FILE_CHUNK vertical slice only. The Local MCP production offsetBytes/nextOffsetBytes/totalBytes/done/base64 mapping, cross-request chunk continuity/mutation semantics, dispatcher integration, and remaining operation acceptance are still open. No production acceptance is implied.
