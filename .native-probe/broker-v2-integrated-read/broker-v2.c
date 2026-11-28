@@ -1186,8 +1186,19 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
                     memcpy(&metadata_attributes, payload + 16u, sizeof(metadata_attributes));
                     memcpy(&metadata_flags, payload + 44u, sizeof(metadata_flags));
                 }
+                /* A regular file may also carry benign attributes such as
+                 * NOT_CONTENT_INDEXED; reject only directory/reparse types. */
                 ok = rx.ended && payload_length == 48u && metadata_size == expected_length &&
-                    metadata_links == 1u && metadata_attributes == FILE_ATTRIBUTE_NORMAL && metadata_flags == 0u;
+                    metadata_links == 1u &&
+                    (metadata_attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == 0u &&
+                    metadata_flags == 0u;
+                if (!ok) {
+                    wprintf(L"METADATA_DIAG ended=%u length=%lu size=%llu expected=%llu links=%llu attributes=0x%08lx flags=0x%08lx\\n",
+                        rx.ended ? 1u : 0u, (unsigned long)payload_length,
+                        (unsigned long long)metadata_size, (unsigned long long)expected_length,
+                        (unsigned long long)metadata_links, (unsigned long)metadata_attributes,
+                        (unsigned long)metadata_flags);
+                }
             } else {
                 ok = rx.ended && payload_length == expected_length && memcmp(payload, expected, expected_length) == 0;
             }
