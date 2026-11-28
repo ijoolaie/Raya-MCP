@@ -32,6 +32,15 @@ Run `run-elevated-acceptance.ps1` from an elevated PowerShell session. It builds
 
 The user confirmed the elevated script completed successfully. Its final `CLEANUP_VERIFIED` line confirms service absence, zero broker processes, all disposable fixture directories and image absent, and build outputs absent.
 
+
+## 2026-11-28 authenticated immutable read-snapshot protocol (Elevated acceptance pending)
+
+- The test-only service build now links `snapshot-manager.c` and `Bcrypt.lib`. The manager initializes after trusted client/root policy and secure root registry setup, and shuts down before the pinned config HANDLE closes. The service reaps expired entries after each bounded pipe connect/serve cycle (connect polling is capped at 10 seconds).
+- Added strict operation IDs 7/8/9: `CREATE_READ_SNAPSHOT`, `READ_SNAPSHOT_CHUNK`, `CLOSE_READ_SNAPSHOT`. Create accepts root ID + relative path and uses the validated READ_FILE request-context HANDLE (16 MiB maximum); response is token[32] + total size:u64-le. Read accepts root ID + token[32] + offset + length (no path); response is total size:u64-le + offset:u64-le + bytes. Close accepts root ID + token[32] only and returns an empty framed response.
+- The framed codec requires the token suffix on each snapshot operation; create requires an all-zero token field and read/close require a nonzero token. It rejects missing/invalid root IDs, unexpected paths, caller-chosen create tokens, zero read/close tokens, and truncated token suffixes. The caller cannot supply SID or session; after pipe impersonation authenticates the peer against protected service policy, the Broker passes that authenticated policy identity into the Snapshot Manager.
+- The service acceptance client now tests create, cross-call chunk stability, wrong-root denial, short final chunk, exact EOF, beyond-EOF rejection, close, and post-close denial. `run-snapshot-protocol-codec-tests.cmd` passes 12 positive/negative output checks. MSVC `/W4 /WX` Broker build, `npm run lint`, `npm test`, and `git diff --check` passed.
+- The connected process is not elevated. Therefore the updated `run-framed-acceptance.ps1` has not completed its real service-account/pipe test in this session. Run it from Elevated PowerShell before claiming Broker protocol acceptance. Local MCP does not yet expose these snapshot operations; `file_read_chunk` remains Partial, Phase 1 remains IN PROGRESS / NOT ACCEPTED, Production remains NO-GO.
+
 ## Phase 1 status
 
 This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated one-root legacy-text read slice passed its elevated end-to-end acceptance. The new binary-framed transport integration and the subsequent trusted roots.policy startup path passed focused elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.

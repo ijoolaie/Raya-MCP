@@ -48,7 +48,8 @@ foreach ($path in $paths) {
 $artifacts = @(
   'broker-v2.exe','broker-v2.obj',
   'configure-virtual-service-account.exe','configure-virtual-service-account.obj',
-  'broker-v2-security-negative.exe','broker-v2-security-negative.obj'
+  'broker-v2-security-negative.exe','broker-v2-security-negative.obj',
+  'snapshot-manager.obj'
 )
 foreach ($name in $artifacts) {
   $path = Join-Path $work $name

@@ -2,7 +2,7 @@
 
 Date: 2026-11-28
 Scope: isolated Windows-native prototype under `.native-probe/broker-v2-integrated-read/`.
-Status: local component acceptance passed; not integrated into the Broker wire protocol or Local MCP.
+Status: local component and protocol-codec acceptance passed; the manager is now linked into the isolated Broker service and three authenticated framed operations are implemented. Elevated service-level protocol acceptance is pending; Local MCP and Production integration remain out of scope.
 
 ## Implemented component
 
@@ -12,7 +12,7 @@ Files:
 - `.native-probe/broker-v2-integrated-read/snapshot-manager-acceptance.c`
 - `.native-probe/broker-v2-integrated-read/run-snapshot-manager-acceptance.cmd`
 
-The manager exposes create/read/close/reap/shutdown APIs. It is deliberately a test-only component and is not included in the existing Broker service build.
+The manager exposes create/read/close/reap/shutdown APIs. It is linked into the isolated `.native-probe/broker-v2-integrated-read/build.cmd` service build only; it is not part of a production service or package.
 
 ### Security and lifecycle properties
 
@@ -58,15 +58,33 @@ Passed cases:
 - A pre-existing writer prevents the Broker-style read open.
 - A writable memory-mapped view backed by a writer handle also prevents the conflicting read open on the tested local Windows filesystem.
 
+## 2026-11-28 isolated Broker protocol integration
+
+The test-only Broker now links `snapshot-manager.c`, initializes the manager only after the service identity, pinned config directory, authenticated client policy, and trusted root registry have been established, and shuts the manager down before closing the pinned config HANDLE. The service calls `raya_snapshot_reap` after each bounded named-pipe connect/serve cycle (the connect poll is capped at 10 seconds), so idle entries are reaped without requiring a subsequent client request.
+
+Three new strict framed operations are implemented:
+- `CREATE_READ_SNAPSHOT` (operation 7): carries the configured root ID and relative path; the Broker opens a normal validated READ_FILE request context with a 16 MiB ceiling and passes that same read-only, FILE_SHARE_READ source HANDLE to the manager. The 40-byte response is the opaque 32-byte token followed by total size as u64 little-endian.
+- `READ_SNAPSHOT_CHUNK` (operation 8): carries root ID, token, offset and nonzero bounded length; it carries no path. The manager validates token + OS-authenticated client SID/session + root ID. Response is total size:u64-le, requested offset:u64-le, then bytes; EOF is clamped and beyond-EOF is rejected.
+- `CLOSE_READ_SNAPSHOT` (operation 9): carries root ID and token only; successful response is an empty framed response. Unknown, expired, foreign or already-closed tokens fail closed.
+
+For these operations, a 32-byte token suffix is required in the REQUEST payload. CREATE requires the suffix to be all zero; READ/CLOSE require a nonzero token. The request codec rejects missing root IDs, unexpected paths, zero tokens, caller-supplied CREATE tokens, and truncated token suffixes. Root IDs are public configured identifiers, not paths. SID and session are never read from request bytes: `serve_one` supplies the policy identity only after `authenticate_client` has matched it against the impersonated named-pipe peer token/session.
+
+Local verification:
+- `build.cmd`: Broker + Snapshot Manager compiled with MSVC `/W4 /WX`.
+- `run-snapshot-protocol-codec-tests.cmd`: `SNAPSHOT_PROTOCOL_CODEC_ACCEPTANCE PASS failures=0` (12 positive/negative output checks covering create/read/close round trips and malformed-field/truncated-token rejection).
+- `npm run lint`, `npm test`, and `git diff --check`: PASS.
+
+The updated `run-framed-acceptance.ps1` runs the codec tests, builds the service, and adds a real named-pipe client sequence covering create, cross-call chunks, wrong-root denial without invalidating the token, short final chunk, exact EOF, beyond-EOF rejection, close, and post-close denial. This session is not elevated, so the service-level Elevated run has not been executed here. The code/build/codec tests do not count as service-account or end-to-end acceptance.
+
 ## Not yet accepted / next work
 
-This component is **not wired** into `broker-v2.c`, the framed request codec, the native broker client, or Local MCP. No end-to-end create/read/close request can yet be made through the authenticated Broker. The existing `READ_FILE_CHUNK` path remains unchanged and still has no cross-call continuity.
+The manager and three operations are now wired into the isolated `broker-v2.c` framed service. The existing `READ_FILE_CHUNK` path remains unchanged and still has no cross-call continuity; callers must explicitly use the new snapshot operations to obtain that guarantee.
 
 Still required:
-- Add versioned `CREATE_READ_SNAPSHOT`, `READ_SNAPSHOT_CHUNK`, and `CLOSE_READ_SNAPSHOT` request/response operations, preserving strict payload validation.
-- Initialize and shut down the manager only after authenticated service identity and pinned config setup; pass the OS-authenticated peer SID/session to every operation.
+- Run the updated `run-framed-acceptance.ps1` Elevated and inspect the complete real service-account named-pipe results and cleanup.
 - Add Local MCP create/chunk/close flow and ensure the opaque token is returned only to the same caller; fail closed on every Broker error.
-- Add periodic reaping in the service loop.
+- Validate actual virtual service-account DACL behavior, forced process termination cleanup, absolute expiry timing, and source mutation during capture.
+- Design stable production service configuration/installation and lifecycle before any production integration.
 - Test absolute expiry independently from idle expiry, crash/forced termination cleanup, source mutation during capture, quota cleanup under repeated stress, and provider/filesystem behavior beyond the tested local Windows filesystem.
 - Test directory and file DACLs under the actual virtual service account. The component acceptance's DACL test uses the current test process SID as the configured service SID; it validates the descriptor shape but is not a service-account integration test.
 - Add the manager to the actual Broker build only after the protocol integration and service-account acceptance are complete.

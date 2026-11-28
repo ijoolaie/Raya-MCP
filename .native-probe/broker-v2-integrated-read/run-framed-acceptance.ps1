@@ -6,6 +6,8 @@ if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $work = Split-Path -Parent $MyInvocation.MyCommand.Path
 Push-Location $work
 try {
+  & .\run-snapshot-protocol-codec-tests.cmd
+  if ($LASTEXITCODE -ne 0) { throw "Snapshot protocol codec acceptance failed: $LASTEXITCODE" }
   & .\build.cmd
   if ($LASTEXITCODE -ne 0) { throw "Broker framed build failed: $LASTEXITCODE" }
   $svc = 'RayaFsBrokerV2Integrated20261128'

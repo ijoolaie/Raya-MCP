@@ -293,7 +293,7 @@ bool raya_response_rx_make_ack(
 static bool operation_valid(uint16_t operation)
 {
     return operation >= RAYA_OPERATION_READ_FILE &&
-        operation <= RAYA_OPERATION_WORKSPACE_ROOTS;
+        operation <= RAYA_OPERATION_CLOSE_READ_SNAPSHOT;
 }
 
 static bool request_arguments_valid(
@@ -312,7 +312,12 @@ static bool request_arguments_valid(
         return offset == 0 && length != 0 &&
             length <= RAYA_MAX_RESPONSE_BYTES;
     case RAYA_OPERATION_WORKSPACE_ROOTS:
+    case RAYA_OPERATION_CREATE_READ_SNAPSHOT:
+    case RAYA_OPERATION_CLOSE_READ_SNAPSHOT:
         return offset == 0 && length == 0;
+    case RAYA_OPERATION_READ_SNAPSHOT_CHUNK:
+        return length != 0 && length <= RAYA_MAX_RESPONSE_BYTES - 16u &&
+            offset <= UINT64_MAX - (uint64_t)length;
     default:
         return false;
     }
@@ -404,19 +409,41 @@ bool raya_request_encode_payload(
         path_length > RAYA_MAX_REQUEST_PATH_CHARS ||
         (request->operation == RAYA_OPERATION_WORKSPACE_ROOTS
             ? (root_length != 0 || path_length != 0)
-            : (root_length == 0 || !root_id_valid(request->root_id, root_length))))
+            : ((request->operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+                request->operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT)
+                ? (root_length == 0 || path_length != 0 ||
+                    !root_id_valid(request->root_id, root_length))
+                : (root_length == 0 || !root_id_valid(request->root_id, root_length)))))
         return false;
 
-    if ((request->operation != RAYA_OPERATION_LIST_DIRECTORY &&
-         request->operation != RAYA_OPERATION_WORKSPACE_ROOTS &&
-         path_length == 0) ||
-        !request_arguments_valid(request->operation, request->offset, request->length))
+    if (request->operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT) {
+        if (root_length == 0 || path_length == 0) return false;
+        for (size_t i = 0; i < sizeof(request->snapshot_token); ++i)
+            if (request->snapshot_token[i] != 0) return false;
+    } else if (request->operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+               request->operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT) {
+        if (root_length == 0 || path_length != 0 ||
+            !root_id_valid(request->root_id, root_length)) return false;
+        uint8_t unused_token = 0;
+        for (size_t i = 0; i < sizeof(request->snapshot_token); ++i)
+            unused_token |= request->snapshot_token[i];
+        if (unused_token == 0) return false;
+    } else if ((request->operation != RAYA_OPERATION_LIST_DIRECTORY &&
+                request->operation != RAYA_OPERATION_WORKSPACE_ROOTS &&
+                path_length == 0) || root_length == 0) {
+        return false;
+    }
+    if (!request_arguments_valid(request->operation, request->offset, request->length))
         return false;
     if (path_length != 0 &&
         !utf16_path_valid(request->relative_path, path_length))
         return false;
 
     required = RAYA_REQUEST_FIXED_BYTES + root_length + path_length * 2u;
+    if (request->operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT ||
+        request->operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+        request->operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT)
+        required += sizeof(request->snapshot_token);
     if (payload_capacity < required || required > RAYA_MAX_FRAME_PAYLOAD)
         return false;
 
@@ -431,6 +458,9 @@ bool raya_request_encode_payload(
     for (size_t i = 0; i < path_length; ++i)
         write_u16_le(payload + RAYA_REQUEST_FIXED_BYTES + root_length + i * 2u,
             (uint16_t)request->relative_path[i]);
+    if (required > RAYA_REQUEST_FIXED_BYTES + root_length + path_length * 2u)
+        memcpy(payload + RAYA_REQUEST_FIXED_BYTES + root_length + path_length * 2u,
+            request->snapshot_token, sizeof(request->snapshot_token));
 
     *written = required;
     return true;
@@ -470,11 +500,18 @@ bool raya_request_decode_frame(
         path_length > RAYA_MAX_REQUEST_PATH_CHARS ||
         (operation == RAYA_OPERATION_WORKSPACE_ROOTS
             ? (root_length != 0 || path_length != 0)
-            : root_length == 0) ||
+            : ((operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+                operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT)
+                ? (root_length == 0 || path_length != 0)
+                : root_length == 0)) ||
         !request_arguments_valid(operation, offset, request_length))
         return false;
     expected_length = RAYA_REQUEST_FIXED_BYTES + (size_t)root_length +
         (size_t)path_length * 2u;
+    if (operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT ||
+        operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+        operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT)
+        expected_length += 32u;
     if (frame->payload_length != expected_length)
         return false;
 
@@ -493,8 +530,21 @@ bool raya_request_decode_frame(
         candidate.relative_path[i] = (wchar_t)code;
     }
     candidate.relative_path[path_length] = L'\0';
+    if (expected_length > RAYA_REQUEST_FIXED_BYTES + (size_t)root_length +
+            (size_t)path_length * 2u)
+        memcpy(candidate.snapshot_token, payload + expected_length - 32u, 32u);
 
-    if (operation != RAYA_OPERATION_LIST_DIRECTORY &&
+    if (operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT) {
+        uint8_t token_bits = 0;
+        for (size_t i = 0; i < 32u; ++i) token_bits |= candidate.snapshot_token[i];
+        if (path_length == 0 || token_bits != 0) return false;
+    } else if (operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+               operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT) {
+        uint8_t token_bits = 0;
+        for (size_t i = 0; i < 32u; ++i) token_bits |= candidate.snapshot_token[i];
+        if (root_length == 0 || path_length != 0 || token_bits == 0 ||
+            !root_id_valid(candidate.root_id, root_length)) return false;
+    } else if (operation != RAYA_OPERATION_LIST_DIRECTORY &&
         operation != RAYA_OPERATION_WORKSPACE_ROOTS && path_length == 0)
         return false;
     if (path_length != 0 &&

@@ -708,6 +708,17 @@ This closes the Elevated runtime gate for the isolated Broker READ_FILE_CHUNK ve
 - Production remains NO-GO. The service still uses test-only fixed service/pipe/configuration/fixture names; there is no stable installer, production root-policy provisioning, service lifecycle integration, or default Broker-required deployment. No push, PR update, or Production change was made.
 - EOF contract discrepancy resolved on 2026-11-28: the research contract now matches the existing Local MCP behavior (clamp requested length at EOF; accept offset equal to EOF as an empty completed chunk; reject offset beyond EOF). The new beyond-EOF negative case passed in Elevated end-to-end acceptance on 2026-11-28, and cleanup was verified. Cross-request object identity/version continuity and mutation semantics remain unresolved.
 
+
+
+## 2026-11-28 Broker immutable read-snapshot protocol implementation (Elevated acceptance pending)
+
+- Integrated `snapshot-manager.c` into the isolated Broker service build and lifecycle. The manager initializes after trusted service/client/root setup, is shut down before the pinned config HANDLE closes, and receives periodic reaping after each bounded pipe connect/serve cycle.
+- Added strict framed operations 7/8/9: `CREATE_READ_SNAPSHOT`, `READ_SNAPSHOT_CHUNK`, `CLOSE_READ_SNAPSHOT`. Create uses the validated READ_FILE context HANDLE and returns a 32-byte opaque token plus u64 size. Read/close require root ID + token; read also requires offset/length and returns total-size/offset/data. SID/session are passed from service policy only after the actual impersonated pipe identity has matched that policy; request fields cannot choose an identity or path for follow-up reads.
+- Added strict codec checks for required token suffixes, zero/nonzero token rules, root/path shape, and truncated tokens. The dedicated codec harness passed all 11 positive/negative checks: `SNAPSHOT_PROTOCOL_CODEC_ACCEPTANCE PASS failures=0`.
+- MSVC `/W4 /WX` Broker + Snapshot Manager build, `npm run lint`, `npm test`, and `git diff --check` passed.
+- Updated `run-framed-acceptance.ps1` to exercise real named-pipe create, cross-call chunks, wrong-root denial, short final chunk, exact EOF, beyond-EOF rejection, close and post-close denial. This session is not elevated; running that service-level acceptance here correctly stopped at the script's elevation guard. No elevated service-account result is claimed yet.
+- Local MCP does not yet expose the new snapshot operations. Existing `file_read_chunk` still uses the request-scoped path, so its status remains Partial until Local MCP token lifecycle is implemented and accepted. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. No push, PR update, merge or Production change was made.
+
 ## 2026-11-28 Elevated end-to-end Local MCP → Broker file_read_chunk acceptance PASS
 
 User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` in an elevated PowerShell session. The supplied output confirms:

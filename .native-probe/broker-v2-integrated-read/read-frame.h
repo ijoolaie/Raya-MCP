@@ -30,7 +30,10 @@ typedef enum raya_operation {
     RAYA_OPERATION_GET_FILE_INFO = 3,
     RAYA_OPERATION_READ_FILE_CHUNK = 4,
     RAYA_OPERATION_READ_FILE_TAIL = 5,
-    RAYA_OPERATION_WORKSPACE_ROOTS = 6
+    RAYA_OPERATION_WORKSPACE_ROOTS = 6,
+    RAYA_OPERATION_CREATE_READ_SNAPSHOT = 7,
+    RAYA_OPERATION_READ_SNAPSHOT_CHUNK = 8,
+    RAYA_OPERATION_CLOSE_READ_SNAPSHOT = 9
 } raya_operation;
 
 typedef enum raya_error_code {
@@ -56,6 +59,7 @@ typedef struct raya_request {
     wchar_t relative_path[RAYA_MAX_REQUEST_PATH_CHARS + 1u];
     uint64_t offset;
     uint32_t length;
+    uint8_t snapshot_token[32];
 } raya_request;
 
 typedef struct raya_error_info {

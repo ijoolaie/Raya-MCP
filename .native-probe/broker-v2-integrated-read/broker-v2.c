@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "root-registry.h"
+#include "snapshot-manager.h"
 
 #define SERVICE_NAME L"RayaFsBrokerV2Integrated20261128"
 #define SERVICE_ACCOUNT L"NT SERVICE\\" SERVICE_NAME
@@ -39,6 +40,7 @@ static HANDLE g_programdata_handle = INVALID_HANDLE_VALUE;
 static HANDLE g_config_handle = INVALID_HANDLE_VALUE;
 static PSID g_service_sid = NULL;
 static RAYA_ROOT_REGISTRY g_root_registry;
+static RAYA_READ_SNAPSHOT_MANAGER g_snapshot_manager;
 static HANDLE g_client_pipe = INVALID_HANDLE_VALUE;
 
 static void err(const wchar_t *where, DWORD e) {
@@ -989,10 +991,91 @@ static uint32_t map_request_error(DWORD error)
         return RAYA_ERROR_BAD_REQUEST;
     if (error == ERROR_ACCESS_DENIED || error == ERROR_CANT_ACCESS_FILE)
         return RAYA_ERROR_ACCESS_DENIED;
-    if (error == ERROR_FILE_TOO_LARGE || error == ERROR_BUFFER_OVERFLOW)
+    if (error == ERROR_FILE_TOO_LARGE || error == ERROR_BUFFER_OVERFLOW ||
+        error == ERROR_TOO_MANY_OPEN_FILES)
         return RAYA_ERROR_RESOURCE_LIMIT;
     return RAYA_ERROR_INTERNAL;
 }
+static void write_u64_le(BYTE *output, ULONGLONG value)
+{
+    for (unsigned i = 0; i < 8u; ++i)
+        output[i] = (BYTE)(value >> (i * 8u));
+}
+
+static BOOL create_read_snapshot_payload(
+    const raya_request *request, PSID client_sid, DWORD session,
+    BYTE *data, DWORD *length)
+{
+    raya_request source_request;
+    RAYA_REQUEST_CONTEXT context;
+    ULONGLONG snapshot_size = 0;
+    BOOL context_started = FALSE, snapshot_created = FALSE, ok = FALSE;
+    ZeroMemory(&context, sizeof(context));
+    if (request == NULL || data == NULL || length == NULL ||
+        request->operation != RAYA_OPERATION_CREATE_READ_SNAPSHOT) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    source_request = *request;
+    source_request.operation = RAYA_OPERATION_READ_FILE;
+    source_request.offset = 0;
+    source_request.length = 0;
+    ZeroMemory(source_request.snapshot_token, sizeof(source_request.snapshot_token));
+    if (!raya_request_context_begin(&g_root_registry, &source_request,
+            RAYA_SNAPSHOT_MAX_BYTES, &context))
+        return FALSE;
+    context_started = TRUE;
+    if (!raya_snapshot_create(&g_snapshot_manager, context.file_handle,
+            client_sid, session, request->root_id, data, &snapshot_size))
+        goto done;
+    snapshot_created = TRUE;
+    write_u64_le(data + RAYA_SNAPSHOT_TOKEN_BYTES, snapshot_size);
+    *length = RAYA_SNAPSHOT_TOKEN_BYTES + 8u;
+    ok = TRUE;
+done:
+    if (context_started && !raya_request_context_close(&context)) {
+        if (snapshot_created)
+            (void)raya_snapshot_close(&g_snapshot_manager, data,
+                client_sid, session, request->root_id);
+        ok = FALSE;
+    }
+    return ok;
+}
+
+static BOOL read_snapshot_chunk_payload(
+    const raya_request *request, PSID client_sid, DWORD session,
+    BYTE *data, DWORD *length)
+{
+    DWORD bytes_read = 0;
+    ULONGLONG total_size = 0;
+    if (request == NULL || data == NULL || length == NULL ||
+        request->operation != RAYA_OPERATION_READ_SNAPSHOT_CHUNK ||
+        request->length > RAYA_MAX_RESPONSE_BYTES - 16u) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!raya_snapshot_read(&g_snapshot_manager, request->snapshot_token,
+            client_sid, session, request->root_id, request->offset,
+            request->length, data + 16u, RAYA_MAX_RESPONSE_BYTES - 16u,
+            &bytes_read, &total_size))
+        return FALSE;
+    write_u64_le(data, total_size);
+    write_u64_le(data + 8u, request->offset);
+    *length = bytes_read + 16u;
+    return TRUE;
+}
+
+static BOOL close_read_snapshot(
+    const raya_request *request, PSID client_sid, DWORD session)
+{
+    if (request == NULL || request->operation != RAYA_OPERATION_CLOSE_READ_SNAPSHOT) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return raya_snapshot_close(&g_snapshot_manager, request->snapshot_token,
+        client_sid, session, request->root_id);
+}
+
 static void serve_one(HANDLE pipe, PSID expected, DWORD session)
 {
     BYTE wire[RAYA_FRAME_WIRE_CAPACITY];
@@ -1007,6 +1090,33 @@ static void serve_one(HANDLE pipe, PSID expected, DWORD session)
     }
     if (!authenticate_client(pipe, expected, session)) {
         (void)send_error_frame(pipe, RAYA_ERROR_ACCESS_DENIED);
+        return;
+    }
+    if (request.operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT) {
+        if (!create_read_snapshot_payload(&request, expected, session, data, &length)) {
+            request_error = GetLastError();
+            (void)send_error_frame(pipe, map_request_error(request_error));
+            return;
+        }
+        (void)send_response_frames(pipe, data, length);
+        return;
+    }
+    if (request.operation == RAYA_OPERATION_READ_SNAPSHOT_CHUNK) {
+        if (!read_snapshot_chunk_payload(&request, expected, session, data, &length)) {
+            request_error = GetLastError();
+            (void)send_error_frame(pipe, map_request_error(request_error));
+            return;
+        }
+        (void)send_response_frames(pipe, data, length);
+        return;
+    }
+    if (request.operation == RAYA_OPERATION_CLOSE_READ_SNAPSHOT) {
+        if (!close_read_snapshot(&request, expected, session)) {
+            request_error = GetLastError();
+            (void)send_error_frame(pipe, map_request_error(request_error));
+            return;
+        }
+        (void)send_response_frames(pipe, data, 0);
         return;
     }
     if (request.operation == RAYA_OPERATION_WORKSPACE_ROOTS) {
@@ -1068,6 +1178,8 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     if(!raya_root_registry_init_secure_handles(&g_root_registry,root_configs,configured_root_count,svc,expected)){
        for(size_t i=0;i<configured_root_count;++i)CloseHandle(opened_roots[i]); goto failed;
     }
+    if (!raya_snapshot_manager_init(&g_snapshot_manager, g_config_handle, svc))
+        goto failed;
     g_root_handle=opened_roots[0];
     for(size_t i=1;i<configured_root_count;++i)CloseHandle(opened_roots[i]);
     LPWSTR svctext=NULL;LPWSTR usertext=NULL;
@@ -1087,8 +1199,11 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
         BOOL connected=connect_with_poll(pipe);
         if(connected&&WaitForSingleObject(g_stop_event,0)==WAIT_TIMEOUT)serve_one(pipe,expected,session);
         DisconnectNamedPipe(pipe);
+        raya_snapshot_reap(&g_snapshot_manager);
     }
     if(pipe!=INVALID_HANDLE_VALUE)CloseHandle(pipe);pipe=INVALID_HANDLE_VALUE;
+    if (g_snapshot_manager.initialized && !raya_snapshot_manager_shutdown(&g_snapshot_manager))
+        err(L"shutdown snapshot manager", GetLastError());
     if(g_root_registry.initialized && !raya_root_registry_close(&g_root_registry))err(L"close root registry",GetLastError());
     if(g_stop_event)CloseHandle(g_stop_event);g_stop_event=NULL;
     if(g_service_thread)CloseHandle(g_service_thread);g_service_thread=NULL;
@@ -1097,6 +1212,8 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     g_status.dwCurrentState=SERVICE_STOPPED;SetServiceStatus(g_status_handle,&g_status);return;
 failed:
     if(pipe!=INVALID_HANDLE_VALUE)CloseHandle(pipe);
+    if (g_snapshot_manager.initialized && !raya_snapshot_manager_shutdown(&g_snapshot_manager))
+        err(L"shutdown snapshot manager after startup failure", GetLastError());
     if(g_root_registry.initialized && !raya_root_registry_close(&g_root_registry))err(L"close root registry after startup failure",GetLastError());
     g_service_sid=NULL;if(psd)LocalFree(psd);if(expected)LocalFree(expected);if(svc)LocalFree(svc);
     if(g_root_handle!=INVALID_HANDLE_VALUE)CloseHandle(g_root_handle);g_root_handle=INVALID_HANDLE_VALUE;if(g_config_handle!=INVALID_HANDLE_VALUE)CloseHandle(g_config_handle);g_config_handle=INVALID_HANDLE_VALUE;if(g_programdata_handle!=INVALID_HANDLE_VALUE)CloseHandle(g_programdata_handle);g_programdata_handle=INVALID_HANDLE_VALUE;
@@ -1241,6 +1358,166 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
     CloseHandle(g_client_pipe); g_client_pipe = INVALID_HANDLE_VALUE;
     return ok;
 }
+static BOOL client_snapshot_rpc(
+    const raya_request *request, uint32_t expected_error,
+    BYTE *payload, DWORD payload_capacity, DWORD *payload_length)
+{
+    raya_response_rx rx;
+    BYTE incoming[RAYA_FRAME_WIRE_CAPACITY];
+    BYTE ack_wire[RAYA_FRAME_HEADER_SIZE + 4u];
+    BOOL ok = TRUE, saw_error = FALSE;
+    DWORD collected = 0;
+    if (payload_length) *payload_length = 0;
+    if (!WaitNamedPipeW(PIPE_NAME, 5000)) return FALSE;
+    g_client_pipe = CreateFileW(PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+        OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
+    if (g_client_pipe == INVALID_HANDLE_VALUE) return FALSE;
+    { DWORD mode = PIPE_READMODE_MESSAGE;
+      if (!SetNamedPipeHandleState(g_client_pipe, &mode, NULL, NULL)) {
+          CloseHandle(g_client_pipe); g_client_pipe = INVALID_HANDLE_VALUE; return FALSE;
+      } }
+    ok = client_send_request(request);
+    raya_response_rx_init(&rx);
+    while (ok) {
+        raya_frame_view frame, ack;
+        DWORD received = 0;
+        size_t ack_length = 0;
+        if (!read_pipe_message(g_client_pipe, incoming, sizeof(incoming), &received) ||
+            !raya_frame_decode(incoming, received, &frame)) { ok = FALSE; break; }
+        if (frame.type == RAYA_FRAME_ERROR) {
+            raya_error_info error;
+            uint8_t ack_payload[4];
+            if (!raya_error_decode_frame(&frame, &error) ||
+                error.code != expected_error ||
+                !raya_error_make_ack(&frame, ack_payload, &ack) ||
+                !raya_frame_encode(&ack, ack_wire, sizeof(ack_wire), &ack_length) ||
+                !write_pipe_message(g_client_pipe, ack_wire, (DWORD)ack_length)) {
+                ok = FALSE;
+            } else {
+                saw_error = TRUE;
+            }
+            break;
+        }
+        if (expected_error != 0 || !raya_response_rx_accept(&rx, &frame)) {
+            ok = FALSE; break;
+        }
+        if (frame.type == RAYA_FRAME_DATA) {
+            if (frame.payload_length > payload_capacity - collected) {
+                ok = FALSE; break;
+            }
+            memcpy(payload + collected, frame.payload, frame.payload_length);
+            collected += frame.payload_length;
+        }
+        if (!raya_response_rx_make_ack(&rx, &ack) ||
+            !raya_frame_encode(&ack, ack_wire, sizeof(ack_wire), &ack_length) ||
+            !write_pipe_message(g_client_pipe, ack_wire, (DWORD)ack_length)) {
+            ok = FALSE; break;
+        }
+        if (rx.ended) break;
+    }
+    if (expected_error != 0) ok = ok && saw_error;
+    else ok = ok && rx.ended && !saw_error;
+    if (ok && payload_length) *payload_length = collected;
+    CloseHandle(g_client_pipe);
+    g_client_pipe = INVALID_HANDLE_VALUE;
+    return ok;
+}
+
+static BOOL client_snapshot_test(void)
+{
+    static const BYTE expected[] =
+        "Raya isolated Broker v2 pinned-root read-only fixture\n";
+    raya_request request;
+    BYTE response[MAX_PAYLOAD], token[RAYA_SNAPSHOT_TOKEN_BYTES];
+    DWORD response_length = 0;
+    ULONGLONG total_size = 0, response_size = 0, response_offset = 0;
+    BOOL ok = TRUE;
+
+    ZeroMemory(&request, sizeof(request));
+    request.operation = RAYA_OPERATION_CREATE_READ_SNAPSHOT;
+    strcpy_s(request.root_id, sizeof(request.root_id), "fixture");
+    wcscpy_s(request.relative_path, ARRAYSIZE(request.relative_path), L"payload.txt");
+    ok = client_snapshot_rpc(&request, 0, response, sizeof(response), &response_length) &&
+        response_length == RAYA_SNAPSHOT_TOKEN_BYTES + 8u;
+    if (!ok) goto done;
+    memcpy(token, response, sizeof(token));
+    memcpy(&total_size, response + RAYA_SNAPSHOT_TOKEN_BYTES, sizeof(total_size));
+    if (total_size != sizeof(expected) - 1u) { ok = FALSE; goto done; }
+
+    ZeroMemory(&request, sizeof(request));
+    request.operation = RAYA_OPERATION_READ_SNAPSHOT_CHUNK;
+    strcpy_s(request.root_id, sizeof(request.root_id), "archive");
+    memcpy(request.snapshot_token, token, sizeof(token));
+    request.offset = 0;
+    request.length = 7;
+    ok = client_snapshot_rpc(&request, RAYA_ERROR_ACCESS_DENIED,
+        response, sizeof(response), &response_length);
+    if (!ok) goto done;
+
+    strcpy_s(request.root_id, sizeof(request.root_id), "fixture");
+    ok = client_snapshot_rpc(&request, 0, response, sizeof(response), &response_length);
+    if (!ok || response_length != 23u) { ok = FALSE; goto done; }
+    memcpy(&response_size, response, sizeof(response_size));
+    memcpy(&response_offset, response + 8u, sizeof(response_offset));
+    ok = response_size == total_size && response_offset == 0 &&
+        memcmp(response + 16u, expected, 7u) == 0;
+    if (!ok) goto done;
+
+    request.offset = 7;
+    request.length = 11;
+    ok = client_snapshot_rpc(&request, 0, response, sizeof(response), &response_length);
+    if (!ok || response_length != 27u) { ok = FALSE; goto done; }
+    memcpy(&response_size, response, sizeof(response_size));
+    memcpy(&response_offset, response + 8u, sizeof(response_offset));
+    ok = response_size == total_size && response_offset == 7 &&
+        memcmp(response + 16u, expected + 7u, 11u) == 0;
+    if (!ok) goto done;
+
+    request.offset = total_size - 3u;
+    request.length = 16;
+    ok = client_snapshot_rpc(&request, 0, response, sizeof(response), &response_length);
+    if (!ok || response_length != 19u) { ok = FALSE; goto done; }
+    memcpy(&response_size, response, sizeof(response_size));
+    memcpy(&response_offset, response + 8u, sizeof(response_offset));
+    ok = response_size == total_size && response_offset == total_size - 3u &&
+        memcmp(response + 16u, expected + total_size - 3u, 3u) == 0;
+    if (!ok) goto done;
+
+    request.offset = total_size;
+    request.length = 16;
+    ok = client_snapshot_rpc(&request, 0, response, sizeof(response), &response_length);
+    if (!ok || response_length != 16u) { ok = FALSE; goto done; }
+    memcpy(&response_size, response, sizeof(response_size));
+    memcpy(&response_offset, response + 8u, sizeof(response_offset));
+    ok = response_size == total_size && response_offset == total_size;
+    if (!ok) goto done;
+
+    request.offset = total_size + 1u;
+    request.length = 1;
+    ok = client_snapshot_rpc(&request, RAYA_ERROR_BAD_REQUEST,
+        response, sizeof(response), &response_length);
+    if (!ok) goto done;
+
+    ZeroMemory(&request, sizeof(request));
+    request.operation = RAYA_OPERATION_CLOSE_READ_SNAPSHOT;
+    strcpy_s(request.root_id, sizeof(request.root_id), "fixture");
+    memcpy(request.snapshot_token, token, sizeof(token));
+    ok = client_snapshot_rpc(&request, 0, response, sizeof(response), &response_length) &&
+        response_length == 0;
+    if (!ok) goto done;
+
+    request.operation = RAYA_OPERATION_READ_SNAPSHOT_CHUNK;
+    request.offset = 0;
+    request.length = 1;
+    ok = client_snapshot_rpc(&request, RAYA_ERROR_ACCESS_DENIED,
+        response, sizeof(response), &response_length);
+done:
+    SecureZeroMemory(token, sizeof(token));
+    wprintf(L"%ls authenticated Broker CREATE/READ/CLOSE immutable snapshot protocol\n",
+        ok ? L"PASS" : L"FAIL");
+    return ok;
+}
+
 static int client_test(void)
 {
     BOOL a = client_case(RAYA_OPERATION_READ_FILE, "fixture", L"payload.txt", 0, TRUE, FALSE);
@@ -1261,7 +1538,8 @@ static int client_test(void)
     wprintf(L"%ls known but unsupported operation rejected with ERROR frame\\n", c ? L"PASS" : L"FAIL");
     BOOL d = client_case(RAYA_OPERATION_WORKSPACE_ROOTS, NULL, NULL, 0, FALSE, TRUE);
     wprintf(L"%ls WORKSPACE_ROOTS exposes exactly two configured IDs\n", d ? L"PASS" : L"FAIL");
-    return a && b && chunk && chunk_eof && tail && metadata && unknown && c && d ? 0 : 2;
+    BOOL snapshots = client_snapshot_test();
+    return a && b && chunk && chunk_eof && tail && metadata && unknown && c && d && snapshots ? 0 : 2;
 }
 
 static int io_cancel_test(void)
