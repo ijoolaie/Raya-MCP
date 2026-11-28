@@ -1,7 +1,7 @@
 # Broker immutable read snapshot lifecycle design
 
 Date: 2026-11-28  
-Status: Design proposal for an isolated test-only prototype. Not implemented, not accepted, and not Production authorization.
+Status: Design plus isolated test-only Snapshot Manager prototype implemented. Component-level Windows acceptance passed; Broker protocol integration and Production acceptance remain incomplete.
 
 ## 1. Problem and required guarantee
 
@@ -112,7 +112,7 @@ Every test must assert exact cleanup. Run static analysis and MSVC `/W4 /WX`; th
 
 ## 9. Decision and current status
 
-Recommended next implementation step: build this lifecycle in a separate test-only branch/probe, first proving source-capture coherence and lifecycle ownership. Keep the existing accepted one-shot chunk path unchanged until the prototype passes.
+The next implementation step is to integrate the accepted component into a versioned Broker request protocol and the Local MCP create/chunk/close flow. Keep the existing one-shot chunk path unchanged until end-to-end acceptance passes.
 
 ### Source HANDLE sharing acceptance — 2026-11-28
 
@@ -125,5 +125,13 @@ Added `snapshot-source-lock-test.c` and `run-snapshot-source-lock-test.cmd` to t
 - Output: `SNAPSHOT_SOURCE_LOCK_ACCEPTANCE_PASS failures=0`.
 
 This supports the proposed source-capture gate on the tested local Windows filesystem: hold the same restrictive source HANDLE through the complete copy, and fail closed if it cannot be acquired. It is not yet a proof for every filesystem/provider or a complete snapshot lifecycle acceptance. The test cleaned its temporary file and generated build outputs.
+
+### Snapshot Manager component acceptance — 2026-11-28
+
+Implemented the isolated native manager in `.native-probe/broker-v2-integrated-read/snapshot-manager.{h,c}` with 256-bit CSPRNG tokens, SHA-256 token digests, SID/session/root binding, a protected per-manager private directory, delete-on-close backing files, retained snapshot HANDLEs, 16 MiB/256 KiB limits, 8-global/2-per-client quotas, idle/absolute expiry checks, and shutdown cleanup. Manager operations are serialized by one exclusive SRW lock; this is intentionally correctness-first and limits concurrency while copying/reading.
+
+The local x64 MSVC `/W4 /WX` acceptance passed: same-size source mutation, original rename/delete after capture, multi-chunk stability, EOF/beyond-EOF, wrong SID/session/root, unknown token, explicit close, quotas, idle expiry, oversized input, 25 read-versus-close races, and verified shutdown cleanup. The source-lock acceptance also passed. Full details and exact scope are in `docs/BROKER-READ-SNAPSHOT-MANAGER-ACCEPTANCE.md`.
+
+Important limitations: this manager is not yet wired into `broker-v2.c`, the framed request codec, the native client, or Local MCP. Absolute expiry has not been independently timed, crash/forced-termination cleanup is not yet tested, and service-account DACL integration is still pending. The component-level DACL test uses the current test process SID as the configured service SID.
 
 `file_read_chunk` remains **Partial**. Phase 1 remains **IN PROGRESS / NOT ACCEPTED**. Production remains **NO-GO**. This document does not authorize push, PR state changes, deployment, or production workspace migration.

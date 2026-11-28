@@ -1,0 +1,507 @@
+#define UNICODE
+#define _UNICODE
+#include "snapshot-manager.h"
+
+#include <sddl.h>
+#include <winternl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef NTSTATUS (NTAPI *RayaNtCreateFileFn)(
+    PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK,
+    PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, PVOID, ULONG);
+
+struct RAYA_READ_SNAPSHOT_ENTRY {
+    HANDLE file;
+    BYTE token_hash[32];
+    BYTE client_sid[SECURITY_MAX_SID_SIZE];
+    DWORD client_sid_length;
+    DWORD session_id;
+    char root_id[65];
+    ULONGLONG total_size;
+    ULONGLONG created_ms;
+    ULONGLONG last_access_ms;
+};
+
+static BOOL sid_copy(PSID sid, BYTE output[SECURITY_MAX_SID_SIZE], DWORD *length)
+{
+    DWORD n;
+    if (sid == NULL || !IsValidSid(sid)) return FALSE;
+    n = GetLengthSid(sid);
+    if (n == 0 || n > SECURITY_MAX_SID_SIZE ||
+        !CopySid(SECURITY_MAX_SID_SIZE, output, sid)) return FALSE;
+    *length = n;
+    return TRUE;
+}
+
+static BOOL hash_token(RAYA_READ_SNAPSHOT_MANAGER *m,
+                       const BYTE token[RAYA_SNAPSHOT_TOKEN_BYTES],
+                       BYTE digest[32])
+{
+    BCRYPT_HASH_HANDLE hash = NULL;
+    PUCHAR object = NULL;
+    DWORD object_length = 0, result_length = 0;
+    BOOL ok = FALSE;
+    if (BCryptGetProperty(m->sha256, BCRYPT_OBJECT_LENGTH,
+            (PUCHAR)&object_length, sizeof(object_length), &result_length, 0) < 0 ||
+        object_length == 0 || result_length != sizeof(object_length)) goto done;
+    object = (PUCHAR)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, object_length);
+    if (object == NULL ||
+        BCryptCreateHash(m->sha256, &hash, object, object_length, NULL, 0, 0) < 0 ||
+        BCryptHashData(hash, (PUCHAR)token, RAYA_SNAPSHOT_TOKEN_BYTES, 0) < 0 ||
+        BCryptFinishHash(hash, digest, 32, 0) < 0) goto done;
+    ok = TRUE;
+done:
+    if (hash) BCryptDestroyHash(hash);
+    if (object) HeapFree(GetProcessHeap(), 0, object);
+    return ok;
+}
+
+static BOOL secure_equal(const BYTE *a, const BYTE *b, SIZE_T length)
+{
+    BYTE difference = 0;
+    for (SIZE_T i = 0; i < length; ++i) difference |= (BYTE)(a[i] ^ b[i]);
+    return difference == 0;
+}
+
+static BOOL random_bytes(BYTE *buffer, ULONG length)
+{
+    return BCryptGenRandom(NULL, buffer, length,
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0;
+}
+
+static BOOL create_relative(
+    HANDLE parent, PSID service_sid, const wchar_t *leaf,
+    BOOL directory, BOOL delete_on_close, HANDLE *out)
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    RayaNtCreateFileFn nt = ntdll
+        ? (RayaNtCreateFileFn)GetProcAddress(ntdll, "NtCreateFile") : NULL;
+    LPWSTR sid_text = NULL;
+    wchar_t sddl[512];
+    PSECURITY_DESCRIPTOR sd = NULL;
+    UNICODE_STRING name;
+    OBJECT_ATTRIBUTES attributes;
+    IO_STATUS_BLOCK iosb;
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    NTSTATUS status;
+    ACCESS_MASK access = FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE | DELETE;
+    ULONG options = FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT;
+    BOOL ok = FALSE;
+
+    *out = INVALID_HANDLE_VALUE;
+    if (!nt || parent == INVALID_HANDLE_VALUE ||
+        !ConvertSidToStringSidW(service_sid, &sid_text)) goto done;
+    if (_snwprintf_s(sddl, ARRAYSIZE(sddl), _TRUNCATE,
+            L"O:%lsD:P(A;;FA;;;SY)(A;;FA;;;%ls)(A;;FA;;;BA)",
+            sid_text, sid_text) < 0 ||
+        !ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl, SDDL_REVISION_1, &sd, NULL)) goto done;
+
+    if (directory) {
+        access |= FILE_LIST_DIRECTORY | FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY |
+            FILE_TRAVERSE | FILE_READ_DATA | FILE_WRITE_DATA;
+        options |= FILE_DIRECTORY_FILE;
+    } else {
+        access |= FILE_READ_DATA | FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES;
+        options |= FILE_NON_DIRECTORY_FILE;
+    }
+    if (delete_on_close) options |= FILE_DELETE_ON_CLOSE;
+
+    name.Buffer = (PWSTR)leaf;
+    name.Length = (USHORT)(wcslen(leaf) * sizeof(wchar_t));
+    name.MaximumLength = name.Length;
+    InitializeObjectAttributes(&attributes, &name,
+        OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, parent, sd);
+
+    status = nt(&handle, access, &attributes, &iosb, NULL,
+        directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_TEMPORARY,
+        0, FILE_CREATE, options, NULL, 0);
+    if (status < 0) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        goto done;
+    }
+    FILE_ATTRIBUTE_TAG_INFO tag;
+    if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfo,
+            &tag, sizeof(tag)) ||
+        (directory && !(tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY)) ||
+        (!directory && (tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY)) ||
+        (tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        goto done;
+    }
+    *out = handle;
+    handle = INVALID_HANDLE_VALUE;
+    ok = TRUE;
+done:
+    if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+    if (sd) LocalFree(sd);
+    if (sid_text) LocalFree(sid_text);
+    return ok;
+}
+
+static void destroy_entry(RAYA_READ_SNAPSHOT_ENTRY *entry)
+{
+    if (entry == NULL) return;
+    if (entry->file != INVALID_HANDLE_VALUE) CloseHandle(entry->file);
+    SecureZeroMemory(entry, sizeof(*entry));
+    HeapFree(GetProcessHeap(), 0, entry);
+}
+
+static void reap_locked(RAYA_READ_SNAPSHOT_MANAGER *m, ULONGLONG now)
+{
+    for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
+        RAYA_READ_SNAPSHOT_ENTRY *entry = m->entries[i];
+        if (entry == NULL) continue;
+        if (now - entry->last_access_ms >= RAYA_SNAPSHOT_IDLE_TTL_MS ||
+            now - entry->created_ms >= RAYA_SNAPSHOT_ABSOLUTE_TTL_MS) {
+            m->entries[i] = NULL;
+            destroy_entry(entry);
+        }
+    }
+}
+
+static BOOL identity_matches(
+    const RAYA_READ_SNAPSHOT_ENTRY *entry, PSID sid,
+    DWORD session, const char *root_id)
+{
+    if (sid == NULL || !IsValidSid(sid) ||
+        entry->session_id != session || root_id == NULL ||
+        strcmp(entry->root_id, root_id) != 0 ||
+        entry->client_sid_length != GetLengthSid(sid)) return FALSE;
+    return EqualSid((PSID)entry->client_sid, sid);
+}
+
+static RAYA_READ_SNAPSHOT_ENTRY **find_entry(
+    RAYA_READ_SNAPSHOT_MANAGER *m, const BYTE digest[32])
+{
+    for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
+        RAYA_READ_SNAPSHOT_ENTRY *entry = m->entries[i];
+        if (entry != NULL && secure_equal(entry->token_hash, digest, 32))
+            return &m->entries[i];
+    }
+    return NULL;
+}
+
+BOOL raya_snapshot_manager_init(
+    RAYA_READ_SNAPSHOT_MANAGER *m,
+    HANDLE pinned_config_directory,
+    PSID service_sid)
+{
+    BYTE random[16];
+    wchar_t leaf[64];
+    BOOL ok = FALSE;
+    if (m == NULL || pinned_config_directory == INVALID_HANDLE_VALUE ||
+        service_sid == NULL || !IsValidSid(service_sid)) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    ZeroMemory(m, sizeof(*m));
+    InitializeSRWLock(&m->lock);
+    m->private_directory = INVALID_HANDLE_VALUE;
+    if (!sid_copy(service_sid, m->service_sid, &m->service_sid_length) ||
+        BCryptOpenAlgorithmProvider(&m->sha256, BCRYPT_SHA256_ALGORITHM,
+            NULL, 0) < 0 ||
+        !random_bytes(random, sizeof(random))) goto done;
+
+    if (_snwprintf_s(leaf, ARRAYSIZE(leaf), _TRUNCATE,
+        L"read-snapshots-%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+        random[0], random[1], random[2], random[3], random[4], random[5], random[6], random[7],
+        random[8], random[9], random[10], random[11], random[12], random[13], random[14], random[15]) < 0 ||
+        !create_relative(pinned_config_directory, service_sid, leaf,
+            TRUE, TRUE, &m->private_directory)) goto done;
+
+    m->initialized = TRUE;
+    ok = TRUE;
+done:
+    SecureZeroMemory(random, sizeof(random));
+    if (!ok) {
+        if (m->private_directory != INVALID_HANDLE_VALUE)
+            CloseHandle(m->private_directory);
+        m->private_directory = INVALID_HANDLE_VALUE;
+        if (m->sha256) BCryptCloseAlgorithmProvider(m->sha256, 0);
+        m->sha256 = NULL;
+        SecureZeroMemory(m->service_sid, sizeof(m->service_sid));
+        m->service_sid_length = 0;
+    }
+    return ok;
+}
+
+BOOL raya_snapshot_create(
+    RAYA_READ_SNAPSHOT_MANAGER *m,
+    HANDLE source,
+    PSID client_sid,
+    DWORD session,
+    const char *root_id,
+    BYTE token_out[RAYA_SNAPSHOT_TOKEN_BYTES],
+    ULONGLONG *size_out)
+{
+    FILE_STANDARD_INFO before_standard, after_standard, private_standard;
+    FILE_BASIC_INFO before_basic, after_basic;
+    FILE_ID_INFO before_id, after_id;
+    FILE_ATTRIBUTE_TAG_INFO source_tag;
+    BYTE token[RAYA_SNAPSHOT_TOKEN_BYTES], digest[32], random[16];
+    wchar_t leaf[64];
+    LARGE_INTEGER zero;
+    RAYA_READ_SNAPSHOT_ENTRY *entry = NULL;
+    HANDLE private_file = INVALID_HANDLE_VALUE;
+    BYTE buffer[64u * 1024u];
+    ULONGLONG copied = 0;
+    BOOL ok = FALSE;
+    SIZE_T free_slot = RAYA_SNAPSHOT_MAX_COUNT;
+    SIZE_T client_count = 0;
+
+    if (m == NULL || !m->initialized || source == INVALID_HANDLE_VALUE ||
+        token_out == NULL || size_out == NULL || root_id == NULL ||
+        root_id[0] == '\0' || strlen(root_id) > 64 ||
+        client_sid == NULL || !IsValidSid(client_sid) ||
+        GetLengthSid(client_sid) > SECURITY_MAX_SID_SIZE) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    AcquireSRWLockExclusive(&m->lock);
+    if (m->closing) { SetLastError(ERROR_OPERATION_ABORTED); goto done; }
+    reap_locked(m, GetTickCount64());
+    for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
+        RAYA_READ_SNAPSHOT_ENTRY *current = m->entries[i];
+        if (current == NULL) { if (free_slot == RAYA_SNAPSHOT_MAX_COUNT) free_slot = i; }
+        else if (current->session_id == session &&
+            current->client_sid_length == GetLengthSid(client_sid) &&
+            EqualSid((PSID)current->client_sid, client_sid)) ++client_count;
+    }
+    if (free_slot == RAYA_SNAPSHOT_MAX_COUNT ||
+        client_count >= RAYA_SNAPSHOT_MAX_PER_CLIENT) {
+        SetLastError(ERROR_TOO_MANY_OPEN_FILES);
+        goto done;
+    }
+    if (!GetFileInformationByHandleEx(source, FileStandardInfo,
+            &before_standard, sizeof(before_standard)) ||
+        !GetFileInformationByHandleEx(source, FileBasicInfo,
+            &before_basic, sizeof(before_basic)) ||
+        !GetFileInformationByHandleEx(source, FileIdInfo,
+            &before_id, sizeof(before_id)) ||
+        !GetFileInformationByHandleEx(source, FileAttributeTagInfo,
+            &source_tag, sizeof(source_tag)) ||
+        before_standard.Directory || before_standard.DeletePending ||
+        before_standard.NumberOfLinks == 0 ||
+        (source_tag.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+        before_standard.EndOfFile.QuadPart < 0 ||
+        (ULONGLONG)before_standard.EndOfFile.QuadPart > RAYA_SNAPSHOT_MAX_BYTES) {
+        SetLastError(ERROR_FILE_TOO_LARGE);
+        goto done;
+    }
+
+    entry = (RAYA_READ_SNAPSHOT_ENTRY *)HeapAlloc(
+        GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*entry));
+    if (entry == NULL) goto done;
+    entry->file = INVALID_HANDLE_VALUE;
+    if (!random_bytes(token, sizeof(token)) ||
+        !hash_token(m, token, digest) ||
+        !random_bytes(random, sizeof(random))) goto done;
+    if (_snwprintf_s(leaf, ARRAYSIZE(leaf), _TRUNCATE,
+        L"snapshot-%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x.bin",
+        random[0], random[1], random[2], random[3], random[4], random[5], random[6], random[7],
+        random[8], random[9], random[10], random[11], random[12], random[13], random[14], random[15]) < 0 ||
+        !create_relative(m->private_directory,
+            (PSID)m->service_sid, leaf, FALSE, TRUE, &private_file)) goto done;
+
+    zero.QuadPart = 0;
+    if (!SetFilePointerEx(source, zero, NULL, FILE_BEGIN)) goto done;
+    while (copied < (ULONGLONG)before_standard.EndOfFile.QuadPart) {
+        DWORD want = (DWORD)(((ULONGLONG)sizeof(buffer) <
+            (ULONGLONG)before_standard.EndOfFile.QuadPart - copied)
+            ? sizeof(buffer) : (ULONGLONG)before_standard.EndOfFile.QuadPart - copied);
+        DWORD got = 0, written = 0;
+        if (!ReadFile(source, buffer, want, &got, NULL) || got != want ||
+            !WriteFile(private_file, buffer, got, &written, NULL) || written != got)
+            goto done;
+        copied += got;
+    }
+    {
+        BYTE extra;
+        DWORD extra_read = 0;
+        if (!ReadFile(source, &extra, 1, &extra_read, NULL) || extra_read != 0)
+            goto done;
+    }
+    if (!FlushFileBuffers(private_file) ||
+        !GetFileInformationByHandleEx(source, FileStandardInfo,
+            &after_standard, sizeof(after_standard)) ||
+        !GetFileInformationByHandleEx(source, FileBasicInfo,
+            &after_basic, sizeof(after_basic)) ||
+        !GetFileInformationByHandleEx(source, FileIdInfo,
+            &after_id, sizeof(after_id)) ||
+        after_standard.EndOfFile.QuadPart != before_standard.EndOfFile.QuadPart ||
+        after_standard.NumberOfLinks != before_standard.NumberOfLinks ||
+        before_basic.LastWriteTime.QuadPart != after_basic.LastWriteTime.QuadPart ||
+        before_basic.ChangeTime.QuadPart != after_basic.ChangeTime.QuadPart ||
+        before_id.VolumeSerialNumber != after_id.VolumeSerialNumber ||
+        memcmp(before_id.FileId.Identifier, after_id.FileId.Identifier,
+            sizeof(before_id.FileId.Identifier)) != 0 ||
+        !GetFileInformationByHandleEx(private_file, FileStandardInfo,
+            &private_standard, sizeof(private_standard)) ||
+        private_standard.Directory ||
+        private_standard.EndOfFile.QuadPart != before_standard.EndOfFile.QuadPart)
+        goto done;
+
+    if (!sid_copy(client_sid, entry->client_sid, &entry->client_sid_length))
+        goto done;
+    entry->session_id = session;
+    strcpy_s(entry->root_id, sizeof(entry->root_id), root_id);
+    memcpy(entry->token_hash, digest, sizeof(digest));
+    entry->total_size = copied;
+    entry->created_ms = GetTickCount64();
+    entry->last_access_ms = entry->created_ms;
+    entry->file = private_file;
+    private_file = INVALID_HANDLE_VALUE;
+    m->entries[free_slot] = entry;
+    entry = NULL;
+    memcpy(token_out, token, sizeof(token));
+    *size_out = copied;
+    ok = TRUE;
+done:
+    if (private_file != INVALID_HANDLE_VALUE) CloseHandle(private_file);
+    if (entry != NULL) destroy_entry(entry);
+    SecureZeroMemory(buffer, sizeof(buffer));
+    SecureZeroMemory(token, sizeof(token));
+    SecureZeroMemory(digest, sizeof(digest));
+    SecureZeroMemory(random, sizeof(random));
+    ReleaseSRWLockExclusive(&m->lock);
+    return ok;
+}
+
+BOOL raya_snapshot_read(
+    RAYA_READ_SNAPSHOT_MANAGER *m,
+    const BYTE token[RAYA_SNAPSHOT_TOKEN_BYTES],
+    PSID client_sid,
+    DWORD session,
+    const char *root_id,
+    ULONGLONG offset,
+    DWORD requested,
+    BYTE *output,
+    DWORD capacity,
+    DWORD *bytes_read,
+    ULONGLONG *total_size)
+{
+    BYTE digest[32];
+    RAYA_READ_SNAPSHOT_ENTRY **slot;
+    RAYA_READ_SNAPSHOT_ENTRY *entry;
+    LARGE_INTEGER position;
+    DWORD amount, got = 0;
+    BOOL ok = FALSE;
+    if (m == NULL || !m->initialized || token == NULL ||
+        output == NULL || bytes_read == NULL || total_size == NULL ||
+        requested == 0 || requested > RAYA_SNAPSHOT_MAX_CHUNK ||
+        capacity == 0 || client_sid == NULL || root_id == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *bytes_read = 0;
+    AcquireSRWLockExclusive(&m->lock);
+    if (m->closing) { SetLastError(ERROR_OPERATION_ABORTED); goto done; }
+    if (!hash_token(m, token, digest)) goto done;
+    reap_locked(m, GetTickCount64());
+    slot = find_entry(m, digest);
+    if (slot == NULL || !identity_matches(*slot, client_sid, session, root_id)) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        goto done;
+    }
+    entry = *slot;
+    if (offset > entry->total_size) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        goto done;
+    }
+    *total_size = entry->total_size;
+    if (offset == entry->total_size) {
+        entry->last_access_ms = GetTickCount64();
+        ok = TRUE;
+        goto done;
+    }
+    amount = requested;
+    if ((ULONGLONG)amount > entry->total_size - offset)
+        amount = (DWORD)(entry->total_size - offset);
+    if (capacity < amount) { SetLastError(ERROR_INSUFFICIENT_BUFFER); goto done; }
+    position.QuadPart = (LONGLONG)offset;
+    if (!SetFilePointerEx(entry->file, position, NULL, FILE_BEGIN) ||
+        !ReadFile(entry->file, output, amount, &got, NULL) || got != amount) {
+        SetLastError(ERROR_READ_FAULT);
+        goto done;
+    }
+    *bytes_read = got;
+    entry->last_access_ms = GetTickCount64();
+    ok = TRUE;
+done:
+    SecureZeroMemory(digest, sizeof(digest));
+    ReleaseSRWLockExclusive(&m->lock);
+    return ok;
+}
+
+BOOL raya_snapshot_close(
+    RAYA_READ_SNAPSHOT_MANAGER *m,
+    const BYTE token[RAYA_SNAPSHOT_TOKEN_BYTES],
+    PSID client_sid,
+    DWORD session,
+    const char *root_id)
+{
+    BYTE digest[32];
+    RAYA_READ_SNAPSHOT_ENTRY **slot;
+    BOOL ok = FALSE;
+    if (m == NULL || !m->initialized || token == NULL ||
+        client_sid == NULL || root_id == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    AcquireSRWLockExclusive(&m->lock);
+    if (!hash_token(m, token, digest)) goto done;
+    slot = find_entry(m, digest);
+    if (slot == NULL || !identity_matches(*slot, client_sid, session, root_id)) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        goto done;
+    }
+    destroy_entry(*slot);
+    *slot = NULL;
+    ok = TRUE;
+done:
+    SecureZeroMemory(digest, sizeof(digest));
+    ReleaseSRWLockExclusive(&m->lock);
+    return ok;
+}
+
+void raya_snapshot_reap_at(RAYA_READ_SNAPSHOT_MANAGER *m, ULONGLONG now)
+{
+    if (m == NULL || !m->initialized) return;
+    AcquireSRWLockExclusive(&m->lock);
+    reap_locked(m, now);
+    ReleaseSRWLockExclusive(&m->lock);
+}
+
+void raya_snapshot_reap(RAYA_READ_SNAPSHOT_MANAGER *m)
+{
+    raya_snapshot_reap_at(m, GetTickCount64());
+}
+
+BOOL raya_snapshot_manager_shutdown(RAYA_READ_SNAPSHOT_MANAGER *m)
+{
+    BOOL ok = TRUE;
+    if (m == NULL || !m->initialized) return TRUE;
+    AcquireSRWLockExclusive(&m->lock);
+    m->closing = TRUE;
+    for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
+        if (m->entries[i] != NULL) {
+            destroy_entry(m->entries[i]);
+            m->entries[i] = NULL;
+        }
+    }
+    if (m->private_directory != INVALID_HANDLE_VALUE) {
+        if (!CloseHandle(m->private_directory)) ok = FALSE;
+        m->private_directory = INVALID_HANDLE_VALUE;
+    }
+    if (m->sha256 != NULL) {
+        if (BCryptCloseAlgorithmProvider(m->sha256, 0) < 0) ok = FALSE;
+        m->sha256 = NULL;
+    }
+    SecureZeroMemory(m->service_sid, sizeof(m->service_sid));
+    m->service_sid_length = 0;
+    m->initialized = FALSE;
+    ReleaseSRWLockExclusive(&m->lock);
+    return ok;
+}
