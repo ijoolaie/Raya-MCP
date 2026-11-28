@@ -114,4 +114,16 @@ Every test must assert exact cleanup. Run static analysis and MSVC `/W4 /WX`; th
 
 Recommended next implementation step: build this lifecycle in a separate test-only branch/probe, first proving source-capture coherence and lifecycle ownership. Keep the existing accepted one-shot chunk path unchanged until the prototype passes.
 
+### Source HANDLE sharing acceptance — 2026-11-28
+
+Added `snapshot-source-lock-test.c` and `run-snapshot-source-lock-test.cmd` to the isolated integrated-read probe. The local Windows x64/MSVC `/W4 /WX` test passed all cases:
+
+- An active read-only source HANDLE opened with `FILE_SHARE_READ` blocks a concurrent writer.
+- It also blocks a DELETE handle (and therefore the ordinary rename/delete path).
+- A pre-existing writer causes the Broker-style read open to fail with `ERROR_SHARING_VIOLATION`.
+- A writable memory-mapped view backed by a writer handle also prevents the Broker-style read open after the original writer HANDLE is closed.
+- Output: `SNAPSHOT_SOURCE_LOCK_ACCEPTANCE_PASS failures=0`.
+
+This supports the proposed source-capture gate on the tested local Windows filesystem: hold the same restrictive source HANDLE through the complete copy, and fail closed if it cannot be acquired. It is not yet a proof for every filesystem/provider or a complete snapshot lifecycle acceptance. The test cleaned its temporary file and generated build outputs.
+
 `file_read_chunk` remains **Partial**. Phase 1 remains **IN PROGRESS / NOT ACCEPTED**. Production remains **NO-GO**. This document does not authorize push, PR state changes, deployment, or production workspace migration.
