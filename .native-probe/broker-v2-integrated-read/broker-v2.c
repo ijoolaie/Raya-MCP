@@ -22,6 +22,7 @@
 #define PAYLOAD_PATH ROOT_PATH L"\\payload.txt"
 #define CONFIG_PATH L"C:\\ProgramData\\RayaFsBrokerV2IntegratedConfig-20261128"
 #define POLICY_PATH CONFIG_PATH L"\\client.policy"
+#define ROOTS_POLICY_PATH CONFIG_PATH L"\\roots.policy"
 #define BIN_PATH L"C:\\ProgramData\\RayaFsBrokerV2IntegratedBin-20261128"
 #define BIN_EXE_PATH BIN_PATH L"\\broker-v2.exe"
 #define PIPE_NAME L"\\\\.\\pipe\\RayaFsBrokerV2IntegratedPipe20261128"
@@ -165,7 +166,7 @@ static BOOL write_file_secure(const wchar_t *path,const void *data,DWORD size,SE
     CloseHandle(h);return ok;
 }
 static BOOL create_config_directory(PSID svc, PSID sys, PSID admins,
-                                    const void *policy, DWORD policy_size)
+                                    const void *policy, DWORD policy_size, const void *roots_policy, DWORD roots_policy_size)
 {
     DWORD acl_size = sizeof(ACL) +
         (DWORD)sizeof(ACCESS_ALLOWED_ACE) + GetLengthSid(svc) - sizeof(DWORD) +
@@ -188,7 +189,8 @@ static BOOL create_config_directory(PSID svc, PSID sys, PSID admins,
         goto done;
     SECURITY_ATTRIBUTES sa = { sizeof(sa), sd, FALSE };
     if (!CreateDirectoryW(CONFIG_PATH, &sa) ||
-        !write_file_secure(POLICY_PATH, policy, policy_size, &sa))
+        !write_file_secure(POLICY_PATH, policy, policy_size, &sa) ||
+        !write_file_secure(ROOTS_POLICY_PATH, roots_policy, roots_policy_size, &sa))
         goto done;
     ok = TRUE;
 done:
@@ -228,7 +230,8 @@ static BOOL prepare_fixture(void){
     char policy[256];int pn=_snprintf_s(policy,sizeof(policy),_TRUNCATE,"%ls\n%lu\n",sidtext,(unsigned long)session);
     if(pn<=0)goto done;
     const char payload[]="Raya isolated Broker v2 pinned-root read-only fixture\n";
-    if(!create_config_directory(svc,sys,admins,policy,(DWORD)pn)||
+    const char roots_policy[]="fixture|RayaFsBrokerV2IntegratedRoot-20261128\n";
+    if(!create_config_directory(svc,sys,admins,policy,(DWORD)pn,roots_policy,(DWORD)(sizeof(roots_policy)-1))||
        !write_file_secure(PAYLOAD_PATH,payload,(DWORD)(sizeof(payload)-1),&sa))goto done;
     wprintf(L"FIXTURE_READY session=%lu\n",session);ok=TRUE;
 done:
@@ -351,55 +354,6 @@ static BOOL validate_regular_file(HANDLE file, FILE_STANDARD_INFO *standard)
         SetLastError(ERROR_ACCESS_DENIED);
         return FALSE;
     }
-    return TRUE;
-}
-
-static BOOL open_and_pin_root(PSID service_sid)
-{
-    HANDLE root = INVALID_HANDLE_VALUE;
-    FILE_ATTRIBUTE_TAG_INFO tag;
-    FILE_STANDARD_INFO standard;
-    PSID owner = NULL;
-    PACL dacl = NULL;
-    PSECURITY_DESCRIPTOR sd = NULL;
-    SECURITY_DESCRIPTOR_CONTROL control = 0;
-    DWORD revision = 0;
-    DWORD e;
-
-    root = CreateFileW(ROOT_PATH,
-        FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES |
-            READ_CONTROL | SYNCHRONIZE,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        NULL, OPEN_EXISTING,
-        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-    if (root == INVALID_HANDLE_VALUE)
-        return FALSE;
-
-    if (GetFileType(root) != FILE_TYPE_DISK ||
-        !GetFileInformationByHandleEx(root, FileAttributeTagInfo, &tag, sizeof(tag)) ||
-        !GetFileInformationByHandleEx(root, FileStandardInfo, &standard, sizeof(standard)) ||
-        !(tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
-        (tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
-        !standard.Directory || standard.DeletePending) {
-        SetLastError(ERROR_REPARSE_TAG_INVALID);
-        CloseHandle(root);
-        return FALSE;
-    }
-
-    e = GetSecurityInfo(root, SE_FILE_OBJECT,
-        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-        &owner, NULL, &dacl, NULL, &sd);
-    if (e != ERROR_SUCCESS || owner == NULL || !EqualSid(owner, service_sid) ||
-        dacl == NULL ||
-        !GetSecurityDescriptorControl(sd, &control, &revision) ||
-        !(control & SE_DACL_PROTECTED)) {
-        if (sd) LocalFree(sd);
-        CloseHandle(root);
-        SetLastError(e == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : e);
-        return FALSE;
-    }
-    LocalFree(sd);
-    g_root_handle = root;
     return TRUE;
 }
 
@@ -616,6 +570,35 @@ done:
     return ok;
 }
 
+static BOOL read_roots_from_config(HANDLE config, HANDLE programdata, PSID service_sid, PSID client_sid,
+    RAYA_ROOT_HANDLE_CONFIG *root_configs, char root_ids[][RAYA_MAX_ROOT_ID_BYTES + 1u], HANDLE *opened_roots, size_t *root_count)
+{
+    HANDLE file = open_relative_regular(config, L"roots.policy", GENERIC_READ);
+    FILE_STANDARD_INFO standard; char buffer[4097]; DWORD n = 0; size_t count = 0; BOOL ok = FALSE;
+    if (file == INVALID_HANDLE_VALUE) return FALSE;
+    if (!validate_regular_file(file, &standard) || !validate_policy_file_security(file, service_sid) ||
+        standard.EndOfFile.QuadPart <= 0 || standard.EndOfFile.QuadPart >= (LONGLONG)sizeof(buffer) ||
+        !ReadFile(file, buffer, (DWORD)standard.EndOfFile.QuadPart, &n, NULL) || n != (DWORD)standard.EndOfFile.QuadPart) goto done;
+    buffer[n] = '\0'; char *cursor = buffer;
+    while (*cursor) {
+        char *end = strchr(cursor, '\n'), *sep; size_t idn, leafn; wchar_t leaf[256]; HANDLE root;
+        if (end) *end = '\0'; size_t ln = strlen(cursor); if (ln && cursor[ln-1] == '\r') cursor[--ln] = '\0';
+        sep = strchr(cursor, '|'); if (!sep || strchr(sep+1, '|') || count >= RAYA_ROOT_REGISTRY_MAX_ROOTS) goto done;
+        *sep = '\0'; idn = strlen(cursor); leafn = strlen(sep+1);
+        if (!idn || idn > RAYA_MAX_ROOT_ID_BYTES || !leafn || leafn > 255 || !strcmp(cursor,".") || !strcmp(cursor,"..") || !strcmp(sep+1,".") || !strcmp(sep+1,"..")) goto done;
+        for (size_t i=0;i<idn;++i) { unsigned char c=(unsigned char)cursor[i]; if (!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-')) goto done; }
+        for (size_t i=0;i<leafn;++i) { unsigned char c=(unsigned char)sep[1+i]; if(c<0x21||c>0x7e||c=='/'||c=='\\'||c==':'||c=='|')goto done; leaf[i]=(wchar_t)c; }
+        leaf[leafn]=L'\0'; root=open_relative_directory(programdata,leaf,FILE_LIST_DIRECTORY|FILE_TRAVERSE|READ_CONTROL);
+        if(root==INVALID_HANDLE_VALUE||!validate_root_dacl(root,service_sid,client_sid)){if(root!=INVALID_HANDLE_VALUE)CloseHandle(root);goto done;}
+        memcpy(root_ids[count],cursor,idn); root_ids[count][idn]=0; root_configs[count].root_id=root_ids[count]; root_configs[count].root_handle=root; opened_roots[count]=root; ++count;
+        if(!end)break; cursor=end+1; if(!*cursor)goto done;
+    }
+    if(!count)goto done; *root_count=count; ok=TRUE;
+done:
+    CloseHandle(file);
+    if(!ok){for(size_t i=0;i<count;++i)if(opened_roots[i]&&opened_roots[i]!=INVALID_HANDLE_VALUE){CloseHandle(opened_roots[i]);opened_roots[i]=INVALID_HANDLE_VALUE;} SetLastError(ERROR_INVALID_DATA);}
+    return ok;
+}
 /*
  * Copy the admitted workspace object into a random, service-private file.
  * FileLinkInformation does not require specific access on its source handle,
@@ -1005,18 +988,20 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     PSID expected=NULL,svc=NULL;DWORD session=0;PSECURITY_DESCRIPTOR psd=NULL;HANDLE pipe=INVALID_HANDLE_VALUE;
     if(!lookup_sid(SERVICE_ACCOUNT,&svc))goto failed;
     g_service_sid=svc;
-    if(!verify_service_identity(svc)||
-       !open_and_pin_programdata()||
-       !open_and_pin_config(g_programdata_handle,svc)||
+    RAYA_ROOT_HANDLE_CONFIG root_configs[RAYA_ROOT_REGISTRY_MAX_ROOTS];
+    char root_ids[RAYA_ROOT_REGISTRY_MAX_ROOTS][RAYA_MAX_ROOT_ID_BYTES + 1u];
+    HANDLE opened_roots[RAYA_ROOT_REGISTRY_MAX_ROOTS];
+    size_t configured_root_count=0;
+    ZeroMemory(root_configs,sizeof(root_configs));
+    for(size_t i=0;i<RAYA_ROOT_REGISTRY_MAX_ROOTS;++i)opened_roots[i]=INVALID_HANDLE_VALUE;
+    if(!verify_service_identity(svc)||!open_and_pin_programdata()||!open_and_pin_config(g_programdata_handle,svc)||
        !read_policy_from_config(g_config_handle,svc,&expected,&session)||
-       !open_and_pin_root(svc)||
-       !validate_root_dacl(g_root_handle,svc,expected))goto failed;
-    {
-        RAYA_ROOT_HANDLE_CONFIG root_config = { "fixture", g_root_handle };
-        if (!raya_root_registry_init_secure_handles(&g_root_registry,
-                &root_config, 1, svc, expected))
-            goto failed;
+       !read_roots_from_config(g_config_handle,g_programdata_handle,svc,expected,root_configs,root_ids,opened_roots,&configured_root_count))goto failed;
+    if(!raya_root_registry_init_secure_handles(&g_root_registry,root_configs,configured_root_count,svc,expected)){
+       for(size_t i=0;i<configured_root_count;++i)CloseHandle(opened_roots[i]); goto failed;
     }
+    g_root_handle=opened_roots[0];
+    for(size_t i=1;i<configured_root_count;++i)CloseHandle(opened_roots[i]);
     LPWSTR svctext=NULL;LPWSTR usertext=NULL;
     if(!ConvertSidToStringSidW(svc,&svctext))goto failed;
     if(!ConvertSidToStringSidW(expected,&usertext)){LocalFree(svctext);goto failed;}
@@ -1062,6 +1047,7 @@ static BOOL cleanup_one(const wchar_t *path,BOOL dir,PSID user){
 static BOOL cleanup_fixture(void){
     HANDLE t=NULL;PSID user=NULL;DWORD s=0;BOOL ok=FALSE;
     if(!current_user(&user,&s)||!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&t)||!set_privilege(t,SE_RESTORE_NAME))goto done;
+    if(GetFileAttributesW(ROOTS_POLICY_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOTS_POLICY_PATH,FALSE,user))goto done;
     if(GetFileAttributesW(POLICY_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(POLICY_PATH,FALSE,user))goto done;
     if(GetFileAttributesW(CONFIG_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(CONFIG_PATH,TRUE,user))goto done;
     if(GetFileAttributesW(PAYLOAD_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(PAYLOAD_PATH,FALSE,user))goto done;

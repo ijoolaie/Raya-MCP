@@ -15,8 +15,8 @@ Status: Legacy-text baseline acceptance PASS. Binary-framed integration build PA
 
 ## Explicit limitations
 
-- One fixed `fixture` root ID and one fixed `payload.txt` read only. The root path is a compile-time disposable fixture constant, not yet loaded from a multi-root service configuration file.
-- The service now accepts one binary `REQUEST` frame per message-mode pipe message, validates it with the PR #20 codec, and dispatches `READ_FILE` plus `WORKSPACE_ROOTS` through the authenticated pinned-root registry. Responses use `RESPONSE_HEADER` / `DATA` / `END` frames with per-frame ACK validation; errors use structured `ERROR` frames with ACK. Known but unimplemented operations are rejected with `UNSUPPORTED_OPERATION`; there is no path-based fallback.
+- Root IDs and root directory leaf names are now loaded from the independently pinned service-owned `roots.policy` file. The strict parser accepts 1–8 entries, ASCII root IDs (`A-Z`, `a-z`, `0-9`, `_`, `-`), and one direct-child directory name under the pinned `ProgramData` HANDLE; absolute paths, separators, traversal names, empty entries, malformed records and over-limit lists are rejected. Each opened root HANDLE is checked against the exact service-owner/client-read-only DACL and passed to the registry as an already-open HANDLE. The current fixture config contains one entry; multi-root behavior still needs dedicated acceptance.
+- The service now accepts one binary `REQUEST` frame per message-mode pipe message, validates it with the PR #20 codec, and dispatches `READ_FILE` plus `WORKSPACE_ROOTS` through the authenticated registry initialized from the trusted roots policy. Responses use `RESPONSE_HEADER` / `DATA` / `END` frames with per-frame ACK validation; errors use structured `ERROR` frames with ACK. Known but unimplemented operations are rejected with `UNSUPPORTED_OPERATION`; there is no path-based fallback.
 - No write, upload, create-directory, metadata, enumeration, move, edit, or search dispatch is integrated.
 - The probe is not wired to `server.mjs` or `advanced-tools.mjs`; no path-based production fallback is allowed.
 - No second-user/session, multi-host, restart/tamper recovery, full concurrency, or production handler acceptance.
@@ -37,3 +37,6 @@ For the new binary-framed protocol, run `run-framed-acceptance.ps1` from an elev
 
 
 The user confirmed `run-framed-acceptance.ps1` passed: framed configured-root read, unknown-root rejection, unsupported-operation ERROR, and root-ID-only WORKSPACE_ROOTS all passed; `CLEANUP_VERIFIED` confirmed all disposable artifacts absent. This acceptance remains limited to one configured root and the read/root-enumeration operations.
+
+
+The current build loads root IDs and direct-child root directory names from the protected `roots.policy` config file instead of a compile-time root path. The parser and service startup compile successfully under MSVC `/W4 /WX`; the focused Elevated acceptance must be rerun because this changes the security-critical root-loading path. The current disposable config still has one root; dynamic multi-root acceptance is a separate remaining gate.

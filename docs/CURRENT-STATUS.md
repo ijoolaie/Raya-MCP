@@ -604,3 +604,11 @@ User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` fro
 - Cleanup completed and verified service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent (`CLEANUP_VERIFIED`).
 
 This accepts the isolated one-root binary-framed authenticated read + root-ID enumeration vertical slice only. It does not accept dynamic multi-root configuration, other filesystem operations, full async deadline/cancellation behavior in this integrated service, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not rerun this successful focused framed acceptance unless its code or security dependencies change.
+## 2026-11-28 trusted root policy loader (Elevated acceptance pending)
+
+- Replaced the integrated probe's compile-time root path / hard-coded `fixture` registration with a strict `roots.policy` loader read relative to the already pinned service-owned config directory.
+- Root directory names are single direct-child components opened relative to the pinned `ProgramData` HANDLE using the existing `OBJ_DONT_REPARSE` directory opener. Absolute paths, separators, traversal components, malformed records, invalid IDs and more than eight roots are rejected.
+- Each root is checked for the exact protected service-owner/client-read-only DACL and supplied to `raya_root_registry_init_secure_handles`; the registry duplicates and revalidates the already-open HANDLEs. No request path or client-supplied root path is used.
+- Fixture preparation now creates protected `roots.policy`; cleanup removes it. Current fixture still declares one root, so multi-root positive/negative acceptance is not yet established.
+- MSVC `/W4 /WX` build and `git diff --check` pass. The new root-policy loading path changes a security-critical startup dependency and requires a fresh focused Elevated acceptance before it can be accepted. Prior successful framed and legacy acceptance evidence is not repeated or promoted to this new code.
+- Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
