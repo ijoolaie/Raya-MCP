@@ -1,7 +1,7 @@
 # Broker v2 integrated pinned-root read vertical slice
 
 Date: 2026-11-28
-Status: Trusted roots.policy loader + binary-framed one-root elevated acceptance PASS; two-root fixture and acceptance are prepared, Elevated validation pending. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
+Status: Trusted roots.policy loader + binary-framed two-root Elevated acceptance PASS. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
 
 ## What is integrated in this probe
 
@@ -15,7 +15,7 @@ Status: Trusted roots.policy loader + binary-framed one-root elevated acceptance
 
 ## Explicit limitations
 
-- Root IDs and root directory leaf names are now loaded from the independently pinned service-owned `roots.policy` file. The strict parser accepts 1–8 entries, ASCII root IDs (`A-Z`, `a-z`, `0-9`, `_`, `-`), and one direct-child directory name under the pinned `ProgramData` HANDLE; absolute paths, separators, traversal names, empty entries, malformed records and over-limit lists are rejected. Each opened root HANDLE is checked against the exact service-owner/client-read-only DACL and passed to the registry as an already-open HANDLE. The current fixture config is being expanded to two entries (`fixture` and `archive`); the two-root fixture/build is prepared, but its Elevated multi-root acceptance is still pending.
+- Root IDs and root directory leaf names are now loaded from the independently pinned service-owned `roots.policy` file. The strict parser accepts 1–8 entries, ASCII root IDs (`A-Z`, `a-z`, `0-9`, `_`, `-`), and one direct-child directory name under the pinned `ProgramData` HANDLE; absolute paths, separators, traversal names, empty entries, malformed records and over-limit lists are rejected. Each opened root HANDLE is checked against the exact service-owner/client-read-only DACL and passed to the registry as an already-open HANDLE. The two-entry (`fixture` and `archive`) trusted policy fixture passed Elevated multi-root acceptance: both roots returned distinct expected payloads, an unknown third ID was rejected, and WORKSPACE_ROOTS returned exactly the two configured IDs.
 - The service now accepts one binary `REQUEST` frame per message-mode pipe message, validates it with the PR #20 codec, and dispatches `READ_FILE` plus `WORKSPACE_ROOTS` through the authenticated registry initialized from the trusted roots policy. Responses use `RESPONSE_HEADER` / `DATA` / `END` frames with per-frame ACK validation; errors use structured `ERROR` frames with ACK. Known but unimplemented operations are rejected with `UNSUPPORTED_OPERATION`; there is no path-based fallback.
 - No write, upload, create-directory, metadata, enumeration, move, edit, or search dispatch is integrated.
 - The probe is not wired to `server.mjs` or `advanced-tools.mjs`; no path-based production fallback is allowed.
@@ -55,3 +55,18 @@ User reran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` a
 - Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
 
 This specifically revalidates service startup and root registration through the protected `roots.policy` loader. It accepts only the current one-root configuration and the framed READ_FILE/WORKSPACE_ROOTS vertical slice. It does not establish multi-root behavior, malformed/duplicate policy rejection by runtime acceptance, the other filesystem operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
+## 2026-11-28 two-root framed Broker acceptance PASS (Elevated)
+
+User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` Elevated after expanding the trusted policy fixture to two roots. Observed results:
+
+- MSVC build passed for Broker, relative-path, HANDLE-chain, frame codec, root registry, service-account helper and security-negative helper.
+- Disposable service created and fixture/image setup completed.
+- `PASS binary framed read-only configured root` (`fixture`).
+- `PASS binary framed read-only second configured root` (`archive`).
+- `PASS binary framed unknown root rejected`.
+- `PASS known but unsupported operation rejected with ERROR frame`.
+- `PASS WORKSPACE_ROOTS exposes exactly two configured IDs`.
+- `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`.
+- Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
+
+This accepts the tested two-root trusted-policy loading and binary-framed READ_FILE/WORKSPACE_ROOTS vertical slice only. It does not accept malformed/duplicate policy rejection, more than two roots, the remaining Local MCP operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.

@@ -633,3 +633,18 @@ This specifically revalidates service startup and root registration through the 
 - Extended collision guards and cleanup inventories for the second disposable root. Cleanup removes both root payloads and directories; no persistent fixture is intended.
 - MSVC `/W4 /WX` build passed after these changes. PowerShell syntax checks passed for the framed runner, setup and cleanup scripts. The build outputs were then removed and `CLEANUP_VERIFIED` confirmed no service/process/fixture/image/build output remained.
 - This is implementation/build evidence only. The new two-root runtime behavior has NOT yet been run Elevated and is not accepted. The next action is the focused `run-framed-acceptance.ps1` Elevated run. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+## 2026-11-28 two-root framed Broker acceptance PASS (Elevated)
+
+User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` Elevated after expanding the trusted policy fixture to two roots. Observed results:
+
+- MSVC build passed for Broker, relative-path, HANDLE-chain, frame codec, root registry, service-account helper and security-negative helper.
+- Disposable service created and fixture/image setup completed.
+- `PASS binary framed read-only configured root` (`fixture`).
+- `PASS binary framed read-only second configured root` (`archive`).
+- `PASS binary framed unknown root rejected`.
+- `PASS known but unsupported operation rejected with ERROR frame`.
+- `PASS WORKSPACE_ROOTS exposes exactly two configured IDs`.
+- `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`.
+- Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
+
+This accepts the tested two-root trusted-policy loading and binary-framed READ_FILE/WORKSPACE_ROOTS vertical slice only. It does not accept malformed/duplicate policy rejection, more than two roots, the remaining Local MCP operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
