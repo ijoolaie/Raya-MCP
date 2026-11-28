@@ -684,25 +684,28 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
     RAYA_REQUEST_CONTEXT context;
     BYTE *source = NULL;
     DWORD bytes_read = 0;
+    SIZE_T requested = 0;
     BOOL context_started = FALSE, ok = FALSE;
     ZeroMemory(&context, sizeof(context));
     if (request == NULL || data == NULL || length == NULL ||
-        request->operation != RAYA_OPERATION_READ_FILE) {
+        (request->operation != RAYA_OPERATION_READ_FILE &&
+         request->operation != RAYA_OPERATION_READ_FILE_CHUNK)) {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
     if (!raya_request_context_begin(&g_root_registry, request, MAX_PAYLOAD, &context))
         return FALSE;
     context_started = TRUE;
-    if (context.file_size > MAX_PAYLOAD) {
+    requested = request->operation == RAYA_OPERATION_READ_FILE
+        ? (SIZE_T)context.file_size : (SIZE_T)context.length;
+    if (requested > MAX_PAYLOAD) {
         SetLastError(ERROR_FILE_TOO_LARGE);
         goto done;
     }
-    source = (BYTE *)HeapAlloc(GetProcessHeap(), 0,
-        context.file_size != 0 ? (SIZE_T)context.file_size : 1u);
+    source = (BYTE *)HeapAlloc(GetProcessHeap(), 0, requested != 0 ? requested : 1u);
     if (source == NULL ||
-        !raya_request_context_read(&context, source, (size_t)context.file_size, &bytes_read) ||
-        (ULONGLONG)bytes_read != context.file_size ||
+        !raya_request_context_read(&context, source, requested, &bytes_read) ||
+        (SIZE_T)bytes_read != requested ||
         !read_from_private_snapshot(g_config_handle, g_service_sid, source, bytes_read, data))
         goto done;
     *length = bytes_read;
@@ -965,7 +968,7 @@ static void serve_one(HANDLE pipe, PSID expected, DWORD session)
         (void)send_response_frames(pipe, roots, (DWORD)roots_length);
         return;
     }
-    if (request.operation != RAYA_OPERATION_READ_FILE) {
+    if (request.operation != RAYA_OPERATION_READ_FILE && request.operation != RAYA_OPERATION_READ_FILE_CHUNK) {
         (void)send_error_frame(pipe, RAYA_ERROR_UNSUPPORTED_OPERATION);
         return;
     }
@@ -1092,6 +1095,7 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
     ZeroMemory(&request, sizeof(request)); request.operation = operation;
     if (root_id != NULL && strcpy_s(request.root_id, sizeof(request.root_id), root_id) != 0) ok = FALSE;
     if (path != NULL && wcscpy_s(request.relative_path, ARRAYSIZE(request.relative_path), path) != 0) ok = FALSE;
+    if (operation == RAYA_OPERATION_READ_FILE_CHUNK) { request.offset = 7u; request.length = 13u; }
     if (ok) ok = client_send_request(&request);
     raya_response_rx_init(&rx);
     while (ok) {
@@ -1124,7 +1128,11 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
             static const BYTE expected_payload2[] = "Raya isolated Broker v2 second configured root\n";
             const BYTE *expected = (root_id != NULL && strcmp(root_id, "archive") == 0) ? expected_payload2 : expected_payload;
             size_t expected_length = (root_id != NULL && strcmp(root_id, "archive") == 0) ? sizeof(expected_payload2) - 1u : sizeof(expected_payload) - 1u;
-            ok = rx.ended && payload_length == expected_length && memcmp(payload, expected, expected_length) == 0;
+            if (operation == RAYA_OPERATION_READ_FILE_CHUNK) {
+                ok = rx.ended && payload_length == 13u && memcmp(payload, expected + 7u, 13u) == 0;
+            } else {
+                ok = rx.ended && payload_length == expected_length && memcmp(payload, expected, expected_length) == 0;
+            }
         } else {
             ok = rx.ended && payload_length == 18u && payload[0] == 2u &&
                 payload[1] == 0u && payload[2] == 7u && memcmp(payload + 3, "fixture", 7u) == 0 &&
@@ -1140,13 +1148,15 @@ static int client_test(void)
     wprintf(L"%ls binary framed read-only configured root\\n", a ? L"PASS" : L"FAIL");
     BOOL b = client_case(RAYA_OPERATION_READ_FILE, "archive", L"payload.txt", 0, TRUE, FALSE);
     wprintf(L"%ls binary framed read-only second configured root\n", b ? L"PASS" : L"FAIL");
+    BOOL chunk = client_case(RAYA_OPERATION_READ_FILE_CHUNK, "fixture", L"payload.txt", 0, TRUE, FALSE);
+    wprintf(L"%ls binary framed bounded file chunk\n", chunk ? L"PASS" : L"FAIL");
     BOOL unknown = client_case(RAYA_OPERATION_READ_FILE, "unknown", L"payload.txt", RAYA_ERROR_NOT_FOUND, FALSE, FALSE);
     wprintf(L"%ls binary framed unknown root rejected\n", unknown ? L"PASS" : L"FAIL");
     BOOL c = client_case(RAYA_OPERATION_LIST_DIRECTORY, "fixture", L"", RAYA_ERROR_UNSUPPORTED_OPERATION, FALSE, FALSE);
     wprintf(L"%ls known but unsupported operation rejected with ERROR frame\\n", c ? L"PASS" : L"FAIL");
     BOOL d = client_case(RAYA_OPERATION_WORKSPACE_ROOTS, NULL, NULL, 0, FALSE, TRUE);
     wprintf(L"%ls WORKSPACE_ROOTS exposes exactly two configured IDs\n", d ? L"PASS" : L"FAIL");
-    return a && b && unknown && c && d ? 0 : 2;
+    return a && b && chunk && unknown && c && d ? 0 : 2;
 }
 
 static int io_cancel_test(void)

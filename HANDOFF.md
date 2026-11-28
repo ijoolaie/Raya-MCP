@@ -1320,3 +1320,12 @@ This accepts the tested two-root trusted-policy loading and binary-framed READ_F
 - The known-good two-root policy was restored and revalidated: framed reads from both roots passed, unknown root was rejected, unsupported operation returned a structured ERROR frame, and WORKSPACE_ROOTS exposed exactly two IDs.
 - Observed BROKER_V2_ROOTS_POLICY_NEGATIVE_ACCEPTANCE_PASS and CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
+
+## 2026-11-28 — framed READ_FILE_CHUNK implementation (Elevated acceptance pending)
+
+- Extended the isolated integrated Broker dispatch to accept READ_FILE_CHUNK in addition to READ_FILE.
+- The chunk request uses the existing overflow-safe offset/length request contract and the existing request-scoped validated file HANDLE. The Broker reads only the requested range, copies those bytes to a service-private snapshot, and sends the snapshot bytes through the existing framed RESPONSE_HEADER/DATA/END + ACK transport.
+- Extended the framed client acceptance path with a 13-byte read at offset 7 and an exact byte-for-byte assertion against the fixture payload.
+- MSVC x64 build via .native-probe/broker-v2-integrated-read/build.cmd passed with /W4 /WX; git diff --check passed.
+- The current tool process is not elevated, so the focused .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 runtime test was not run. It now includes the new chunk case because it invokes --client-test. Do not mark file_read_chunk accepted until the Elevated runner passes.
+- No production dispatcher, legacy fallback, configured root, ACL, service, dependency, or production source was changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
