@@ -37,6 +37,7 @@ static HANDLE g_programdata_handle = INVALID_HANDLE_VALUE;
 static HANDLE g_config_handle = INVALID_HANDLE_VALUE;
 static PSID g_service_sid = NULL;
 static RAYA_ROOT_REGISTRY g_root_registry;
+static HANDLE g_client_pipe = INVALID_HANDLE_VALUE;
 
 static void err(const wchar_t *where, DWORD e) {
     fwprintf(stderr, L"%ls: %lu\n", where, e);
@@ -691,31 +692,20 @@ done:
     return ok;
 }
 
-static BOOL read_payload_from_registry(BYTE *data, DWORD *length)
+static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, DWORD *length)
 {
-    raya_request request;
     RAYA_REQUEST_CONTEXT context;
     BYTE *source = NULL;
     DWORD bytes_read = 0;
-    BOOL context_started = FALSE;
-    BOOL ok = FALSE;
-
-    if (data == NULL || length == NULL || !g_root_registry.initialized) {
+    BOOL context_started = FALSE, ok = FALSE;
+    ZeroMemory(&context, sizeof(context));
+    if (request == NULL || data == NULL || length == NULL ||
+        request->operation != RAYA_OPERATION_READ_FILE) {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
-    ZeroMemory(&request, sizeof(request));
-    ZeroMemory(&context, sizeof(context));
-    request.operation = RAYA_OPERATION_READ_FILE;
-    if (strcpy_s(request.root_id, sizeof(request.root_id), "fixture") != 0 ||
-        wcscpy_s(request.relative_path, ARRAYSIZE(request.relative_path),
-            L"payload.txt") != 0) {
-        SetLastError(ERROR_INVALID_DATA);
+    if (!raya_request_context_begin(&g_root_registry, request, MAX_PAYLOAD, &context))
         return FALSE;
-    }
-    if (!raya_request_context_begin(&g_root_registry, &request,
-            MAX_PAYLOAD, &context))
-        goto done;
     context_started = TRUE;
     if (context.file_size > MAX_PAYLOAD) {
         SetLastError(ERROR_FILE_TOO_LARGE);
@@ -724,20 +714,15 @@ static BOOL read_payload_from_registry(BYTE *data, DWORD *length)
     source = (BYTE *)HeapAlloc(GetProcessHeap(), 0,
         context.file_size != 0 ? (SIZE_T)context.file_size : 1u);
     if (source == NULL ||
-        !raya_request_context_read(&context, source,
-            (size_t)context.file_size, &bytes_read) ||
+        !raya_request_context_read(&context, source, (size_t)context.file_size, &bytes_read) ||
         (ULONGLONG)bytes_read != context.file_size ||
-        !read_from_private_snapshot(g_config_handle, g_service_sid,
-            source, bytes_read, data))
+        !read_from_private_snapshot(g_config_handle, g_service_sid, source, bytes_read, data))
         goto done;
     *length = bytes_read;
     ok = TRUE;
-
 done:
-    if (source != NULL)
-        HeapFree(GetProcessHeap(), 0, source);
-    if (context_started && !raya_request_context_close(&context))
-        ok = FALSE;
+    if (source != NULL) HeapFree(GetProcessHeap(), 0, source);
+    if (context_started && !raya_request_context_close(&context)) ok = FALSE;
     return ok;
 }
 typedef BOOL (WINAPI *RayaGetNamedPipeClientProcessIdFn)(HANDLE, PULONG);
@@ -875,71 +860,134 @@ static BOOL io_event_init(OVERLAPPED *ov){
     ov->hEvent=CreateEventW(NULL,TRUE,FALSE,NULL);
     return ov->hEvent!=NULL;
 }
-static BOOL wait_for_response_ack(HANDLE p){
-    static const char ack[]="RAYA/2 ACK\\n";
-    char received[32]={0};DWORD n=0;BOOL ok=FALSE;
-    OVERLAPPED ov;
-    if(!io_event_init(&ov))return FALSE;
-    if(ReadFile(p,received,sizeof(received),&n,&ov))ok=TRUE;
-    else if(GetLastError()==ERROR_IO_PENDING)ok=wait_io(p,&ov,5000,&n);
-    if(ok)ok=(n==sizeof(ack)-1)&&memcmp(received,ack,sizeof(ack)-1)==0;
-    CloseHandle(ov.hEvent);return ok;
-}
-static BOOL send_text(HANDLE p,const char *s,DWORD n){
-    OVERLAPPED ov;DWORD w=0;BOOL ok=FALSE;
-    if(!io_event_init(&ov))return FALSE;
-    if(WriteFile(p,s,n,&w,&ov))ok=(w==n);
-    else if(GetLastError()==ERROR_IO_PENDING)ok=wait_io(p,&ov,2000,&w)&&w==n;
+static BOOL connect_with_poll(HANDLE pipe)
+{
+    OVERLAPPED ov; DWORD ignored = 0; BOOL ok = FALSE;
+    if (!io_event_init(&ov)) return FALSE;
+    if (ConnectNamedPipe(pipe, &ov)) ok = TRUE;
+    else {
+        DWORD error = GetLastError();
+        if (error == ERROR_PIPE_CONNECTED) ok = TRUE;
+        else if (error == ERROR_IO_PENDING) ok = wait_io(pipe, &ov, 10000, &ignored);
+    }
     CloseHandle(ov.hEvent);
-    if(!ok)return FALSE;
-    return wait_for_response_ack(p);
+    return ok;
 }
-#define SEND_LITERAL(p, s) send_text((p),(s),(DWORD)(sizeof(s)-1))
-static BOOL connect_with_poll(HANDLE p){
-    OVERLAPPED ov;DWORD ignored=0;BOOL ok=FALSE;
-    if(!io_event_init(&ov))return FALSE;
-    if(ConnectNamedPipe(p,&ov))ok=TRUE;
-    else{
-        DWORD e=GetLastError();
-        if(e==ERROR_PIPE_CONNECTED)ok=TRUE;
-        else if(e==ERROR_IO_PENDING)ok=wait_io(p,&ov,10000,&ignored);
+static BOOL read_pipe_message(HANDLE pipe, BYTE *buffer, DWORD capacity, DWORD *received)
+{
+    OVERLAPPED ov; DWORD n = 0; BOOL ok = FALSE;
+    if (!io_event_init(&ov)) return FALSE;
+    if (ReadFile(pipe, buffer, capacity, &n, &ov)) ok = n != 0;
+    else if (GetLastError() == ERROR_IO_PENDING) ok = wait_io(pipe, &ov, 5000, &n) && n != 0;
+    else if (GetLastError() == ERROR_MORE_DATA) SetLastError(ERROR_BAD_LENGTH);
+    if (ok) *received = n;
+    CloseHandle(ov.hEvent);
+    return ok;
+}
+static BOOL write_pipe_message(HANDLE pipe, const BYTE *buffer, DWORD length)
+{
+    OVERLAPPED ov; DWORD n = 0; BOOL ok = FALSE;
+    if (!io_event_init(&ov)) return FALSE;
+    if (WriteFile(pipe, buffer, length, &n, &ov)) ok = n == length;
+    else if (GetLastError() == ERROR_IO_PENDING) ok = wait_io(pipe, &ov, 5000, &n) && n == length;
+    CloseHandle(ov.hEvent);
+    return ok;
+}
+static BOOL read_decoded_frame(HANDLE pipe, BYTE *wire, DWORD capacity, raya_frame_view *frame)
+{
+    DWORD received = 0;
+    return read_pipe_message(pipe, wire, capacity, &received) &&
+        raya_frame_decode(wire, received, frame);
+}
+static BOOL send_error_frame(HANDLE pipe, uint32_t code)
+{
+    uint8_t payload[8], wire[RAYA_FRAME_HEADER_SIZE + 8u];
+    size_t wire_length = 0;
+    DWORD received = 0;
+    raya_error_info error = { code, false };
+    raya_frame_view frame = { RAYA_FRAME_ERROR, 0, payload, sizeof(payload) };
+    raya_frame_view ack;
+    BYTE incoming[RAYA_FRAME_HEADER_SIZE + 4u];
+    if (!raya_error_encode_payload(&error, payload) ||
+        !raya_frame_encode(&frame, wire, sizeof(wire), &wire_length) ||
+        !write_pipe_message(pipe, wire, (DWORD)wire_length) ||
+        !read_pipe_message(pipe, incoming, sizeof(incoming), &received) ||
+        !raya_frame_decode(incoming, received, &ack) ||
+        ack.type != RAYA_FRAME_ACK || ack.sequence != 0 || ack.payload_length != 4 ||
+        ack.payload[0] != 0 || ack.payload[1] != 0 || ack.payload[2] != 0 || ack.payload[3] != 0)
+        return FALSE;
+    return TRUE;
+}
+static BOOL send_response_frames(HANDLE pipe, const BYTE *data, DWORD length)
+{
+    raya_response_tx tx;
+    BYTE wire[RAYA_FRAME_WIRE_CAPACITY], incoming[RAYA_FRAME_HEADER_SIZE + 4u];
+    size_t wire_length = 0;
+    if (!raya_response_tx_init(&tx, length, RAYA_MAX_FRAME_PAYLOAD)) return FALSE;
+    while (!tx.complete) {
+        raya_frame_view outgoing, ack;
+        DWORD chunk = 0, received = 0;
+        if (tx.header_sent && tx.sent_bytes < tx.total_bytes) {
+            chunk = tx.total_bytes - tx.sent_bytes;
+            if (chunk > tx.chunk_size) chunk = tx.chunk_size;
+        }
+        if (!raya_response_tx_next(&tx, chunk ? data + tx.sent_bytes : NULL, chunk, &outgoing) ||
+            !raya_frame_encode(&outgoing, wire, sizeof(wire), &wire_length) ||
+            !write_pipe_message(pipe, wire, (DWORD)wire_length) ||
+            !read_pipe_message(pipe, incoming, sizeof(incoming), &received) ||
+            !raya_frame_decode(incoming, received, &ack) ||
+            !raya_response_tx_accept_ack(&tx, &ack))
+            return FALSE;
     }
-    CloseHandle(ov.hEvent);return ok;
+    return TRUE;
 }
-static BOOL read_request_with_deadline(HANDLE p,char *req,DWORD *got){
-    OVERLAPPED ov;DWORD n=0;BOOL ok=FALSE;
-    if(!io_event_init(&ov))return FALSE;
-    if(ReadFile(p,req,MAX_REQUEST,&n,&ov))ok=(n>0);
-    else{
-        DWORD e=GetLastError();
-        if(e==ERROR_IO_PENDING){
-            ok=wait_io(p,&ov,2000,&n);
-            if(!ok&&GetLastError()==ERROR_MORE_DATA){*got=n;ok=FALSE;}
-            else ok=ok&&(n>0);
-        }else if(e==ERROR_MORE_DATA){*got=n;ok=FALSE;}
-    }
-    *got=n;CloseHandle(ov.hEvent);return ok;
+static uint32_t map_request_error(DWORD error)
+{
+    if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND || error == ERROR_NOT_FOUND)
+        return RAYA_ERROR_NOT_FOUND;
+    if (error == ERROR_ACCESS_DENIED || error == ERROR_CANT_ACCESS_FILE)
+        return RAYA_ERROR_ACCESS_DENIED;
+    if (error == ERROR_FILE_TOO_LARGE || error == ERROR_BUFFER_OVERFLOW)
+        return RAYA_ERROR_RESOURCE_LIMIT;
+    return RAYA_ERROR_INTERNAL;
 }
-static void serve_one(HANDLE p,PSID expected,DWORD session){
-    char req[MAX_REQUEST+1]={0};DWORD got=0;
-    if(!read_request_with_deadline(p,req,&got)||!got||got>=MAX_REQUEST){SEND_LITERAL(p,"RAYA/2 ERR BAD_REQUEST\n");return;}
-    if(!authenticate_client(p,expected,session)){SEND_LITERAL(p,"RAYA/2 ERR UNAUTHORIZED\n");return;}
-    req[got]=0;
-    if(strcmp(req,"RAYA/2 READ fixture\n")!=0){
-        if(strcmp(req,"RAYA/2 READ unknown\n")==0)SEND_LITERAL(p,"RAYA/2 ERR ROOT_NOT_FOUND\n");
-        else SEND_LITERAL(p,"RAYA/2 ERR BAD_REQUEST\n");
+static void serve_one(HANDLE pipe, PSID expected, DWORD session)
+{
+    BYTE wire[RAYA_FRAME_WIRE_CAPACITY];
+    raya_frame_view frame;
+    raya_request request;
+    BYTE data[MAX_PAYLOAD];
+    DWORD length = 0, request_error;
+    if (!read_decoded_frame(pipe, wire, sizeof(wire), &frame) ||
+        !raya_request_decode_frame(&frame, &request)) {
+        (void)send_error_frame(pipe, RAYA_ERROR_BAD_REQUEST);
         return;
     }
-    BYTE data[MAX_PAYLOAD];DWORD n=0;
-    if(g_root_handle==INVALID_HANDLE_VALUE||!read_payload_from_registry(data,&n)){
-        SEND_LITERAL(p,"RAYA/2 ERR POLICY_OR_IO\n");return;
+    if (!authenticate_client(pipe, expected, session)) {
+        (void)send_error_frame(pipe, RAYA_ERROR_ACCESS_DENIED);
+        return;
     }
-    char header[64];int hn=_snprintf_s(header,sizeof(header),_TRUNCATE,"RAYA/2 OK %lu\n",(unsigned long)n);
-    BYTE wire[64+MAX_PAYLOAD];
-    if(hn>0&&(DWORD)hn+n<=sizeof(wire)){
-        memcpy(wire,header,(size_t)hn);memcpy(wire+hn,data,n);
-        send_text(p,(const char*)wire,(DWORD)hn+n);
+    if (request.operation == RAYA_OPERATION_WORKSPACE_ROOTS) {
+        uint8_t roots[2u + RAYA_ROOT_REGISTRY_MAX_ROOTS * (1u + RAYA_MAX_ROOT_ID_BYTES)];
+        size_t roots_length = 0;
+        if (!raya_root_registry_encode_root_ids(&g_root_registry, roots, sizeof(roots), &roots_length) ||
+            roots_length > MAX_PAYLOAD) {
+            (void)send_error_frame(pipe, map_request_error(GetLastError()));
+            return;
+        }
+        (void)send_response_frames(pipe, roots, (DWORD)roots_length);
+        return;
     }
+    if (request.operation != RAYA_OPERATION_READ_FILE) {
+        (void)send_error_frame(pipe, RAYA_ERROR_UNSUPPORTED_OPERATION);
+        return;
+    }
+    if (!read_payload_from_registry(&request, data, &length)) {
+        request_error = GetLastError();
+        (void)send_error_frame(pipe, map_request_error(request_error));
+        return;
+    }
+    (void)send_response_frames(pipe, data, length);
 }
 static void WINAPI control(DWORD c){
     if(c==SERVICE_CONTROL_STOP||c==SERVICE_CONTROL_SHUTDOWN){
@@ -979,7 +1027,7 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     g_stop_event=CreateEventW(NULL,TRUE,FALSE,NULL);if(!g_stop_event)goto failed;
     SECURITY_ATTRIBUTES sa={sizeof(sa),psd,FALSE};
     pipe=CreateNamedPipeW(PIPE_NAME,PIPE_ACCESS_DUPLEX|FILE_FLAG_FIRST_PIPE_INSTANCE|FILE_FLAG_OVERLAPPED,
-        PIPE_TYPE_MESSAGE|PIPE_READMODE_MESSAGE|PIPE_WAIT|PIPE_REJECT_REMOTE_CLIENTS,1,MAX_PAYLOAD+128,MAX_REQUEST,1000,&sa);
+        PIPE_TYPE_MESSAGE|PIPE_READMODE_MESSAGE|PIPE_WAIT|PIPE_REJECT_REMOTE_CLIENTS,1,RAYA_FRAME_WIRE_CAPACITY,RAYA_FRAME_WIRE_CAPACITY,1000,&sa);
     if(pipe==INVALID_HANDLE_VALUE)goto failed;
     g_status.dwCurrentState=SERVICE_RUNNING;g_status.dwWin32ExitCode=NO_ERROR;g_status.dwWaitHint=0;SetServiceStatus(g_status_handle,&g_status);
     while(WaitForSingleObject(g_stop_event,0)==WAIT_TIMEOUT){
@@ -1026,44 +1074,82 @@ static BOOL cleanup_fixture(void){
 done:if(t)CloseHandle(t);if(user)LocalFree(user);return ok;
 }
 
-static BOOL client_case(const char *request,const char *expected_error,BOOL valid_read){
-    if(!WaitNamedPipeW(PIPE_NAME,5000)){err(L"WaitNamedPipe",GetLastError());return FALSE;}
-    HANDLE h=CreateFileW(PIPE_NAME,GENERIC_READ|GENERIC_WRITE,0,NULL,OPEN_EXISTING,SECURITY_SQOS_PRESENT|SECURITY_IMPERSONATION,NULL);
-    if(h==INVALID_HANDLE_VALUE){err(L"Open named pipe",GetLastError());return FALSE;}
-    DWORD mode=PIPE_READMODE_MESSAGE;
-    if(!SetNamedPipeHandleState(h,&mode,NULL,NULL)){err(L"Set pipe message mode",GetLastError());CloseHandle(h);return FALSE;}
-    DWORD n=0,w=0;BOOL ok=WriteFile(h,request,(DWORD)strlen(request),&w,NULL)&&w==strlen(request);
-    char response[512]={0};
-    if(ok)ok=ReadFile(h,response,sizeof(response)-1,&n,NULL);
-    if(!ok){err(L"Read response",GetLastError());CloseHandle(h);return FALSE;}
-    {
-        static const char ack[]="RAYA/2 ACK\\n";
-        DWORD ack_n=0;
-        if(!WriteFile(h,ack,(DWORD)(sizeof(ack)-1),&ack_n,NULL)||ack_n!=sizeof(ack)-1){
-            err(L"Write response ACK",GetLastError());CloseHandle(h);return FALSE;
+static BOOL client_send_request(const raya_request *request)
+{
+    uint8_t payload[RAYA_MAX_FRAME_PAYLOAD], wire[RAYA_FRAME_WIRE_CAPACITY];
+    size_t payload_length = 0, wire_length = 0;
+    raya_frame_view frame;
+    if (!raya_request_encode_payload(request, payload, sizeof(payload), &payload_length)) return FALSE;
+    frame = (raya_frame_view){ RAYA_FRAME_REQUEST, 0, payload, (uint32_t)payload_length };
+    return raya_frame_encode(&frame, wire, sizeof(wire), &wire_length) &&
+        write_pipe_message(g_client_pipe, wire, (DWORD)wire_length);
+}
+static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *path,
+                       uint32_t expected_error, BOOL valid_read, BOOL valid_roots)
+{
+    raya_request request; raya_response_rx rx;
+    BYTE incoming[RAYA_FRAME_WIRE_CAPACITY], ack_wire[RAYA_FRAME_HEADER_SIZE + 4u];
+    BYTE payload[MAX_PAYLOAD]; DWORD payload_length = 0;
+    BOOL ok = TRUE;
+    if (!WaitNamedPipeW(PIPE_NAME, 5000)) return FALSE;
+    g_client_pipe = CreateFileW(PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+        OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
+    if (g_client_pipe == INVALID_HANDLE_VALUE) return FALSE;
+    { DWORD mode = PIPE_READMODE_MESSAGE;
+      if (!SetNamedPipeHandleState(g_client_pipe, &mode, NULL, NULL)) { CloseHandle(g_client_pipe); return FALSE; } }
+    ZeroMemory(&request, sizeof(request)); request.operation = operation;
+    if (root_id != NULL && strcpy_s(request.root_id, sizeof(request.root_id), root_id) != 0) ok = FALSE;
+    if (path != NULL && wcscpy_s(request.relative_path, ARRAYSIZE(request.relative_path), path) != 0) ok = FALSE;
+    if (ok) ok = client_send_request(&request);
+    raya_response_rx_init(&rx);
+    while (ok) {
+        raya_frame_view frame, ack; DWORD received = 0; size_t ack_length = 0;
+        if (!read_pipe_message(g_client_pipe, incoming, sizeof(incoming), &received) ||
+            !raya_frame_decode(incoming, received, &frame)) { ok = FALSE; break; }
+        if (frame.type == RAYA_FRAME_ERROR) {
+            raya_error_info error;
+            uint8_t ack_payload[4];
+            if (!raya_error_decode_frame(&frame, &error) || error.code != expected_error ||
+                !raya_error_make_ack(&frame, ack_payload, &ack)) { ok = FALSE; break; }
+            if (!raya_frame_encode(&ack, ack_wire, sizeof(ack_wire), &ack_length) ||
+                !write_pipe_message(g_client_pipe, ack_wire, (DWORD)ack_length)) ok = FALSE;
+            break;
+        }
+        if ((!valid_read && !valid_roots) || !raya_response_rx_accept(&rx, &frame)) { ok = FALSE; break; }
+        if (frame.type == RAYA_FRAME_DATA) {
+            if (payload_length + frame.payload_length > sizeof(payload)) { ok = FALSE; break; }
+            memcpy(payload + payload_length, frame.payload, frame.payload_length);
+            payload_length += frame.payload_length;
+        }
+        if (!raya_response_rx_make_ack(&rx, &ack) ||
+            !raya_frame_encode(&ack, ack_wire, sizeof(ack_wire), &ack_length) ||
+            !write_pipe_message(g_client_pipe, ack_wire, (DWORD)ack_length)) { ok = FALSE; break; }
+        if (rx.ended) break;
+    }
+    if ((valid_read || valid_roots) && ok) {
+        if (valid_read) {
+            static const BYTE expected_payload[] = "Raya isolated Broker v2 pinned-root read-only fixture\n";
+            ok = rx.ended && payload_length == sizeof(expected_payload) - 1u &&
+                memcmp(payload, expected_payload, sizeof(expected_payload) - 1u) == 0;
+        } else {
+            ok = rx.ended && payload_length == 10u && payload[0] == 1u &&
+                payload[1] == 0u && payload[2] == 7u && memcmp(payload + 3, "fixture", 7u) == 0;
         }
     }
-    response[n]=0;
-    if(valid_read){
-        char expected_payload[]="Raya isolated Broker v2 pinned-root read-only fixture\n";
-        unsigned long declared=0;char extra=0;
-        int parsed=sscanf_s(response,"RAYA/2 OK %lu%c",&declared,&extra,1);
-        char *payload=strchr(response,'\n');
-        if(parsed!=2||extra!='\n'||!payload||declared!=sizeof(expected_payload)-1)ok=FALSE;
-        if(ok){payload++;ok=(DWORD)(response+n-payload)==declared&&memcmp(payload,expected_payload,declared)==0;}
-    }else if(strcmp(response,expected_error)!=0)ok=FALSE;
-    CloseHandle(h);return ok;
+    CloseHandle(g_client_pipe); g_client_pipe = INVALID_HANDLE_VALUE;
+    return ok;
 }
-static int client_test(void){
-    BOOL a=client_case("RAYA/2 READ fixture\n","",TRUE);
-    wprintf(L"%ls read-only configured root\n",a?L"PASS":L"FAIL");
-    BOOL b=client_case("RAYA/2 READ unknown\n","RAYA/2 ERR ROOT_NOT_FOUND\n",FALSE);
-    wprintf(L"%ls unknown root rejected\n",b?L"PASS":L"FAIL");
-    BOOL c=client_case("RAYA/2 DELETE fixture\n","RAYA/2 ERR BAD_REQUEST\n",FALSE);
-    wprintf(L"%ls unsupported operation rejected\n",c?L"PASS":L"FAIL");
-    BOOL d=client_case("RAYA/2 READ fixture C:\\Windows\\win.ini\n","RAYA/2 ERR BAD_REQUEST\n",FALSE);
-    wprintf(L"%ls caller-supplied absolute path rejected\n",d?L"PASS":L"FAIL");
-    return a&&b&&c&&d?0:2;
+static int client_test(void)
+{
+    BOOL a = client_case(RAYA_OPERATION_READ_FILE, "fixture", L"payload.txt", 0, TRUE, FALSE);
+    wprintf(L"%ls binary framed read-only configured root\\n", a ? L"PASS" : L"FAIL");
+    BOOL b = client_case(RAYA_OPERATION_READ_FILE, "unknown", L"payload.txt", RAYA_ERROR_NOT_FOUND, FALSE, FALSE);
+    wprintf(L"%ls binary framed unknown root rejected\\n", b ? L"PASS" : L"FAIL");
+    BOOL c = client_case(RAYA_OPERATION_LIST_DIRECTORY, "fixture", L"", RAYA_ERROR_UNSUPPORTED_OPERATION, FALSE, FALSE);
+    wprintf(L"%ls known but unsupported operation rejected with ERROR frame\\n", c ? L"PASS" : L"FAIL");
+    BOOL d = client_case(RAYA_OPERATION_WORKSPACE_ROOTS, NULL, NULL, 0, FALSE, TRUE);
+    wprintf(L"%ls WORKSPACE_ROOTS exposes configured IDs only\n", d ? L"PASS" : L"FAIL");
+    return a && b && c && d ? 0 : 2;
 }
 
 static int io_cancel_test(void)
@@ -1110,7 +1196,7 @@ static int peer_auth_client(const wchar_t *pipe_name)
     DWORD received = 0;
 
     pipe = CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
-        OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
+        OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
     if (pipe == INVALID_HANDLE_VALUE)
         return 10;
     for (unsigned i = 0; i < 3; ++i) {

@@ -1,7 +1,7 @@
 # Broker v2 integrated pinned-root read vertical slice
 
 Date: 2026-11-28
-Status: Build and elevated end-to-end acceptance PASS. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
+Status: Legacy-text baseline acceptance PASS. Binary-framed integration build PASS; focused elevated acceptance pending. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
 
 ## What is integrated in this probe
 
@@ -16,7 +16,7 @@ Status: Build and elevated end-to-end acceptance PASS. Test-only disposable fixt
 ## Explicit limitations
 
 - One fixed `fixture` root ID and one fixed `payload.txt` read only. The root path is a compile-time disposable fixture constant, not yet loaded from a multi-root service configuration file.
-- The wire request remains the legacy text probe. The PR #20 binary framed transport, REQUEST/RESPONSE/ACK/ERROR state machine, and async reaper are not yet integrated into this service.
+- The service now accepts one binary `REQUEST` frame per message-mode pipe message, validates it with the PR #20 codec, and dispatches `READ_FILE` plus `WORKSPACE_ROOTS` through the authenticated pinned-root registry. Responses use `RESPONSE_HEADER` / `DATA` / `END` frames with per-frame ACK validation; errors use structured `ERROR` frames with ACK. Known but unimplemented operations are rejected with `UNSUPPORTED_OPERATION`; there is no path-based fallback.
 - No write, upload, create-directory, metadata, enumeration, move, edit, or search dispatch is integrated.
 - The probe is not wired to `server.mjs` or `advanced-tools.mjs`; no path-based production fallback is allowed.
 - No second-user/session, multi-host, restart/tamper recovery, full concurrency, or production handler acceptance.
@@ -31,4 +31,6 @@ The user confirmed the elevated script completed successfully. Its final `CLEANU
 
 ## Phase 1 status
 
-This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated legacy-text one-root read slice passed its elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
+This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated one-root legacy-text read slice passed its elevated end-to-end acceptance. The new binary-framed transport integration is build-verified only and still requires its updated elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
+
+For the new binary-framed protocol, run `run-framed-acceptance.ps1` from an elevated PowerShell session. This focused script rebuilds the service and runs only the newly added framed REQUEST/response/ACK/ERROR and WORKSPACE_ROOTS client cases; it does not repeat the prior DACL-negative, restricted-token, hard-link, or pinned-path replacement acceptance suites. It cleans up the disposable service, fixtures, and build outputs.
