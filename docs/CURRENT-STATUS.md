@@ -648,3 +648,10 @@ User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` Ele
 - Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
 
 This accepts the tested two-root trusted-policy loading and binary-framed READ_FILE/WORKSPACE_ROOTS vertical slice only. It does not accept malformed/duplicate policy rejection, more than two roots, the remaining Local MCP operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
+## 2026-11-28 roots.policy negative acceptance prepared (Elevated runtime pending)
+
+- Added .native-probe/broker-v2-integrated-read/run-roots-policy-negative-acceptance.ps1.
+- The disposable service-startup test covers duplicate root IDs, missing/multiple separators, invalid root-ID characters, traversal in a root leaf, blank records, nonexistent root directories, more than the eight-root registry limit, and an empty policy.
+- Each case rewrites only the disposable service-owned roots.policy content, verifies its security descriptor remains unchanged, attempts actual service startup, and requires the service to stop with a nonzero startup exit code. The runner then restores the known-good two-root policy and reruns the positive framed client cases.
+- PowerShell syntax parsing passed; MSVC /W4 /WX build passed; cleanup verified no service, process, fixture, image, or build outputs remained.
+- This is preparation/build evidence only. The new negative runtime cases have NOT yet been run Elevated and are not accepted. Next action: run run-roots-policy-negative-acceptance.ps1 from an elevated PowerShell session. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
