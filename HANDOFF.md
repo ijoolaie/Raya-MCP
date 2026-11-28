@@ -1276,3 +1276,17 @@ This accepts the isolated one-root binary-framed authenticated read + root-ID en
 - Fixture preparation now creates protected `roots.policy`; cleanup removes it. Current fixture still declares one root, so multi-root positive/negative acceptance is not yet established.
 - MSVC `/W4 /WX` build and `git diff --check` pass. The new root-policy loading path changes a security-critical startup dependency and requires a fresh focused Elevated acceptance before it can be accepted. Prior successful framed and legacy acceptance evidence is not repeated or promoted to this new code.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+## 2026-11-28 trusted roots.policy loader — Elevated framed acceptance PASS
+
+User reran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` after the trusted root-policy loader change. Observed output:
+
+- MSVC build passed for Broker, relative-path, HANDLE-chain, frame codec, root registry, service-account helper and security-negative helper.
+- Disposable service created as `NT SERVICE\RayaFsBrokerV2Integrated20261128`; fixture and image setup completed.
+- `PASS binary framed read-only configured root`.
+- `PASS binary framed unknown root rejected`.
+- `PASS known but unsupported operation rejected with ERROR frame`.
+- `PASS WORKSPACE_ROOTS exposes configured IDs only`.
+- `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`.
+- Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
+
+This specifically revalidates service startup and root registration through the protected `roots.policy` loader. It accepts only the current one-root configuration and the framed READ_FILE/WORKSPACE_ROOTS vertical slice. It does not establish multi-root behavior, malformed/duplicate policy rejection by runtime acceptance, the other filesystem operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.

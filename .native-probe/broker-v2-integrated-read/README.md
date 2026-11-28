@@ -1,7 +1,7 @@
 # Broker v2 integrated pinned-root read vertical slice
 
 Date: 2026-11-28
-Status: Legacy-text baseline acceptance PASS. Binary-framed integration build PASS; focused elevated acceptance pending. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
+Status: Trusted roots.policy loader + binary-framed one-root elevated acceptance PASS. Test-only disposable fixture. Not Production integration and does not complete Phase 1.
 
 ## What is integrated in this probe
 
@@ -31,7 +31,7 @@ The user confirmed the elevated script completed successfully. Its final `CLEANU
 
 ## Phase 1 status
 
-This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated one-root legacy-text read slice passed its elevated end-to-end acceptance. The new binary-framed transport integration passed its focused elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
+This is the first combined service + authenticated peer + pinned registry + request-scoped read + private snapshot vertical slice. The isolated one-root legacy-text read slice passed its elevated end-to-end acceptance. The new binary-framed transport integration and the subsequent trusted roots.policy startup path passed focused elevated end-to-end acceptance. All 15 production filesystem operations/modes remain unaccepted; Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO.
 
 For the new binary-framed protocol, run `run-framed-acceptance.ps1` from an elevated PowerShell session. This focused script rebuilds the service and runs only the newly added framed REQUEST/response/ACK/ERROR and WORKSPACE_ROOTS client cases; it does not repeat the prior DACL-negative, restricted-token, hard-link, or pinned-path replacement acceptance suites. It cleans up the disposable service, fixtures, and build outputs.
 
@@ -40,3 +40,18 @@ The user confirmed `run-framed-acceptance.ps1` passed: framed configured-root re
 
 
 The current build loads root IDs and direct-child root directory names from the protected `roots.policy` config file instead of a compile-time root path. The parser and service startup compile successfully under MSVC `/W4 /WX`; the focused Elevated acceptance must be rerun because this changes the security-critical root-loading path. The current disposable config still has one root; dynamic multi-root acceptance is a separate remaining gate.
+
+## 2026-11-28 trusted roots.policy loader — Elevated framed acceptance PASS
+
+User reran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` after the trusted root-policy loader change. Observed output:
+
+- MSVC build passed for Broker, relative-path, HANDLE-chain, frame codec, root registry, service-account helper and security-negative helper.
+- Disposable service created as `NT SERVICE\RayaFsBrokerV2Integrated20261128`; fixture and image setup completed.
+- `PASS binary framed read-only configured root`.
+- `PASS binary framed unknown root rejected`.
+- `PASS known but unsupported operation rejected with ERROR frame`.
+- `PASS WORKSPACE_ROOTS exposes configured IDs only`.
+- `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`.
+- Cleanup completed; `CLEANUP_VERIFIED` confirmed service absent, zero Broker processes, fixture/renamed fixture/image absent and build outputs absent.
+
+This specifically revalidates service startup and root registration through the protected `roots.policy` loader. It accepts only the current one-root configuration and the framed READ_FILE/WORKSPACE_ROOTS vertical slice. It does not establish multi-root behavior, malformed/duplicate policy rejection by runtime acceptance, the other filesystem operations, full async cancellation/deadline integration, or Node/production dispatch. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
