@@ -591,7 +591,7 @@ static BOOL read_roots_from_config(HANDLE config, HANDLE programdata, PSID servi
         leaf[leafn]=L'\0'; root=open_relative_directory(programdata,leaf,FILE_LIST_DIRECTORY|FILE_TRAVERSE|READ_CONTROL);
         if(root==INVALID_HANDLE_VALUE||!validate_root_dacl(root,service_sid,client_sid)){if(root!=INVALID_HANDLE_VALUE)CloseHandle(root);goto done;}
         memcpy(root_ids[count],cursor,idn); root_ids[count][idn]=0; root_configs[count].root_id=root_ids[count]; root_configs[count].root_handle=root; opened_roots[count]=root; ++count;
-        if(!end)break; cursor=end+1; if(!*cursor)goto done;
+        if(!end)break; cursor=end+1; if(!*cursor)break;
     }
     if(!count)goto done; *root_count=count; ok=TRUE;
 done:
