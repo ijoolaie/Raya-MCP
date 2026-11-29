@@ -1576,3 +1576,13 @@ Scope authorization: execute only priorities 1-4 of the eight-step Phase 1 remai
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
 - PR #19 and #20 remain open Draft/unmerged. No commit/push/merge or PR mutation.
 - Stop here. Do not start priority 5 or any production service/root-policy/dispatcher work without explicit user authorization.
+
+## 2026-11-29 - exact staging HEAD published and hosted CI fully green
+
+- Committed the authorized isolated Phase 1 implementation and documentation reconciliation on `phase1/filesystem-confinement-completion-20261128`: `a64b7ec93f2a344c4527d944257355ea8860352f` (`Complete isolated Broker filesystem Phase 1 acceptance`).
+- Added this exact branch to the `push.branches` trigger in `.github/workflows/ci.yml`; pushed the branch to `origin`. Remote ref verification returned the same SHA as local HEAD. Worktree was clean after publication.
+- GitHub Actions run #81, ID `46271622557`, for that exact SHA completed **SUCCESS**. All 14 native build/test commands passed; the hosted Windows integrated Broker service and Local MCP acceptance passed; `npm audit`, syntax/lint, modular clean-install verification, and MCP/format tests all passed. No failed or skipped workflow steps.
+- Run: https://github.com/ijoolaie/Raya-MCP/actions/runs/46271622557
+- This completes priorities 1-4, including the remote part of priority 2. It does not promote any of the 15 operation rows to Accepted and does not close formal Phase 1. Broker-internal per-operation cancellation/cleanup, operation-specific identity/race/failure semantics, enumeration consistency, provider coverage beyond NTFS, and the other gaps in the acceptance matrix remain open.
+- Phase 1 remains **IN PROGRESS / NOT ACCEPTED**; Production remains **NO-GO**. PR #19 and #20 remain Draft/open/unmerged. No production service installation, trusted-root migration, production dispatcher switch, merge, or PR-state change occurred.
+- Stop at the authorization boundary. Do not start priority 5 (production service lifecycle, trusted-root provisioning, or mandatory production dispatcher integration) until the user explicitly authorizes it.
