@@ -83,7 +83,8 @@ function brokerError(stderr, code) {
     error.brokerCode = Number(match[1]);
     return error;
   }
-  if (/PIPE_UNAVAILABLE|PIPE_OPEN_FAILED/.test(message)) return new Error("Raya Broker service or named pipe is unavailable.");
+  const pipeFailure = message.match(/(PIPE_UNAVAILABLE|PIPE_OPEN_FAILED):(\d+)/);
+  if (pipeFailure) return new Error(`Raya Broker service or named pipe is unavailable (${pipeFailure[1]} Win32=${pipeFailure[2]}).`);
   if (/timed out|TIMEOUT/i.test(message)) return new Error("Raya Broker request exceeded its 12-second deadline.");
   if (/INVALID|MISMATCH|LIMIT/.test(message)) return new Error("Raya Broker returned an invalid or inconsistent chunk response.");
   return new Error(`Raya Broker client failed (exit ${code ?? "unknown"}).`);

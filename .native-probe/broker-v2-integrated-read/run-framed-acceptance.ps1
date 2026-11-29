@@ -134,6 +134,11 @@ try {
 }
 catch {
   $failure = $_
+  try {
+    $svcState = Get-CimInstance Win32_Service -Filter "Name='RayaFsBrokerV2Integrated20261128'" -ErrorAction SilentlyContinue
+    if ($svcState) { Write-Output ("BROKER_FAILURE_SERVICE state={0} win32Exit={1} serviceExit={2} pid={3}" -f $svcState.State, $svcState.ExitCode, $svcState.ServiceSpecificExitCode, $svcState.ProcessId) } else { Write-Output 'BROKER_FAILURE_SERVICE absent' }
+    & sc.exe queryex RayaFsBrokerV2Integrated20261128 2>&1 | ForEach-Object { Write-Output ("BROKER_FAILURE_SC " + $_) }
+  } catch { Write-Output ("BROKER_FAILURE_DIAGNOSTIC_ERROR " + $_) }
   try { & (Join-Path $work 'cleanup.ps1') } catch { Write-Output "CLEANUP_FAILURE: $_" }
   throw $failure
 }

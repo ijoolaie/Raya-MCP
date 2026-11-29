@@ -208,6 +208,7 @@ await assert.rejects(() => readMultipleFilesViaBroker({
   inputs: Array.from({ length: 21 }, () => file), allowedRoots: [root]
 }), /between 1 and 20/);
 
+console.error("STAGE mutation create_directory first");
 const mutationRoot = path.join(root, "broker-mutation-acceptance");
 const createdMutationRoot = await createDirectoryViaBroker({
   input: mutationRoot, recursive: true, allowedRoots: [root]
@@ -222,6 +223,7 @@ assert.equal(existingMutationRoot.existingCount, 1);
 
 const mutationTarget = path.join(mutationRoot, "nested", "created-utf8.txt");
 const mutationText = "Broker atomic write: UTF-8 ÃƒÆ’Ã†â€™Ãƒâ€¦Ã‚Â½ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â°ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡\n";
+console.error("STAGE mutation file_write first atomic publish");
 const mutationWrite = await writeFileViaBroker({
   input: mutationTarget, content: mutationText, allowedRoots: [root]
 });
@@ -239,12 +241,14 @@ await assert.rejects(() => writeFileViaBroker({
 const moveDirectory = path.join(mutationRoot, "move-destination");
 await createDirectoryViaBroker({ input: moveDirectory, recursive: true, allowedRoots: [root] });
 const movedTarget = path.join(moveDirectory, "moved.txt");
+console.error("STAGE mutation move_file first rename");
 const moved = await moveFileViaBroker({
   source: mutationTarget, destination: movedTarget, allowedRoots: [root]
 });
 assert.equal(moved.committed, true);
 assert.equal(await fs.readFile(movedTarget, "utf8"), mutationText);
 await assert.rejects(() => fs.stat(mutationTarget), { code: "ENOENT" });
+console.error("STAGE mutation move_file conflict setup");
 const moveConflictSource = path.join(mutationRoot, "move-conflict-source.txt");
 const moveConflictDestination = path.join(mutationRoot, "move-conflict-destination.txt");
 await writeFileViaBroker({ input: moveConflictSource, content: "source", allowedRoots: [root] });
@@ -260,12 +264,14 @@ await assert.rejects(() => moveFileViaBroker({
   allowedRoots: [root, "C:\\ProgramData\\RayaFsBrokerV2IntegratedRoot2-20261128"]
 }), /same configured workspace root|outside the configured Broker root allowlist/i);
 
+console.error("STAGE mutation create_directory nonrecursive failure");
 const nonRecursiveMissing = path.join(mutationRoot, "nonrecursive-parent", "child");
 await assert.rejects(() => createDirectoryViaBroker({
   input: nonRecursiveMissing, recursive: false, allowedRoots: [root]
 }));
 await assert.rejects(() => fs.stat(path.dirname(nonRecursiveMissing)), { code: "ENOENT" });
 
+console.error("STAGE mutation file_write empty file");
 const emptyWritePath = path.join(mutationRoot, "empty.txt");
 const emptyWrite = await writeFileViaBroker({
   input: emptyWritePath, content: "", allowedRoots: [root]
@@ -273,6 +279,7 @@ const emptyWrite = await writeFileViaBroker({
 assert.equal(emptyWrite.bytes, 0);
 assert.equal((await fs.stat(emptyWritePath)).size, 0);
 
+console.error("STAGE mutation file_write maximum payload");
 const maxWritePath = path.join(mutationRoot, "max-256k.txt");
 const maxWriteContent = "m".repeat(256 * 1024);
 const maxWrite = await writeFileViaBroker({
@@ -286,6 +293,7 @@ await assert.rejects(() => writeFileViaBroker({
   content: "x".repeat(256 * 1024 + 1), allowedRoots: [root]
 }), /larger than 256 KiB/i);
 
+console.error("STAGE mutation hardlink rejection");
 const hardlinkSource = path.join(mutationRoot, "hardlink-source.txt");
 const hardlinkAlias = path.join(mutationRoot, "hardlink-alias.txt");
 await writeFileViaBroker({ input: hardlinkSource, content: "linked", allowedRoots: [root] });
@@ -300,6 +308,7 @@ assert.equal(await fs.readFile(hardlinkAlias, "utf8"), "linked");
 await fs.rm(hardlinkAlias);
 await fs.rm(hardlinkSource);
 
+console.error("STAGE mutation concurrent exclusive write race");
 const raceTarget = path.join(mutationRoot, "single-winner.txt");
 const writeRace = await Promise.allSettled(Array.from({ length: 8 }, (_, index) =>
   writeFileViaBroker({ input: raceTarget, content: "winner-" + index, allowedRoots: [root] })
@@ -308,6 +317,7 @@ assert.equal(writeRace.filter(item => item.status === "fulfilled").length, 1);
 assert.equal(writeRace.filter(item => item.status === "rejected").length, 7);
 assert.match(await fs.readFile(raceTarget, "utf8"), /^winner-[0-7]$/);
 
+console.error("STAGE mutation concurrent recursive directory race");
 const directoryRace = path.join(mutationRoot, "directory-race", "nested");
 const directoryRaceResults = await Promise.all(Array.from({ length: 6 }, () =>
   createDirectoryViaBroker({ input: directoryRace, recursive: true, allowedRoots: [root] })
@@ -316,6 +326,7 @@ assert.equal(directoryRaceResults.reduce((sum, item) => sum + item.createdCount,
 assert.equal(directoryRaceResults.every(item => item.createdCount + item.existingCount === 3), true);
 assert.equal(directoryRaceResults.reduce((sum, item) => sum + item.existingCount, 0), 16);
 
+console.error("STAGE mutation reparse traversal rejection");
 const reparseMutationTarget = path.join(directoryFixture, "reparse-link", "must-not-create");
 await assert.rejects(() => createDirectoryViaBroker({
   input: reparseMutationTarget, recursive: true, allowedRoots: [root]
