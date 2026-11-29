@@ -241,3 +241,16 @@ These results update evidence only. Rows 13 and 14 remain Partial: the tests do 
 | Verification/portability | Latest Elevated Windows NTFS acceptance passed; local npm lint/test/modular verification and YAML validation passed; GitHub Actions run #81 / `46271622557` passed on exact staging commit `a64b7ec93f2a344c4527d944257355ea8860352f` | Supported Windows/filesystem provider matrix evidence (current host only C: and D: NTFS); additional operation-specific evidence listed in each row |
 
 This checklist reconciles the 15 operation rows with the nine shared acceptance gates. It does not authorize or start the later production service/dispatcher work. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+
+## 2026-11-29 — priorities 5-8 staging acceptance progress
+
+The ordered scope is defined in `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`.
+
+| Priority | Work / evidence | Status and remaining gate |
+|---|---|---|
+| 5 — disposable service lifecycle, trusted roots, fail-closed configuration | Expanded Broker environment/root-map tests pass locally; integrated Elevated runner now invokes restricted-token root/image write, DACL/owner and hard-link denial; hosted workflow now invokes malformed `roots.policy` startup rejection and recovery. | Implemented; local unit/config checks pass. New Elevated service/root-policy tests are blocked in this non-Administrator session and require the updated hosted run. Broker remains opt-in; no global mandatory dispatcher switch. |
+| 6 — identity, authorization, confinement, object identity | Existing real-service tests cover service identity, pipe peer authentication, configured roots, protected DACL, pinned root, reparse behavior and snapshot session/path binding; restricted-token test added to runner. | Partial. Exact same-HANDLE and operation-specific authorization evidence is not complete for all 15 production operations. |
+| 7 — concurrency, cancellation, resource bounds, cleanup | Existing elevated suite covers scan caps/deadlines, snapshot quotas/expiry stress, HTTP session isolation, forced termination, startup recovery and graceful cleanup; client cancellation/disconnect harnesses pass. | Partial. Fake-pipe tests prove Local MCP/native-client cancellation only. Broker-internal cancellation/reaping and operation-specific failure cleanup remain open. |
+| 8 — CI, compatibility, verification, handoff | Local lint, npm test, modular clean-install verification, npm audit (0 vulnerabilities), YAML parse and diff check pass. Workflow now targets Windows 2022 and `windows-latest`, with an added roots.policy negative step. | Implemented locally, hosted validation pending. Run #82 (`46272378587`) is SUCCESS on prior committed SHA `76a8d7b...`, before the current local diff; it does not validate these changes. NTFS-only evidence; non-NTFS provider coverage remains open. |
+
+No row in the 15-operation matrix is promoted to Accepted by this progress update. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.

@@ -54,6 +54,9 @@ try {
   (Get-Service -Name $svc).WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
   $info = Get-CimInstance Win32_Service -Filter "Name='$svc'"
   if ($info.StartName -ne ('NT SERVICE\' + $svc) -or $info.State -ne 'Running') { throw "service identity/state mismatch: $($info.StartName) / $($info.State)" }
+  $security = Join-Path $work 'broker-v2-security-negative.exe'
+  & $security
+  if ($LASTEXITCODE -ne 0) { throw "restricted-token root/image write and hard-link denial acceptance failed: $LASTEXITCODE" }
   $configDir = 'C:\ProgramData\RayaFsBrokerV2IntegratedConfig-20261128'
   $privateDirs = @(Get-ChildItem -LiteralPath $configDir -Directory -Filter 'read-snapshots-*' -Force)
   if ($privateDirs.Count -ne 1) { throw "Expected one active private snapshot directory; found $($privateDirs.Count)." }

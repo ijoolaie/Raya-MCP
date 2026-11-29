@@ -49,12 +49,12 @@ Local CI-equivalent verification passed: YAML structure, `npm run lint`, `npm te
 
 The 15-operation acceptance matrix remains authoritative: all rows are Partial or Blocked. Operation-specific and cross-cutting gaps are enumerated in `docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md`. Broker-internal cancellation/cleanup remains unproven for every operation; listings are not snapshots; some atomic mutation results are indeterminate after disconnect; `edit_block` remains fail-closed; provider coverage is currently NTFS-only. PR #19/#20 remain open Draft research PRs; their historical green CI runs do not validate the current staging worktree.
 
-Phase 1 remains IN PROGRESS / NOT ACCEPTED. Production remains NO-GO. The later production service lifecycle, trusted-root provisioning and mandatory production dispatcher integration are outside the currently authorized priorities. Stop before that work until the user explicitly authorizes it.
+Phase 1 remains IN PROGRESS / NOT ACCEPTED. Production remains NO-GO. The user has authorized priorities 5-8 under `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`, restricted to disposable staging fixtures and tests; Production deployment, real workspace ACL/owner migration, mandatory Broker rollout, PR state changes and merge remain excluded.
 ## Current focus
 
 Phase 1 remains IN PROGRESS / NOT ACCEPTED. The eight-item isolated implementation/acceptance worklist is complete for the tested Windows NTFS scope; the latest Elevated run passed the 10,000-entry filename scan cap and eight-second content-search deadline. The 15-operation matrix and cross-cutting disposition in `docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md` are the current source of remaining work.
 
-Priorities 1-4 of the current eight-step continuation are complete, including successful GitHub Actions validation on the exact staging HEAD (run #81 / `46271622557`). The staging branch is pushed and the worktree is clean. Stop before priority 5 (production service lifecycle, trusted-root provisioning and mandatory production dispatcher integration) until explicit user authorization. Production remains NO-GO.
+Priorities 1-4 are complete. Priorities 5-8 are in staging-only execution; see `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`. Run #82 / `46272378587` passed on the prior committed HEAD `76a8d7b...`; it predates the current local changes. Production remains NO-GO.
 ## Document responsibilities
 - `CURRENT-STATUS.md`: concise authoritative snapshot, active phase, recent checks, blockers, next action.
 - `PROJECT-ROADMAP.md`: phase definitions, sequence, dependencies, binding execution policy.
@@ -481,3 +481,12 @@ The user supplied the terminal output from the latest elevated run of `run-frame
 The run then passed the immutable snapshot/source-mutation test, MCP-session and exact-path binding, end-to-end MCP -> Local MCP -> native client -> Broker chunk continuation, EOF and out-of-range behavior, pre-IPC root confinement, concurrent HTTP-session isolation, cross-session snapshot rejection, HTTP DELETE quota release, forced Broker termination, startup orphan recovery, and graceful-shutdown cleanup. It ended with `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
 
 This supersedes the immediately preceding note that the scan-cap and deadline tests were pending. The eight-item isolated implementation/acceptance worklist is now complete for the tested Windows NTFS staging scope. It does not close formal Phase 1 or authorize Production: the production-equivalent service/root-policy lifecycle, mandatory production dispatcher integration, remaining operation-specific identity/race/cancellation/resource/failure-cleanup criteria, applicable non-NTFS provider coverage, and remote CI verification remain outstanding. `edit_block` remains unsupported and fail-closed. No commit, push, PR update, merge, production deployment, or real workspace ACL/owner migration was performed; PR #19 and #20 remain Draft/open/unmerged.
+## 2026-11-29 — priorities 5-8 execution
+
+The current priority 5-8 scope is staging-only and governed by `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`:
+- P5 adds negative Broker configuration coverage, service-root restricted-token denial to the Elevated runner, and a dedicated `roots.policy` fail-closed hosted acceptance step. No global Broker-required switch is enabled.
+- P6 maps existing actual-service identity, pipe authentication, root policy, protected DACL, pinned-root, reparse and object-identity evidence to the matrix. Missing per-operation evidence remains Partial/Blocked.
+- P7 reuses the bounded search, upload/session, snapshot quota/expiry, cancellation, disconnect, forced-termination, recovery and cleanup suites. Broker-internal cancellation is not inferred from fake-pipe client-boundary tests.
+- P8 adds `windows-2022` and `windows-latest` hosted CI legs and reconciles exact run/commit evidence. Local lint, tests, modular verification, audit and YAML parse passed. Run #82 is green only for the previous committed SHA; the new local diff still requires an authorized publication and fresh hosted run.
+
+Stop after priority 8. Formal Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. No PR state change, merge, Production deployment, or real workspace ACL/owner migration is authorized by this plan.

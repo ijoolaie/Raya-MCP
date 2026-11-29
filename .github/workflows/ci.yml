@@ -11,8 +11,12 @@ permissions:
 
 jobs:
   windows-node22:
-    name: Windows / Node.js 22
-    runs-on: windows-latest
+    name: Windows / Node.js 22 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       MCP_ALLOWED_ROOTS: ${{ github.workspace }}
@@ -87,6 +91,10 @@ jobs:
       - name: Run integrated Broker service and Local MCP acceptance
         shell: pwsh
         run: .\.native-probe\broker-v2-integrated-read\run-framed-acceptance.ps1
+
+      - name: Verify roots.policy startup fail-closed behavior
+        shell: pwsh
+        run: .\.native-probe\broker-v2-integrated-read\run-roots-policy-negative-acceptance.ps1
 
       - name: Audit dependencies
         run: npm audit

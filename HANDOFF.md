@@ -1575,7 +1575,7 @@ Scope authorization: execute only priorities 1-4 of the eight-step Phase 1 remai
 - Latest Elevated run: `SEARCH_CAP_ACCEPTANCE scanned=10000 elapsedMs=308 truncated=true`; `SEARCH_DEADLINE_ACCEPTANCE scanned=85 elapsedMs=8080 truncated=true`; `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`; `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
 - PR #19 and #20 remain open Draft/unmerged. No commit/push/merge or PR mutation.
-- Stop here. Do not start priority 5 or any production service/root-policy/dispatcher work without explicit user authorization.
+- Historical stop boundary at that time; superseded by the later explicit user authorization of priorities 5-8 in the subsequent handoff section. Current execution remains staging-only.
 
 ## 2026-11-29 - exact staging HEAD published and hosted CI fully green
 
@@ -1585,4 +1585,33 @@ Scope authorization: execute only priorities 1-4 of the eight-step Phase 1 remai
 - Run: https://github.com/ijoolaie/Raya-MCP/actions/runs/46271622557
 - This completes priorities 1-4, including the remote part of priority 2. It does not promote any of the 15 operation rows to Accepted and does not close formal Phase 1. Broker-internal per-operation cancellation/cleanup, operation-specific identity/race/failure semantics, enumeration consistency, provider coverage beyond NTFS, and the other gaps in the acceptance matrix remain open.
 - Phase 1 remains **IN PROGRESS / NOT ACCEPTED**; Production remains **NO-GO**. PR #19 and #20 remain Draft/open/unmerged. No production service installation, trusted-root migration, production dispatcher switch, merge, or PR-state change occurred.
-- Stop at the authorization boundary. Do not start priority 5 (production service lifecycle, trusted-root provisioning, or mandatory production dispatcher integration) until the user explicitly authorizes it.
+- Historical stop boundary at that time; superseded by the later explicit user authorization of priorities 5-8. Production service rollout, trusted-root migration and mandatory dispatcher migration remain excluded.
+
+## 2026-11-29 — user authorized priorities 5-8 (staging-only)
+
+Authorization: execute priorities 5-8 only, then stop. Exact scope and acceptance boundaries: `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`. No Production deployment, real workspace ACL/owner migration, mandatory Broker rollout, PR state change, merge, or push was performed. Original `C:\Users\Ali\local-mcp-bridge` remains untouched.
+
+Changes in the current uncommitted staging worktree:
+- `.native-probe/broker-v2-integrated-read/broker-client-config-test.mjs`: tests partial Broker env settings, malformed/empty/array/invalid/duplicate/excessive root maps, remote pipe rejection, and confirms executable override alone does not activate Broker mode.
+- `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1`: after confirming actual disposable service identity, executes `broker-v2-security-negative.exe` to verify restricted-token denial for root file write, WRITE_DAC, WRITE_OWNER, FILE_WRITE_ATTRIBUTES, directory FILE_ADD_FILE/SUBDIRECTORY, protected Broker image write and hard-link creation.
+- `.github/workflows/ci.yml`: Windows matrix `windows-2022` + `windows-latest`; added `run-roots-policy-negative-acceptance.ps1` step.
+- Added `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md` and updated current status, roadmap and operation matrix.
+
+Local verification after these changes:
+- `npm run lint`: PASS.
+- `npm test`: PASS (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security; expanded Broker config acceptance PASS).
+- `npm run verify:modular`: PASS (Core 6, Bridge 11, Stack 3 tests; four clean-install profiles; `RAYA_MODULAR_PACKAGE_ACCEPTANCE_OK`).
+- `npm audit`: 0 vulnerabilities.
+- PowerShell parser: changed Elevated runner and roots.policy negative runner parse successfully.
+- PyYAML BaseLoader: updated CI YAML and two-leg Windows matrix parse successfully.
+- `git diff --check`: PASS.
+
+Remote evidence: GitHub Actions run #82 / `46272378587` completed SUCCESS on prior committed SHA `76a8d7b7fe3ae0f151b28f8115e1700a0f29aeea`. Its integrated service acceptance, native tests, dependency audit, lint, modular verification and npm tests all passed. It predates the current local modifications; do not cite it as validation of the new restricted-token invocation, roots.policy CI step, or Windows matrix.
+
+Blocked/pending:
+- Connected PowerShell session is not Administrator. The newly expanded full Elevated runner and roots.policy negative service runner have not been executed locally. Require updated hosted CI or a user-run Elevated acceptance.
+- New CI workflow matrix/roots.policy step has not run because current changes are uncommitted/unpushed. No push was made; publication needs explicit authorization.
+- Broker-internal per-operation cancellation/reaper proof, same-HANDLE race semantics across all operation rows, atomic mutation post-disconnect reconciliation, directory enumeration consistency and non-NTFS provider coverage remain open.
+- `edit_block` remains fail-closed. All 15 production operation rows remain Partial or Blocked. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+
+Stop after priority 8. Do not start priority 9, Production rollout, mandatory dispatcher migration, PR updates or merge without a new explicit instruction.
