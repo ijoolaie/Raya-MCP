@@ -43,17 +43,23 @@ static void write_u64_le(uint8_t *p, uint64_t value)
     write_u32_le(p, (uint32_t)value);
     write_u32_le(p + 4, (uint32_t)(value >> 32));
 }
-static bool response_bounds_valid(uint32_t total_bytes, uint32_t chunk_size)
+static bool response_bounds_valid_limit(
+    uint32_t total_bytes, uint32_t chunk_size,
+    uint32_t max_bytes, uint32_t max_frames)
 {
     uint32_t data_frames;
-
-    if (total_bytes > RAYA_MAX_RESPONSE_BYTES || chunk_size == 0 ||
+    if (total_bytes > max_bytes || chunk_size == 0 ||
         chunk_size > RAYA_MAX_FRAME_PAYLOAD)
         return false;
-
     data_frames = total_bytes == 0 ? 0 :
         (total_bytes + chunk_size - 1u) / chunk_size;
-    return data_frames <= RAYA_MAX_DATA_FRAMES;
+    return data_frames <= max_frames;
+}
+
+static bool response_bounds_valid(uint32_t total_bytes, uint32_t chunk_size)
+{
+    return response_bounds_valid_limit(total_bytes, chunk_size,
+        RAYA_MAX_RESPONSE_BYTES, RAYA_MAX_DATA_FRAMES);
 }
 
 bool raya_frame_type_valid(uint16_t type)
@@ -148,6 +154,19 @@ bool raya_response_tx_init(
     return true;
 }
 
+bool raya_response_tx_init_batch(
+    raya_response_tx *tx,
+    uint32_t total_bytes,
+    uint32_t chunk_size)
+{
+    if (tx == NULL || !response_bounds_valid_limit(total_bytes, chunk_size,
+            RAYA_MAX_BATCH_RESPONSE_BYTES, RAYA_MAX_BATCH_DATA_FRAMES))
+        return false;
+    memset(tx, 0, sizeof(*tx));
+    tx->total_bytes = total_bytes;
+    tx->chunk_size = chunk_size;
+    return true;
+}
 bool raya_response_tx_next(
     raya_response_tx *tx,
     const uint8_t *data,
@@ -222,56 +241,61 @@ void raya_response_rx_init(raya_response_rx *rx)
         memset(rx, 0, sizeof(*rx));
 }
 
-bool raya_response_rx_accept(
+static bool response_rx_accept_limit(
     raya_response_rx *rx,
-    const raya_frame_view *frame)
+    const raya_frame_view *frame,
+    uint32_t max_bytes,
+    uint32_t max_frames)
 {
     uint32_t expected;
     uint32_t remaining;
     uint32_t total_bytes;
     uint32_t chunk_size;
-
     if (rx == NULL || frame == NULL || rx->ended ||
         frame->sequence != rx->expected_sequence)
         return false;
-
     if (!rx->header_received) {
         if (frame->type != RAYA_FRAME_RESPONSE_HEADER ||
             frame->payload == NULL || frame->payload_length != 8)
             return false;
-
         total_bytes = read_u32_le(frame->payload);
         chunk_size = read_u32_le(frame->payload + 4);
-        if (!response_bounds_valid(total_bytes, chunk_size))
+        if (!response_bounds_valid_limit(total_bytes, chunk_size, max_bytes, max_frames))
             return false;
-
         rx->total_bytes = total_bytes;
         rx->chunk_size = chunk_size;
         rx->header_received = true;
     } else if (frame->type == RAYA_FRAME_DATA) {
         if (frame->payload == NULL || rx->received_bytes >= rx->total_bytes)
             return false;
-
         remaining = rx->total_bytes - rx->received_bytes;
         expected = remaining < rx->chunk_size ? remaining : rx->chunk_size;
         if (frame->payload_length != expected)
             return false;
-
         rx->received_bytes += frame->payload_length;
     } else if (frame->type == RAYA_FRAME_END) {
-        if (frame->payload_length != 0 ||
-            rx->received_bytes != rx->total_bytes)
+        if (frame->payload_length != 0 || rx->received_bytes != rx->total_bytes)
             return false;
-
         rx->ended = true;
     } else {
         return false;
     }
-
     rx->last_sequence = frame->sequence;
     rx->has_last_frame = true;
     rx->expected_sequence++;
     return true;
+}
+
+bool raya_response_rx_accept_batch(raya_response_rx *rx, const raya_frame_view *frame)
+{
+    return response_rx_accept_limit(rx, frame,
+        RAYA_MAX_BATCH_RESPONSE_BYTES, RAYA_MAX_BATCH_DATA_FRAMES);
+}
+
+bool raya_response_rx_accept(raya_response_rx *rx, const raya_frame_view *frame)
+{
+    return response_rx_accept_limit(rx, frame,
+        RAYA_MAX_RESPONSE_BYTES, RAYA_MAX_DATA_FRAMES);
 }
 
 bool raya_response_rx_make_ack(
@@ -301,9 +325,10 @@ static bool request_arguments_valid(
 {
     switch (operation) {
     case RAYA_OPERATION_READ_FILE:
-    case RAYA_OPERATION_LIST_DIRECTORY:
     case RAYA_OPERATION_GET_FILE_INFO:
         return offset == 0 && length == 0;
+    case RAYA_OPERATION_LIST_DIRECTORY:
+        return offset == 0 && length >= 1u && length <= 2000u;
     case RAYA_OPERATION_READ_FILE_CHUNK:
         /* Chunk v1 reserves 16 response bytes for total size and offset. */
         return length != 0 && length <= RAYA_MAX_RESPONSE_BYTES - 16u &&
@@ -428,9 +453,9 @@ bool raya_request_encode_payload(
         for (size_t i = 0; i < sizeof(request->snapshot_token); ++i)
             unused_token |= request->snapshot_token[i];
         if (unused_token == 0) return false;
-    } else if ((request->operation != RAYA_OPERATION_LIST_DIRECTORY &&
-                request->operation != RAYA_OPERATION_WORKSPACE_ROOTS &&
-                path_length == 0) || root_length == 0) {
+    } else if (request->operation != RAYA_OPERATION_LIST_DIRECTORY &&
+               request->operation != RAYA_OPERATION_WORKSPACE_ROOTS &&
+               (path_length == 0 || root_length == 0)) {
         return false;
     }
     if (!request_arguments_valid(request->operation, request->offset, request->length))

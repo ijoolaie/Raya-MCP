@@ -89,9 +89,11 @@ static BOOL request_arguments_valid(const raya_request *request)
 
     switch (request->operation) {
     case RAYA_OPERATION_READ_FILE:
-    case RAYA_OPERATION_LIST_DIRECTORY:
     case RAYA_OPERATION_GET_FILE_INFO:
         return request->offset == 0 && request->length == 0;
+    case RAYA_OPERATION_LIST_DIRECTORY:
+        return request->offset == 0 && request->length >= 1u &&
+            request->length <= 2000u;
     case RAYA_OPERATION_READ_FILE_CHUNK:
         return request->length != 0 &&
             request->length <= RAYA_MAX_RESPONSE_BYTES &&
@@ -174,6 +176,45 @@ static void release_registry_reference(RAYA_ROOT_REGISTRY *registry)
     if (registry->active_contexts != 0)
         --registry->active_contexts;
     ReleaseSRWLockExclusive(&registry->lock);
+}
+
+BOOL raya_root_registry_acquire_root(
+    RAYA_ROOT_REGISTRY *registry, const char *root_id, HANDLE *root_handle)
+{
+    size_t length;
+    BOOL found = FALSE;
+    if (registry == NULL || root_id == NULL || root_handle == NULL ||
+        *root_handle != NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    length = bounded_root_id_length(root_id);
+    if (!root_id_is_valid(root_id, length)) {
+        SetLastError(ERROR_INVALID_NAME);
+        return FALSE;
+    }
+    AcquireSRWLockExclusive(&registry->lock);
+    if (!registry->initialized || registry->closing) {
+        ReleaseSRWLockExclusive(&registry->lock);
+        SetLastError(ERROR_SHUTDOWN_IN_PROGRESS);
+        return FALSE;
+    }
+    for (size_t i = 0; i < registry->count; ++i) {
+        if (strcmp(registry->entries[i].root_id, root_id) == 0) {
+            *root_handle = registry->entries[i].root_handle;
+            ++registry->active_contexts;
+            found = TRUE;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&registry->lock);
+    if (!found) SetLastError(ERROR_NOT_FOUND);
+    return found;
+}
+
+void raya_root_registry_release_root(RAYA_ROOT_REGISTRY *registry)
+{
+    if (registry != NULL) release_registry_reference(registry);
 }
 
 BOOL raya_root_registry_init(
@@ -810,9 +851,14 @@ BOOL raya_request_context_begin(
             ? root
             : context->directory_chain.handles[context->directory_chain.count - 1];
 
-        if (!raya_open_single_link_regular_file(parent, leaf_name,
-                maximum_file_size, &context->file_handle, &context->file_size))
+        if (request->operation == RAYA_OPERATION_GET_FILE_INFO) {
+            if (!raya_open_metadata_entry(parent, leaf_name,
+                    &context->file_handle, &context->file_size))
+                goto fail;
+        } else if (!raya_open_single_link_regular_file(parent, leaf_name,
+                maximum_file_size, &context->file_handle, &context->file_size)) {
             goto fail;
+        }
 
         if (request->operation == RAYA_OPERATION_READ_FILE &&
             context->file_size > RAYA_MAX_RESPONSE_BYTES) {
@@ -828,6 +874,10 @@ BOOL raya_request_context_begin(
             ULONGLONG remaining = context->file_size - context->offset;
             if ((ULONGLONG)context->length > remaining)
                 context->length = (uint32_t)remaining;
+        } else if (request->operation == RAYA_OPERATION_READ_FILE_TAIL) {
+            /* Tail requests are upper bounds; small files return all available bytes. */
+            if ((ULONGLONG)context->length > context->file_size)
+                context->length = (uint32_t)context->file_size;
         }
         context->directory_handle = parent;
     }

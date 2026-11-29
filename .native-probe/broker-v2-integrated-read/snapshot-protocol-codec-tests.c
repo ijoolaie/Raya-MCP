@@ -43,6 +43,9 @@ int main(void)
     raya_request decoded;
 
     memset(&request, 0, sizeof(request));
+    request.operation = RAYA_OPERATION_WORKSPACE_ROOTS;
+    check(round_trip(&request, "WORKSPACE_ROOTS empty identity round trip"),
+        "workspace roots permits empty root and path");
     request.operation = RAYA_OPERATION_CREATE_READ_SNAPSHOT;
     strcpy_s(request.root_id, sizeof(request.root_id), "fixture");
     wcscpy_s(request.relative_path, sizeof(request.relative_path) / sizeof(wchar_t), L"payload.txt");

@@ -40,15 +40,15 @@ flowchart TD
 - insideRoot uses path.resolve + path.relative lexical containment.
 - checkedPath first requires lexical containment, resolves the root with realpath, walks upward to the nearest existing path using lstat, resolves that path with realpath, then appends missing suffix components and checks containment again.
 - file_read/file_read_chunk use checkedPath before stat/open/read.
-- file_write and file_write_chunk also check parent containment. file_write uses wx unless overwrite=true. Chunk upload uses a temporary same-directory file and fs.link to publish without replacing an existing destination.
+- In Broker mode, file_write is capped at 256 KiB and uses the authenticated handle-relative Broker publisher. file_write_chunk keeps incomplete chunks in bounded, MCP-session-bound memory (32 MiB total, 200 KiB per UTF-8 chunk, two concurrent uploads/64 MiB aggregate); it creates no disk temp until the final chunk. The final buffer is sent to Broker and atomically published with no-overwrite semantics using a hidden service-owned temp file in the configured root. Startup/shutdown cleanup removes only exact temp names whose owner is the service SID. Non-Broker legacy mode retains a separate path-based implementation and is not covered by the Broker security guarantee.
 - workspace_list and workspace_roots expose configured root metadata/entries.
-- Source review did not establish race-free handle-relative access. Path validation and later filesystem operations are separate operations; do not label this implementation TOCTOU-safe.
+- These path-based helpers describe legacy non-Broker mode. Broker mode uses authenticated native handle-relative operations for the migrated read, metadata, directory, search and mutation families. The legacy implementation still separates path validation from filesystem operations and must not be labelled TOCTOU-safe.
 
 ### advanced-tools.mjs — advanced filesystem tools
 - securePath performs lexical containment and canonical realpath checks, including nearest-existing-parent logic for allowed missing targets.
 - noSymlinkAncestors is used by selected operations to reject symbolic-link ancestors.
 - create_directory, read_multiple_files, list_directory, move_file, edit_block, search and metadata tools have their own handlers and limits; inspect the exact handler before assuming one shared policy covers all.
-- Source-level path checks are not proof of race-free confinement.
+- In Broker mode, create_directory and move_file use authenticated handle-relative Broker operations; list_directory, read_multiple_files, get_file_info and search use Broker-backed enumeration/metadata/read paths. edit_block is explicitly disabled in Broker mode and has no path-based fallback. In legacy non-Broker mode, these tools retain their separate path-based handlers and do not inherit the Broker guarantee.
 
 ### format-tools.mjs — DOCX/PDF/XLSX
 - safeFile performs lexical and canonical realpath containment.

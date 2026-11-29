@@ -1,31 +1,44 @@
-# Current Project Status — Raya Local MCP Bridge
+# Current Project Status â€” Raya Local MCP Bridge
 
-Last updated: 2026-11-28
+Last updated: 2026-11-29
 
 ## Mission
 Build a secure, reliable Windows local MCP bridge with practical Desktop Commander-like capabilities.
 
-## Repository and security status — 2026-11-27
+## Authoritative Phase 1 snapshot - 2026-11-29
+
+- Active branch: `phase1/filesystem-confinement-completion-20261128`; local HEAD before this continuation's edits: `36d4c01`. The worktree contains previously authorized uncommitted Phase 1 implementation; preserve it and do not reset/clean it.
+- Latest user-provided Elevated run passed filename traversal cap (`scanned=10000`, `308 ms`, `truncated=true`) and content-search deadline (`scanned=85`, `8080 ms`, `truncated=true`), then emitted `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED` with no service, Broker process, fixture or build output remaining.
+- Matrix rows 13 and 14 now reflect those results. Both remain Partial; the run does not establish Broker-internal cancellation/cleanup for every operation or Production acceptance.
+- Local CI-equivalent checks: workflow YAML parses and its integrated acceptance step/path exists; `npm run lint` passed; `npm test` passed (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security, Broker config); `npm run verify:modular` initially exposed a stale isolated-package smoke expectation (47 vs actual 48 tools), corrected to 48; the full modular verification then passed (`RAYA_MODULAR_PACKAGE_ACCEPTANCE_OK`); `npm audit` found 0 vulnerabilities; `git diff --check` passed.
+- `.github/workflows/ci.yml` includes the integrated Elevated Broker/Local MCP runner and a 30-minute Windows job timeout. YAML and local constituent checks passed, but no GitHub Actions run exists for this unpushed staging HEAD. The runner explicitly requires Administrator; hosted-runner execution remains to be confirmed remotely.
+- PR #19 and #20 were independently checked as open; their bodies describe isolated research slices only. Existing green workflow runs on their recorded heads do not validate this staging worktree. Both remain Draft/open/unmerged.
+- Formal Phase 1: **IN PROGRESS / NOT ACCEPTED**. All 15 production operation rows remain Partial or Blocked. Production remains **NO-GO**. No production service install, trusted-root migration, production dispatcher switch, commit, push, merge or PR state change was made.
+
+### Immediate next action within the authorized priorities
+
+Priorities 1, 3 and 4 are complete locally. Priority 2 is locally validated (`npm run lint`, `npm test`, `npm run verify:modular`, `npm audit`, workflow YAML structure and `git diff --check` all pass). The only remaining part of priority 2 is GitHub Actions on this exact staging HEAD; that requires publishing the branch / PR update, which has not been authorized or performed. No further local work remains in priorities 1, 3 or 4. Stop here; do not start priority 5.
+## Repository and security status â€” 2026-11-27
 - Private GitHub repository: https://github.com/ijoolaie/Raya-MCP; default branch `main`; initial source push verified. See HANDOFF.md for the import manifest and exclusions.
-- Local baseline checks passed: `npm run lint`; `npm test` (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security checks). The catalog/test inventory reports 45 tools; this does not mean every tool has independent acceptance coverage.
+- Local baseline checks passed: `npm run lint`; `npm test` (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security checks). The current Local MCP registry reports 48 tools; this does not mean every tool has independent acceptance coverage.
 - The default-branch `package.json` now carries the verified dependency overrides `archiver@8.0.0`, `unzipper@0.12.5`, and `minimatch@11.0.1` (with `uuid@11.1.1` retained). PR #8 was merged on 2026-11-26; its Windows CI completed successfully, including the dependency-audit step. The current Dependabot alert #1 state has not been independently queried, so do not claim it is closed until GitHub Security confirms it. See `docs/DEPENDENCY-SECURITY-20261101.md`.
 - A local change in `.native-probe/hardlink-sharing-experiment.c` remains uncommitted and preserved; `to-iman-hand-off.md` is ignored and unpushed.
 
 ## Overall status
-<badge>Active development</badge> Phase 1 — filesystem confinement is the active phase. Production filesystem confinement is **NOT ACCEPTED as race-free**.
+<badge>Active development</badge> Phase 1 â€” filesystem confinement is the active phase. Production filesystem confinement is **NOT ACCEPTED as race-free**.
 
 ## Phase status
 | Phase | Status | Notes |
 |---|---|---|
-| 0 — Baseline and architecture | Implemented; ongoing | Workspace, tool families, threat/acceptance gaps and phase policy documented |
-| 1 — Filesystem confinement | In progress / Not accepted | Held-parent read, exclusive zero-byte create, identity readback, finalizer, close-fault and selected cleanup tests pass in isolated prototype; parent/leaf race and operation-family gates remain |
-| 2 — Safe filesystem operations | Planned | Depends on accepted filesystem primitives and operation-family semantics |
-| 3 — Process lifecycle | Planned | Includes safe launch, output, timeout, cancellation and termination |
-| 4 — Developer/workspace capabilities | Planned | Project, Git, test and diagnostic workflows |
-| 5 — MCP management/observability | Planned | Schemas, roots, sessions, structured errors, client compatibility |
-| 6 — Integrated security/reliability | Planned | Adversarial cross-tool and resource/lifecycle acceptance |
-| 7 — Setup/UX/compatibility | Planned | Installation and clean-client acceptance |
-| 8 — Release/maintenance | Planned | Release candidate and maintenance controls |
+| 0 â€” Baseline and architecture | Implemented; ongoing | Workspace, tool families, threat/acceptance gaps and phase policy documented |
+| 1 â€” Filesystem confinement | In progress / Not accepted | Held-parent read, exclusive zero-byte create, identity readback, finalizer, close-fault and selected cleanup tests pass in isolated prototype; parent/leaf race and operation-family gates remain |
+| 2 â€” Safe filesystem operations | Planned | Depends on accepted filesystem primitives and operation-family semantics |
+| 3 â€” Process lifecycle | Planned | Includes safe launch, output, timeout, cancellation and termination |
+| 4 â€” Developer/workspace capabilities | Planned | Project, Git, test and diagnostic workflows |
+| 5 â€” MCP management/observability | Planned | Schemas, roots, sessions, structured errors, client compatibility |
+| 6 â€” Integrated security/reliability | Planned | Adversarial cross-tool and resource/lifecycle acceptance |
+| 7 â€” Setup/UX/compatibility | Planned | Installation and clean-client acceptance |
+| 8 â€” Release/maintenance | Planned | Release candidate and maintenance controls |
 
 ## Latest verified evidence (2026-10-30)
 - Native isolated build-and-test script completed successfully (exit 0); MSVC compiled the prototype.
@@ -37,7 +50,7 @@ Build a secure, reliable Windows local MCP bridge with practical Desktop Command
 - Native close handling now routes all direct close operations through a consume-once helper; explicit owner close, finalizer, and root-chain intermediate transition have injected post-close failure coverage. The finalizer test is verified in a disposable `--expose-gc` child. Cleanup-path close failures remain best-effort and aggregate-counted; the injector does not model every kernel failure mode.
 - Fresh `npm_lint` and `npm_test` passed after these changes. Full npm test: 42 core, 34 format/config, HTTP auth 401/200, and 36 URL-security checks.
 
-## Latest work — 2026-10-30
+## Latest work â€” 2026-10-30
 - Added isolated `openParentRelative`, `inspectParentHandle`, and idempotent `closeParentHandle` APIs; native ownership is now bound to the returned JS object with `napi_wrap` and finalized when the object is collected.
 - Added and exercised `readChildFromParent` against the held parent after renaming the directory and replacing its former path with an outside junction. The helper returned the in-root marker (`PARENT-IDENTITY`), not the outside marker.
 - Invalid child components, missing child, read-cap rejection, directory child, and child junction/reparse rejection passed. The child-junction case was actually created and rejected (not skipped).
@@ -48,11 +61,11 @@ Build a secure, reliable Windows local MCP bridge with practical Desktop Command
 - Reviewed the harness failure path and moved the finalizer subprocess inside the fixture's outer `try/finally`, so a finalizer-test failure also triggers worker reaping and fixture cleanup. The timeout path kills and awaits the child `close` event before failing.
 - Rebuilt and reran the native harness after this cleanup correction; exit 0. Re-ran `npm_lint` and `npm_test`; both exit 0. No create/write API or production integration was added.
 
-## Latest work — FILE_CREATE acceptance expansion (2026-10-30)
+## Latest work â€” FILE_CREATE acceptance expansion (2026-10-30)
 
 - Added an eight-independent-process barrier test against one shared leaf. Exactly one FILE_CREATE succeeded and seven received collisions; the created file was zero bytes.
 - Added 30 repeated create/collision pairs and verified the current process HANDLE count returned to its pre-loop baseline.
-- Added Unicode BMP/supplementary-plane filename creation; ADS colon, `::$DATA`, named-stream `:$DATA`, and control-character leaf names were rejected. An ASCII case-only collision was rejected without replacing the original file. Composed `é` and decomposed `e + combining acute` were distinct files on this NTFS test volume; this is recorded as observed filesystem behavior, not a normalization guarantee.
+- Added Unicode BMP/supplementary-plane filename creation; ADS colon, `::$DATA`, named-stream `:$DATA`, and control-character leaf names were rejected. An ASCII case-only collision was rejected without replacing the original file. Composed `Ã©` and decomposed `e + combining acute` were distinct files on this NTFS test volume; this is recorded as observed filesystem behavior, not a normalization guarantee.
 - Added injected post-create close-status failure. The API throws and increments the close-failure counter, no HANDLE remains leaked, and the already-created zero-byte file remains. This is an explicit commit/outcome ambiguity, not rollback.
 - The concurrency harness now uses filesystem ready/go/report barriers and runs with --expose-gc; explicit GC stabilizes child-process HANDLE accounting before and after the race.
 - Native MSVC x64 build plus complete native harness exited 0. npm_lint and npm_test exited 0: 42 core checks, 34 format/config checks, HTTP auth/initialize checks, and 36 URL-security checks.
@@ -70,12 +83,11 @@ Build a secure, reliable Windows local MCP bridge with practical Desktop Command
 
 ## Immediate next action
 
-The isolated read-only adapter now matches Node for ordinary files/directories and the known mount-point/symlink reparse tags, including size, timestamps, readonly, and root/parent replacement schedules. NTSTATUS categories are implemented in the test-only native probe; actual missing-leaf, missing-parent, missing-root and directory-as-file failures now assert `not_found`/`is_directory`, and one-shot native access-denied injection verifies `access_denied` plus HANDLE cleanup without changing ACLs. Live FILE_CREATE collision, invalid leaf-name, and injected close-failure categories now also pass. Next, resolve rootId-to-configured-ROOTS binding and request-scoped HANDLE lifecycle; then expand operation-family race/transaction acceptance and Production-equivalent integration. Live ACL permission-denied remains open. Keep all addons/adapters test-only; do not modify Production handlers or add a path-based runtime fallback. Production integration remains NO-GO until the complete Phase 1 acceptance gate passes.
-
+Priorities 1, 3 and 4 are complete as a local documentation/matrix reconciliation and gap audit. Priority 2 is locally validated (`npm run lint`, `npm test`, `npm run verify:modular`, `npm audit`, YAML structure and `git diff --check` all pass). The only remaining part of priority 2 is a GitHub Actions run on the exact staging HEAD; that requires publishing the current branch / PR update, which has not been authorized or performed. Stop here until the user decides whether to authorize that publication. Do not start priority 5 or production lifecycle/dispatcher work.
 ## Binding execution and documentation policy
 See PROJECT-ROADMAP.md and AGENTS.md. In short: deliver each phase as a distinct unit; work pragmatically without lowering acceptance standards; run comprehensive adversarial phase-end tests; continuously update CURRENT-STATUS.md, PROJECT-ROADMAP.md, HANDOFF.md and relevant technical docs; transfer a precise handoff before the next phase. Blocked tests remain blocked, not passed.
 
-## Synchronized held-parent FILE_CREATE race — 2026-10-30
+## Synchronized held-parent FILE_CREATE race â€” 2026-10-30
 
 Added a separate isolated acceptance pair under `.native-probe`: `handle-relative-create-race-test.cjs` and `handle-relative-create-race-worker.cjs`. The worker opens the configured in-root parent directory and signals the harness only after the parent HANDLE has been acquired. The harness then renames that directory, installs an outside-root junction at its former path, and releases the worker to call the existing `createChildExclusive` primitive through the held HANDLE.
 
@@ -92,7 +104,7 @@ The new files are included in `npm run lint` syntax checking. This is additional
 
 Exact next action: add a synchronized leaf replacement/collision schedule and cleanup-fault coverage, then expand the isolated operation-family matrix. Keep production handlers and dependencies unchanged.
 
-## Live ChatGPT connector and search-session verification — 2026-10-30
+## Live ChatGPT connector and search-session verification â€” 2026-10-30
 - The current callable ChatGPT registry exposes 45 `mcp__Raya_MCP_Local__*` declarations. The live `get_config` response confirms Windows / Node v22.23.2, six configured roots, `maxSearches=8`, 15-minute search-session expiry behavior, process sessions and format adapters enabled, and arbitrary PowerShell execution disabled.
 - A live filename search for the newly added native race test returned the expected path. The response included an `expiresAt` timestamp 15 minutes after creation. `stop_search` returned `removed:true`; after cleanup, `list_searches` returned an empty list. The six content-search sessions created during this inspection were also explicitly stopped; final live search list is empty.
 - This confirms representative end-to-end operation of the connected progressive-search lifecycle. It does not mean all 45 tools have been individually exercised.
@@ -101,7 +113,7 @@ Exact next action: add a synchronized leaf replacement/collision schedule and cl
 - One pre-existing managed build session remains `running` with `timedOut:true` (PID 22608, `build-handle-relative.cmd`, started 2026-10-30 08:44:22Z). Its last output stopped during MSVC linking. It was not terminated because the prior handoff records a locked build artifact and explicitly requires preserving the uncertain process/artifact; do not start another build to the same output name or kill it without renewed identification/approval.
 - `local-mcp-bridge` is not a Git repository (`git_status` exit 128); there is no branch, commit, PR, or remote handoff for this workspace. Documentation and source changes are local files.
 
-## Synchronized leaf-race acceptance expansion — 2026-10-30
+## Synchronized leaf-race acceptance expansion â€” 2026-10-30
 
 Extended the isolated standalone harness `.native-probe\handle-relative-create-race-test.cjs` and worker with two additional deterministic schedules. Each worker acquires the parent directory HANDLE and signals readiness before the harness mutates the leaf name and releases it:
 
@@ -116,7 +128,7 @@ This remains isolated evidence for zero-byte `FILE_CREATE` only. It does not est
 
 Exact next action: broaden the isolated operation-family race matrix, beginning with read/multi-read/tail and directory creation; add cleanup/fault schedules for each family. Keep all production handlers unchanged until the complete Phase 1 gate is accepted.
 
-## Synchronized held-parent child-read race — 2026-10-30
+## Synchronized held-parent child-read race â€” 2026-10-30
 
 Extended the same isolated worker/harness to exercise `readChildFromParent` under synchronized leaf mutation:
 
@@ -129,7 +141,7 @@ This adds evidence for the isolated single-child read helper only. It does not v
 
 Exact next action: extend handle-relative read coverage to multi-read/tail semantics and add a handle-relative directory-creation primitive/test; then continue enumeration/search, metadata, write/edit, and move/rename families with cleanup/fault schedules. Keep production handlers unchanged.
 
-## Isolated handle-relative directory creation — 2026-10-30
+## Isolated handle-relative directory creation â€” 2026-10-30
 
 Added a new isolated native API, `createDirectoryChildExclusive(parent, childName)`, in the separate source copy `.native-probe\handle-relative-probe-phase1-dircreate.c`. It reuses the validated single-leaf policy and held parent HANDLE, calls `NtCreateFile` with `FILE_CREATE`, `FILE_DIRECTORY_FILE`, `FILE_OPEN_REPARSE_POINT`, and `OBJ_DONT_REPARSE`, verifies the created object is a directory and not a reparse point, and closes the returned HANDLE through the consume-once helper. The original native C source and production handlers were not changed.
 
@@ -145,7 +157,7 @@ This is still an isolated prototype and does not establish production mkdir safe
 
 Exact next action: implement and test safe handle-relative directory open/descendant traversal and enumeration primitives, then bind production-equivalent list/search and metadata behavior to held handles. Continue write/edit and move/rename only after their own same-handle and failure-cleanup designs are independently tested. Keep production handlers unchanged.
 
-## Native race command verification — 2026-10-30
+## Native race command verification â€” 2026-10-30
 
 Verified both root-level convenience scripts after adding them to `package.json`:
 - `npm run test:native-create-race`: exit 0; six outcomes covering parent/leaf create races, child-read leaf insertion/reparse rejection, and worker cleanup.
@@ -153,7 +165,7 @@ Verified both root-level convenience scripts after adding them to `package.json`
 
 Both scripts use `--expose-gc` and run separate standalone harnesses. Neither is included in the default `npm_test` chain; their syntax is included in `npm_lint`. The directory-create test requires the separate addon built by `.native-probe\build-raya-phase1-dircreate.cmd`. Both test runs exited 0 and their fixture directories were cleaned.
 
-## Isolated bounded tail-read and multi-read family — 2026-10-30
+## Isolated bounded tail-read and multi-read family â€” 2026-10-30
 
 Added a separate native source copy `.native-probe\handle-relative-probe-phase1-tail.c` and unique MSVC x64 build script `.native-probe\build-raya-phase1-tail.cmd`. The new `readTailChildFromParent(parent, childName, tailBytes)` opens exactly one safe leaf relative to the held parent HANDLE, rejects reparse points/directories, caps the returned tail to 1 MiB, seeks to `fileSize - min(fileSize, tailBytes)`, reads the exact bounded byte count, and returns `content`, total `size`, `offset`, and `bytesRead`. The tail open uses `FILE_SHARE_READ` only (denying concurrent write/delete sharing while the handle is held) and verifies the file size remains stable across the read. Child HANDLE ownership is consumed immediately after the read and before N-API result construction.
 
@@ -171,7 +183,7 @@ Limitations: tail stability is protected against ordinary concurrent writers/del
 
 Exact next action: implement and test safe handle-relative directory open/descendant traversal and enumeration primitives, then bind production-equivalent list/search and metadata behavior to held handles. Continue write/edit and move/rename only after their own same-handle and failure-cleanup designs are independently tested. Keep production handlers unchanged.
 
-## Handle-relative directory traversal and bounded enumeration prototype — 2026-10-30
+## Handle-relative directory traversal and bounded enumeration prototype â€” 2026-10-30
 
 A new isolated native source/build target was added:
 - `.native-probe/handle-relative-probe-phase1-dirwalk.c`
@@ -188,7 +200,7 @@ Verification limitation: attempts to create the standalone runtime test harness 
 
 Next required gate: add and run an approved standalone harness for ordinary nested directory opens, intermediate-component junction replacement, bounded enumeration, reparse-entry reporting without traversal, invalid/closed handle behavior, and HANDLE cleanup; then test pagination/continuation semantics before using enumeration for production list/search. Keep production handlers and dependencies unchanged. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Directory traversal/enumeration runtime verification — 2026-10-30
+## Directory traversal/enumeration runtime verification â€” 2026-10-30
 
 The initial directory-walk prototype was reviewed and corrected before runtime acceptance. The original page loop could stop after `maxEntries` even though the OS had already advanced the directory enumeration cursor over the returned page. It now validates the entire returned record chain and fails explicitly if the page exceeds `maxEntries`, with an error stating that the current enumeration position was consumed and the caller must reopen the directory handle to restart. Record filename length is also checked against the next-record boundary.
 
@@ -203,7 +215,7 @@ Latest native build completed with MSVC x64 exit code 0 and no warnings. `npm ru
 
 Important limits remain: enumeration currently returns one OS-provided 64-KiB page only; no explicit continuation token or restart API exists. When a page exceeds the requested entry cap, it errors after the OS cursor has advanced; caller must close/reopen the directory handle to restart, as tested. No Production handlers were changed. Treat these as verified isolated primitives, not production integration or proof of complete directory listing/search correctness. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Directory enumeration pagination hardening — 2026-10-30
+## Directory enumeration pagination hardening â€” 2026-10-30
 
 Extended `enumerateDirectoryPage(directoryHandle, maxEntries, restart?)` with explicit same-handle restart via `FileIdBothDirectoryRestartInfo`, normal continuation via repeated `FileIdBothDirectoryInfo` calls, and explicit end-of-directory response (`done=true`, empty entries) on `ERROR_NO_MORE_FILES`. The per-page entry cap is now 1..1024; overflow still fails explicitly rather than silently dropping records. The persistent harness now creates 1,000 additional files and verifies multi-page enumeration returns all 1,002 entries exactly once, discovers a junction entry across pages without traversing it, blocks intermediate junction replacement, verifies over-cap error and same-handle restart, verifies explicit end-of-directory, and checks HANDLE count returns to baseline. Native build exit 0/no warnings; native harness exit 0 with eight checks; latest npm_lint and npm_test exit 0 (42 core, 34 format/config, HTTP 401/200, 36 URL-security). This remains isolated prototype code; no Production integration. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
@@ -215,25 +227,25 @@ The persistent harness creates 1,000 additional files and verifies 1,002 entries
 
 These remain isolated native prototypes; no production handler was modified. Directory traversal/enumeration is not yet integrated with production list/search/metadata behavior. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Handle-relative metadata primitive — 2026-10-30
+## Handle-relative metadata primitive â€” 2026-10-30
 
 Added isolated native export `inspectEntryMetadata(parentHandle, childName)`. It opens one validated leaf relative to the held parent HANDLE using `FILE_OPEN_REPARSE_POINT` and `OBJ_DONT_REPARSE`, reads `FILE_ID_INFO`, `FILE_STANDARD_INFO`, `FILE_BASIC_INFO`, and `FILE_ATTRIBUTE_TAG_INFO`, then closes the child HANDLE before constructing the JS result. It returns file ID/volume serial, size and allocation size as decimal strings, link count, directory/delete-pending flags, attributes, reparse flag, and NT 100-ns timestamp values as strings. A leaf junction is opened as the reparse object itself and reported as reparse metadata; it is not followed.
 
 Persistent harness now additionally verifies regular-file metadata, directory metadata, and junction metadata. Latest MSVC x64 build exit 0/no warnings. Latest directory-walk suite passes ten checks; all four isolated native suites pass in one chained run. Latest npm_lint and npm_test both exit 0 (42 core, 34 format/config, HTTP 401/200, 36 URL-security). This primitive is isolated and not integrated into production metadata/list/search handlers. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Recursive handle-relative list/search semantics — 2026-10-30
+## Recursive handle-relative list/search semantics â€” 2026-10-30
 
 Extended the isolated harness with a recursive traversal/search wrapper built only from the new handle-relative primitives. It enumerates pages from each held directory HANDLE, obtains metadata relative to that HANDLE, opens only entries marked as directories and not reparse points, and reads bounded file contents relative to the same held parent. The wrapper uses relative names only for returned display paths; it does not use constructed paths for filesystem access. The fixture includes a nested in-root match and an outside-root match reachable only through a junction. Verified search returns only `sub/inner/nested/needle.txt`, reports the junction as metadata, and never traverses it or returns the outside-root match. It enforces test caps of depth 8, 5,000 entries, and 1 MiB per file.
 
 The directory-walk suite now passes 11 checks. All four native suites pass in one chained run. Latest npm_lint and npm_test both pass (42 core, 34 format/config, HTTP 401/200, 36 URL-security). This is a test-only wrapper, not production `list_directory` or `search` integration. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Resilient list/search harness failure isolation — 2026-10-30
+## Resilient list/search harness failure isolation â€” 2026-10-30
 
 Extended `.native-probe\\handle-relative-dirwalk-test.cjs` with a second, explicitly test-only traversal wrapper that separates per-entry failures from traversal-wide failures. It records metadata/open/read errors against the affected relative display path and continues with other entries; it does not use display paths for filesystem access. A synchronized test renames an enumerated in-root file immediately before metadata inspection: that entry produces an isolated error while the nested in-root search hit is still returned and the file is restored in cleanup. Added empty-directory coverage and explicit depth/total-entry budget assertions. The wrapper also has a per-file byte cap and a pattern-based match list; it remains a test harness, not production code.
 
 The directory-walk harness exits 0 and now reports 15 checks, including synchronized per-entry metadata failure isolation, empty-directory traversal, depth/entry limits, rejection of enumeration on a closed directory HANDLE, and conversion of a closed-handle page failure into a directory-scoped error without leaking handles. Re-ran all four isolated native suites in one chain; each passed. Re-ran `npm test`; exit 0 with 42 core checks, 34 format/config checks, HTTP unauthorized/authorized initialize 401/200, and 36 URL-security checks. `npm_lint` also exits 0. No production handler, native production source, dependency, runtime setting, service, tunnel, or credential was changed; fixture cleanup and HANDLE baseline assertions passed.
 
-## Search-session lifecycle and cooperative cancellation prototype — 2026-10-30
+## Search-session lifecycle and cooperative cancellation prototype â€” 2026-10-30
 
 Extended the isolated handle-relative traversal harness with cooperative cancellation checks at entry boundaries. Cancellation propagates through recursive descent and returns through each directory's `finally` close path; the test asserts traversal stops at the configured check boundary and the process HANDLE count returns to baseline. Added a small in-memory search-session model in the test harness to exercise page cursor advancement, stable next-page behavior, session metadata, bounded session capacity with oldest-session eviction, explicit stop, and TTL expiry using an injected clock. These tests validate lifecycle semantics only; they do not implement or replace the production search session store.
 
@@ -241,16 +253,16 @@ The directory-walk suite now passes 22 checks. Added direct native API argument-
 
 Re-ran the complete chain on 2026-10-30: all four isolated native suites passed; `npm test` exited 0 with 42 core checks, 34 format/config checks, HTTP unauthorized/authorized initialize 401/200, and 36 URL-security checks; `npm_lint` exited 0. The 22-check directory-walk harness and all new recursive behavior remain test-only. Remaining gaps: Windows ACL/permission-denied schedules and production-equivalent integration tests. No production handler or native production source was changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Production filesystem access inventory — 2026-10-31
+## Production filesystem access inventory â€” 2026-10-31
 
 Completed a source-level inventory of filesystem operations across `server.mjs`, `advanced-tools.mjs`, and `format-tools.mjs`, with URL tools and process execution explicitly separated. The inventory maps each file operation to its current path-based access sequence, candidate native primitive, migration priority, and unresolved design requirements. Key findings: `file_write` and `move_file` have non-atomic preflight checks; `edit_block` and document writers use path-based temp-file/rename transactions; read handlers commonly separate metadata checks from reads; and process execution can independently access the host filesystem beyond bridge path confinement. The detailed matrix and recommended migration order are in `docs/PRODUCTION-FILESYSTEM-ACCESS-INVENTORY-20261031.md`. This is an inventory only: no production code or permissions changed, and no native prototype was connected. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Production filesystem adapter contract — 2026-10-31
+## Production filesystem adapter contract â€” 2026-10-31
 
 Created `docs/PRODUCTION-FILESYSTEM-ADAPTER-CONTRACT-20261031.md` as a design-only gate for future integration. It defines root identity, handle-relative access, reparse rejection, opaque HANDLE ownership, fail-closed behavior, bounded reads/enumeration, explicit error classes, and separate requirements for create/write/replace/move. It specifies a read-only-first migration order and production build/deployment gates. Source/prototype evidence is not treated as Production implementation. In particular, exclusive zero-byte create is not a complete write transaction, and no safe replace or handle-relative rename primitive has been accepted. No production code, package dependency, runtime configuration, or permissions changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
 
-## Native root HANDLE and read-only adapter harness — 2026-10-31
+## Native root HANDLE and read-only adapter harness â€” 2026-10-31
 
 Added a separate test-only native source/build target:
 - `.native-probe/handle-relative-probe-phase1-rootapi.c`
@@ -269,11 +281,11 @@ Important compatibility limit: reparse-point metadata is deliberately rejected b
 
 All six isolated native suites (the four existing race suites, root API, and read-only adapter comparison) were chained after the final native metadata build and exited 0. Fresh full `npm test` passed (42 core, 34 format/config, HTTP 401/200, 36 URL-security); `npm lint` passed with the new harness syntax check. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Initial read-only adapter feasibility review — 2026-10-31 (superseded)
+## Initial read-only adapter feasibility review â€” 2026-10-31 (superseded)
 
 The initial review identified the missing root HANDLE API, incomplete root/parent component validation, and untested byte/metadata conversion. These findings drove the isolated `openWorkspaceRoot` implementation and JS-only comparison harness documented above. The primitive-level root and conversion gaps are now covered by test-only evidence; rootId-to-allowlist integration, reparse-point public-output parity, Production error mapping, ACL tests, and Production-equivalent integration remain open. No Production handler or fallback was authorized. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Reparse-tag parity and adapter error probes — 2026-10-31
+## Reparse-tag parity and adapter error probes â€” 2026-10-31
 
 Added `.native-probe/reparse-parity-probe.cjs` and the `test:native-reparse-parity` package script. Runtime fixtures successfully created a directory junction, directory symlink, and file symlink on this host. The native metadata tags matched the Windows definitions exactly: junction `0xA0000003` (`IO_REPARSE_TAG_MOUNT_POINT`); both symlinks `0xA000000C` (`IO_REPARSE_TAG_SYMLINK`). Node `lstat().isSymbolicLink()` returned true for all three and `lstat().isDirectory()` returned false. Native metadata correctly marked all three as reparse points, but its directory attribute was true for directory junction/symlink objects.
 
@@ -283,7 +295,7 @@ Extended the read-only adapter harness with missing-leaf, missing-parent, and un
 
 Verification on 2026-10-31: `npm lint` passed; `npm test` passed (42 core, 34 format/config, HTTP unauthorized/authorized 401/200, 36 URL-security); all six prior native suites passed individually, and the new reparse parity suite passed. The read-only adapter comparison now includes the additional missing-path/root checks. A direct `npm` executable launch through the managed-process tool returned `spawn npm ENOENT`; the predefined local lint/test checks succeeded and are the authoritative full-suite evidence. No Production handler, native production source, configured root, dependency, runtime setting, service, tunnel, or permission changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Reparse metadata mapping and adapter race verification — 2026-10-31 (supersedes earlier reparse-size blocker)
+## Reparse metadata mapping and adapter race verification â€” 2026-10-31 (supersedes earlier reparse-size blocker)
 
 Extended the isolated root API native metadata probe to read reparse data from the held reparse HANDLE with `FSCTL_GET_REPARSE_POINT`, validate the reparse header/name bounds, convert the print name to UTF-8, and derive Node-compatible logical size. `FILE_STANDARD_INFO.EndOfFile` and `GetFileInformationByHandle` both return zero for these reparse objects; the Node-compatible size is instead the UTF-8 byte length of the stored print name after removing the Windows extended-path `\\?\` prefix where present. This parsing is limited to the known mount-point and symlink tags; other reparse tags remain unsupported/fail-closed.
 
@@ -297,7 +309,7 @@ Build and verification on 2026-10-31: root API MSVC x64 build exited 0 with no w
 
 Remaining blockers: Production error-category parity is not implemented; missing-path tests prove fail-closed cleanup but do not establish exact not-found/permission distinctions. Permission-denied/ACL behavior remains untested and no ACL changes were made. Unknown reparse tags remain unsupported. The adapter still uses a test-only configured-root array and is not wired to MCP registration or Production `ROOTS` root identity. No Production handler, native production source, configured root, dependency, runtime setting, service, tunnel, or permission changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Native error categories — 2026-10-31
+## Native error categories â€” 2026-10-31
 
 Added a test-only NTSTATUS classification layer to `.native-probe/handle-relative-probe-phase1-rootapi.c` and exposed it as `classifyNtStatusForTest`. The classifier distinguishes `not_found`, `access_denied`, `already_exists`, `invalid_name`, `is_directory`, `not_directory`, `reparse_blocked`, `sharing_violation`, `storage_full`, and `resource_exhausted`; unknown statuses remain `io_error`. The ten native NTSTATUS open-failure formatting sites now include the stable category prefix alongside the raw NTSTATUS for diagnostics. This is still an isolated probe API, not the Production MCP error contract.
 
@@ -307,7 +319,7 @@ Latest verification after the native error classifier and parser-bound checks: i
 
 Remaining gates: real access-denied/ACL test without bypassing safety controls; live collision and other status-path mapping assertions where practical; rootId-to-configured-`ROOTS` binding; request-scoped HANDLE lifecycle; production-equivalent integration for each filesystem operation family; write/replace/move transaction semantics; and acceptance review. No Production handler, native production source, configured root, dependency, runtime setting, service, tunnel or permission changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Access-denied fault injection — 2026-10-31
+## Access-denied fault injection â€” 2026-10-31
 
 Extended the isolated native probe with a one-shot `failNextChildOpenStatusForTest` injector scoped to the handle-relative child-read open. The injected `STATUS_ACCESS_DENIED` follows the same native NTSTATUS error path and is emitted as `access_denied`; the read-only adapter harness confirms the error is distinct and all root/parent HANDLEs are closed afterward. This exercises the category path without changing Windows ACLs or creating a permission-denied ACE. It is deterministic fault injection, not a live ACL/authorization test.
 
@@ -315,7 +327,7 @@ The same adapter harness now verifies real `not_found` for missing leaf, missing
 
 Rebuilt the isolated root API addon with MSVC x64 (exit 0). After this change all eight native suites passed again; `npm lint` and `npm test` both passed. No Production handler, native production source, dependency, runtime setting, root allowlist, service, tunnel or ACL changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## Live collision, invalid-name and close-failure categories — 2026-10-31
+## Live collision, invalid-name and close-failure categories â€” 2026-10-31
 
 Extended the native error harness to exercise a real `FILE_CREATE` collision against an existing file. The OS-returned NTSTATUS is surfaced as `already_exists`; the original file bytes remain unchanged and process HANDLE accounting returns to baseline. The adapter harness now exercises an actual unsafe leaf (`bad:name`) and receives `invalid_name`; missing leaf/parent/root still produce `not_found`; a directory passed to the file reader produces `is_directory`.
 
@@ -325,7 +337,7 @@ The native error harness now passes 18 checks, including the real collision case
 
 Rebuilt the isolated root API addon with MSVC x64 (exit 0). All eight native suites passed again; `npm lint` passed; `npm test` passed (42 core, 34 format/config, HTTP 401/200, 36 URL-security). No Production handler, native production source, configured root, dependency, runtime setting, service, tunnel or permission changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED.
 
-## RootId contract prototype — 2026-10-31
+## RootId contract prototype â€” 2026-10-31
 
 Added a test-only server-owned root registry model in `.native-probe/handle-relative-readonly-adapter-test.cjs` and a standalone deterministic contract test in `.native-probe/rootid-contract-test.cjs`. The model assigns opaque IDs to configured roots; a request selects a root by ID and supplies only a relative path. It rejects unknown IDs, caller-supplied absolute/drive/UNC paths, traversal components, duplicate configured roots, and nested/overlapping roots that would make root selection ambiguous. The standalone contract test passed 12 assertions. The native read-only adapter harness was rerun after these changes and passed, including its existing HANDLE cleanup and root/parent replacement schedules. `npm lint` passed after correcting the test file to CommonJS; `npm test` passed (42 core, 34 format/config, HTTP 401/200, 36 URL-security).
 
@@ -333,7 +345,7 @@ This is strictly a test model: no production MCP tool schema or handler now acce
 
 Exact next action: design and test an async-safe request scope that owns one root HANDLE and its parent HANDLE chain per request, closes in reverse order on success/error/cancellation, proves concurrent requests never share handles, and rejects root identity replacement. Keep it isolated from Production until all gates pass.
 
-## Async request-scoped HANDLE lifecycle prototype — 2026-10-31
+## Async request-scoped HANDLE lifecycle prototype â€” 2026-10-31
 
 Added isolated .native-probe/request-scope-lifecycle-test.cjs and the test:native-request-scope package script; the file is included in npm run check. Its test-only withRequestScope opens a fresh root HANDLE and any required parent HANDLEs for each invocation, holds them across an awaited callback, and closes owned handles in reverse order in finally. The callback receives a request-local frozen scope; no HANDLE or scope is stored in a shared registry.
 
@@ -343,7 +355,7 @@ Important limits: cancellation is cooperative and checked at acquisition boundar
 
 Next: validate root identity across requests using a server-owned root registry that stores stable directory identity (not only a path string), then add production-equivalent request cancellation/disconnect tests and expand the same request-scope ownership discipline across operation-family adapters. Keep all work isolated; do not migrate Production handlers yet.
 
-## Root identity across requests — 2026-10-31
+## Root identity across requests â€” 2026-10-31
 
 Inspected the isolated native root API. The existing test-only addon already exposes stable directory identity from a held HANDLE using Windows `GetFileInformationByHandleEx(FileIdInfo)`: the pair `VolumeSerialNumber + 128-bit FILE_ID_INFO.FileId.Identifier`. The identity is read only after opening the root as a plain non-reparse directory. No native production source or Production handler was changed.
 
@@ -357,7 +369,7 @@ Limits: this is a test-only registry model, not wired into live MCP tools or the
 
 Next: exercise production-equivalent disconnect/cancellation behavior and apply request-scoped HANDLE ownership to each operation family (write/atomic replace, move, directory create/list/search, tail/multi-read, edit and format operations), still test-only. Then repeat full acceptance including live ACL denial before considering any Production migration.
 
-## MCP cancellation and HTTP disconnect lifecycle — 2026-10-31
+## MCP cancellation and HTTP disconnect lifecycle â€” 2026-10-31
 
 Inspected the installed MCP SDK request lifecycle. Tool handlers receive `extra.signal`; the SDK aborts it on a `notifications/cancelled` notification and when the connected transport closes. The Streamable HTTP transport's response-stream `cancel` callback removes its response-stream mapping, but it does not itself abort the Protocol request-handler controller.
 
@@ -373,7 +385,7 @@ Important limits: the disconnect bridge is only a test prototype and is not wire
 Next: harden and adversarially test the disconnect bridge in isolation (body limits and malformed JSON, batches, concurrent sessions with colliding IDs, premature request abort, normal completion vs close races, controller cleanup on all error paths, transport shutdown), then apply the accepted request-scope pattern to operation-family adapters. Do not modify Production until acceptance gates, including live ACL denial, are satisfied.
 
 
-## HTTP disconnect bridge hardening — 2026-10-31
+## HTTP disconnect bridge hardening â€” 2026-10-31
 
 Added isolated .native-probe/http-disconnect-bridge-hardening-test.mjs and package script test:native-http-disconnect-hardening; added the file to the npm run check syntax chain. The harness passes 13 checks covering streamed JSON body parsing, malformed JSON rejection, a strict body-size cap (1 KiB in the harness), explicit rejection of JSON-RPC batches, invalid JSON-RPC shape, request-key isolation across sessions, numeric-vs-string request IDs, duplicate active ID rejection, normal response close not aborting, premature response close aborting, identity-checked cleanup, interrupted body reads, and final registry cleanup.
 
@@ -384,7 +396,7 @@ Scope and limits: the new hardening harness tests policy/helper semantics in iso
 Next: extend the real local HTTP bridge harness to cover error-path cleanup, multiple pending requests during transport shutdown, and response-completion/disconnect races; then map request-scoped HANDLE ownership across operation-family adapters, still test-only.
 
 
-## Real HTTP bridge shutdown/error-path acceptance probe — 2026-10-31
+## Real HTTP bridge shutdown/error-path acceptance probe â€” 2026-10-31
 
 Added `.native-probe/http-disconnect-bridge-shutdown-test.mjs` and `test:native-http-disconnect-shutdown`; included the harness in `npm run check`. This is a local real-HTTP + MCP SDK + native HANDLE integration harness, still isolated from Production. It verifies malformed JSON and JSON-RPC batch requests are rejected before controller registration; a tool-handler rejection does not strand a registry entry; normal successful response completion does not falsely abort its request signal; and shutting down the Streamable HTTP transport while two tool requests are pending aborts both handler signals. After the pending handlers are allowed to settle, both native root HANDLEs are closed and the request controller registry is empty. Dedicated test exited 0 and reported 12 checks.
 
@@ -395,14 +407,14 @@ Limits: this harness closes the MCP Streamable HTTP transport explicitly; it doe
 Next: test listener/socket shutdown and response-finish/close ordering under repeated concurrency, then review cancellation propagation for each filesystem operation family. Keep all work in `.native-probe` until all acceptance gates, including live ACL denial, pass.
 
 
-## Follow-up: real HTTP socket-close case — 2026-10-31
+## Follow-up: real HTTP socket-close case â€” 2026-10-31
 
 Extended `.native-probe/http-disconnect-bridge-shutdown-test.mjs` with a third in-flight tool request and a real server-side socket close via `http.closeAllConnections()`. The test now proves the client fetch is terminated, the request-scoped combined signal aborts on the response `close` event, and the native HANDLE closes after the test handler settles. It separately retains the two-request `transport.close()` scenario. It also verifies that a normal fast response does not abort its signal after response completion. Latest dedicated result: exit 0, 15 checks; reported `httpSocketDisconnectAborts:true`, `normalResponseCloseSafe:true`, `pendingRequestsAbortedOnTransportClose:true`, `handlesClosed:true`, and `registryClean:true`.
 
 After this extension, `npm run lint` and `npm test` were rerun and both exited 0. The 42 core, 34 format/config, HTTP auth, and 36 URL-security checks all passed. This remains a test-only harness; no Production integration or ACL changes. Remaining limits: OS listener shutdown semantics across all deployment topologies, exhaustive `finish`/`close` race permutations, kernel-level cancellation of blocked native I/O, and Production middleware behavior remain unproven. Phase 1 is still IN PROGRESS / NOT ACCEPTED; Production remains NO-GO pending all gates, especially live ACL permission-denied acceptance.
 
 
-## Filesystem operation-family review — 2026-10-31
+## Filesystem operation-family review â€” 2026-10-31
 
 Re-ran native test-only write/create and directory-create race suites. `test:native-create-race` exited 0 and covered six outcomes: parent rename plus outside junction replacement stays bound to held parent HANDLE; injected post-open failure closes parent HANDLE; regular leaf collision preserves bytes; leaf junction collision fails closed; in-root read after synchronized insertion returns exact bytes; outside leaf junction read is blocked. `test:native-dircreate-race` exited 0 and covered four outcomes: parent replacement containment, existing directory collision preservation, junction collision fail-closed, and injected post-create close-status failure with committed-result reporting and parent HANDLE release. Also re-ran `test:native-read-family-race` (4 outcomes), `test:native-dirwalk-race` (22 checks), and `test:native-readonly-adapter` (10 checks); all exited 0. `npm run lint` and `npm test` both exited 0 (42 core checks, 34 format/config checks, HTTP auth 401/200, 36 URL-security checks).
 
@@ -411,13 +423,13 @@ Important gap found by source review of `advanced-tools.mjs`: current `move_file
 No Production handler was modified. Do not infer that file move/edit/write safety is accepted from the current native create tests. Next work should remain test-only: define required native contracts for safe replace/edit and rename/move (including collision, same-volume, reparse, and failure-after-commit semantics), then implement and race-test one operation family at a time. `create_directory` production handler remains path-based and also requires a future migration plan despite the test-only native exclusive directory primitive. No configured ROOTS, runtime settings, dependencies, services, tunnels, or permissions were changed; no ACL changes. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production integration remains NO-GO. Live ACL permission-denied acceptance remains open.
 
 
-## Next mutation-family design gate — 2026-10-31
+## Next mutation-family design gate â€” 2026-10-31
 
 Added `.native-probe/mutation-adapter-contract.md` as a test-only design contract for HANDLE-relative rename/move and atomic replace/edit. It defines request-scoped parent HANDLE ownership, single-leaf validation, same-volume-only rename, native RootDirectory-relative rename, atomic no-overwrite/replacement policy, explicit pre-commit vs post-commit error reporting, temporary sibling lifecycle, metadata questions, synchronized race cases, and HANDLE accounting. It also explicitly states that the existing exclusive directory primitive does not make Production recursive `create_directory` safe.
 
 This is a design artifact, not an implementation or acceptance result. No native C source, Production handler, runtime configuration, ROOTS, service, tunnel, dependency, or permission was changed. The immediate implementation target should be the smaller rename/move primitive, isolated in a separate native probe/addon, with no-overwrite semantics and deterministic worker-process race tests. Replace/edit follows only after rename semantics and post-commit reporting are proven. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO; live ACL permission-denied acceptance remains open.
 
-## Test-only HANDLE-relative rename prototype — 2026-10-31
+## Test-only HANDLE-relative rename prototype â€” 2026-10-31
 
 Implemented a separate native addon source at .native-probe/handle-relative-rename-probe.c, build script at .native-probe/build-raya-phase1-rename.cmd, and JS harness at .native-probe/handle-relative-rename-test.cjs; registered test:native-rename-relative and its syntax check in package.json. The addon consumes the existing opaque parent HANDLE owners (it does not reopen either parent by path), validates both leaf names, verifies both parents are plain directories on the same volume, opens the source leaf relative to the held source parent using NtCreateFile with DELETE, FILE_OPEN_REPARSE_POINT, and OBJ_DONT_REPARSE, rejects reparse points/directories, and performs NtSetInformationFile(FileRenameInformation) with RootDirectory=destinationParent and ReplaceIfExists=FALSE. Cross-volume moves fail closed; no copy/delete fallback exists. The result distinguishes successful commit from committed_but_cleanup_failed after a source-HANDLE close-status failure.
 
@@ -427,7 +439,7 @@ Verification after adding the new test script: npm run test:native-rename-relati
 
 This is a test-only prototype, not Production integration or acceptance of the move_file handler. Production move_file remains path-based; edit_block, create_directory, and the read/list operation paths remain as previously assessed. No Production handler/native source, configured ROOTS, runtime settings, dependencies, services, tunnels, or permissions were changed; no ACL changes were made. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production integration remains NO-GO. Live ACL permission-denied acceptance remains open. Cross-volume rejection was tested successfully between C: and D:; remote/network volume semantics remain unverified. Decision update (2026-10-31): the documented Windows APIs reviewed do not expose an expected destination volume+FileId compare-and-swap condition for atomic replacement. FileRenameInformation/Ex selects the destination by parent-relative name; ReplaceFileW selects it by pathname and opens the target with FILE_SHARE_DELETE. A restrictive-share target HANDLE can pin identity but prevents the sibling replacement commit while held; writing through it is in-place, non-atomic mutation with partial-write risk. Therefore existing-file atomic edit has no accepted implementation and must fail closed. Keep atomic create-if-absent publish as the only accepted write-publication subset. A weaker in-place edit would require a separately approved product contract that explicitly accepts partial visibility and durability risk; it must not be called atomic replace. No Production changes. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO; live ACL denial remains open.
 
-## Atomic publish contention stress — 2026-10-31
+## Atomic publish contention stress â€” 2026-10-31
 
 Added `.native-probe/handle-relative-publish-worker.cjs` and `.native-probe/handle-relative-publish-worker-stress-test.cjs`; registered `test:native-publish-workers` and included both scripts in the `npm run check` syntax chain. Five synchronized rounds each launched four independent worker processes. In all 5 rounds exactly one worker published the shared destination using the native parent-HANDLE-relative create-if-absent primitive; the other three received no-overwrite collisions. Winner bytes were intact, all losing temporary siblings were removed, and each worker's process HANDLE count returned to its own baseline. Result: 20 worker processes, 20 round-level assertions, exit 0.
 
@@ -438,16 +450,16 @@ The identity-conditional replacement decision above remains unchanged: existing-
 Next: continue the remaining operation-family acceptance work with the same test-only discipline. Keep existing-file atomic edit unsupported unless a filesystem/provider-specific identity-conditional transaction or a separately approved weaker cooperative/in-place contract is proven; do not weaken the threat model. The Windows rename API exposes replace/no-replace and POSIX replacement semantics, but no expected-target-FileId compare-and-swap contract; do not implement existing-file atomic edit until that gap is resolved. A separate test-only atomic create-if-absent publish primitive is now implemented and verified (9 checks). The publish test, existing rename stress (5 rounds / 20 workers / 120 assertions), npm run lint, and npm test all exited 0. See .native-probe/mutation-adapter-contract.md. This primitive does not replace existing files; no Production handlers, native source, ROOTS, runtime settings, services, tunnels, or permissions were changed.
 
 
-## Broker v2 read-path research update — 2026-11-27
+## Broker v2 read-path research update â€” 2026-11-27
 
 This section supersedes the older October 30 "Immediate next action" entries below for the current PR #19/#20 research branch. It does not change the Phase 1 acceptance gate.
 
-### PR #19 — pinned-root Broker v2 read-only slice
+### PR #19 â€” pinned-root Broker v2 read-only slice
 - Remains an independent Draft PR; not merged or connected to production handlers.
 - The one-host elevated acceptance run created a uniquely named disposable virtual-service-account probe, validated the protected root DACL, rejected an injected Everyone Modify ACE, exercised restricted-token write/DACL/owner/attribute/directory-create/image-write/hard-link denials, and verified cleanup removed the test service, process, fixture and image.
 - This is a test-only fixed-root read slice, not general filesystem authorization or operation-family parity.
 
-### PR #20 — read-path foundations
+### PR #20 â€” read-path foundations
 - Latest branch head at this update: `31d45eec805f7681b8f4e261f1b44d613c802176`; PR remains Draft and not merged.
 - Added UTF-16 relative-path lexical validation; HANDLE-relative nested directory opens; same-HANDLE final regular-file open; bounded HANDLE-relative directory enumeration; a synthetic I/O lifecycle model; real disposable overlapped named-pipe cancellation; a heap-owned four-operation reaper experiment; a bounded RYA2 frame codec/response state machine; and a message-mode named-pipe frame transport experiment.
 - Local MSVC x64 evidence: lexical 25 assertions; directory enumeration 39 base assertions; lifecycle model 34; overlapped cancellation 17; reaper 42; frame codec/state 57; message-mode transport 12. HANDLE-chain tests passed with the file-symbolic-link case explicitly skipped because this host disallowed it. Directory symbolic-link creation was also skipped locally with ERROR_PRIVILEGE_NOT_HELD (1314).
@@ -473,7 +485,7 @@ The following blockers remain:
 Exact next action: obtain a green latest-head CI run; then add bounded transport deadlines and REQUEST/ERROR semantics, expand the native transport disconnect tests, and continue the operation-family acceptance matrix. Do not integrate any candidate into Production until every Phase 1 gate is satisfied.
 
 
-### PR #20 follow-up — request/error contract and deadlines (2026-11-27)
+### PR #20 follow-up â€” request/error contract and deadlines (2026-11-27)
 - Latest PR #20 head: `e9e1788a954a572a221160ed7e83a4a0c46bfc9d`; remains Draft, not merged.
 - Added REQUEST payload schema: operation code, syntactically constrained rootId, UTF-16LE relative path, zero reserved field; READ_FILE requires a nonempty path and LIST_DIRECTORY permits the configured root. This validates syntax only; it does not bind rootId to configured ROOTS or authorize the caller.
 - Added terminal ERROR payload with bounded numeric codes, retryable flag and reserved-zero checks; ACK is required for the terminal error.
@@ -483,7 +495,7 @@ Exact next action: obtain a green latest-head CI run; then add bounded transport
 - All ten native commands passed locally on this host. The preceding GitHub Actions run #56 completed green end-to-end for commit `d559e1d` (all then-configured native tests, npm audit, syntax, modular verification and MCP tests). The new commit `e9e1788` adds two more CI test commands; its own CI run must complete before claiming latest-head CI acceptance.
 - The framed message-mode transport remains a synchronous test harness. The deadline arithmetic is tested against real overlapped reads, but it is not yet wired into the message-frame transport/reaper.
 
-## 2026-11-27 follow-up — configured root registry and request contexts
+## 2026-11-27 follow-up â€” configured root registry and request contexts
 
 - PR #20 latest head: ae0ea46126b4daee5d62e8ea2d5fafb94acabae5; Draft, not merged.
 - Added test-only root-registry.c/.h: trusted config maps 1..8 unique rootIds to absolute paths; roots are opened once and retained; requests resolve rootId and use relative paths only.
@@ -493,7 +505,7 @@ Exact next action: obtain a green latest-head CI run; then add bounded transport
 - All eleven native test commands passed locally on Windows x64 / MSVC. The previous CI run #58 was fully green for commit e9e1788; latest run #59 for ae0ea46 is in progress and includes the new root-registry test.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED. All 15 production filesystem operations/modes remain unaccepted. Production confinement remains NO-GO.
 
-## 2026-11-27 follow-up — end-to-end read-only vertical slice
+## 2026-11-27 follow-up â€” end-to-end read-only vertical slice
 
 - PR #20 latest head: d6a896675f1500a3834879bbed64a68efd43228d; Draft, not merged.
 - Extended message-mode named-pipe tests to 86 assertions. The new end-to-end test sends a REQUEST, decodes its schema, resolves the configured rootId, acquires a request-scoped root/file HANDLE, reads the file, sends RESPONSE_HEADER/DATA/END as separate pipe messages, and validates the ACK for every frame.
@@ -504,7 +516,7 @@ Exact next action: obtain a green latest-head CI run; then add bounded transport
 
 \n
 
-### 2026-11-27 — current Phase 1 research status
+### 2026-11-27 â€” current Phase 1 research status
 
 - PR #20 remains Draft. Last pushed head: d74c23c4213c518db768a84771a1d48f290c74da. Run #63 (45973916065) is fully green for that head.
 - Test-only REQUEST schema now has five read-only operation codes: READ_FILE, LIST_DIRECTORY, GET_FILE_INFO, READ_FILE_CHUNK and READ_FILE_TAIL. Its fixed header is 20 bytes and carries a checked 64-bit offset and bounded 32-bit length.
@@ -516,13 +528,13 @@ Exact next action: obtain a green latest-head CI run; then add bounded transport
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED. All 15 production filesystem operations/modes remain unaccepted. Production confinement remains NO-GO.
 - Original dirty checkout C:\Users\Ali\local-mcp-bridge remains untouched; no Production service, ACL migration or real workspace deployment.
 
-## 2026-11-27 follow-up — WORKSPACE_ROOTS transport test
+## 2026-11-27 follow-up â€” WORKSPACE_ROOTS transport test
 
 - Added a real message-mode named-pipe harness path for rootless WORKSPACE_ROOTS: REQUEST frame, schema decode, registry rootId-only payload, bounded RESPONSE_HEADER/DATA/END, per-frame ACK and byte-for-byte response verification.
 - Message-pipe transport harness now passes 123 assertions; root registry/request contexts pass 72; REQUEST/ERROR contracts pass 69; directory enumeration passes 39 (plus four optional symlink assertions when privilege permits).
 - The harness remains synchronous and test-only. It does not constitute production dispatch, deadline wiring, identity authorization or Node integration.
 - CI run #67 was green for prior head 78c87be; the WORKSPACE_ROOTS transport changes are local pending commit/push and a new CI run.
-## 2026-11-27 latest superseding state — WORKSPACE_ROOTS transport
+## 2026-11-27 latest superseding state â€” WORKSPACE_ROOTS transport
 
 - Current PR #20 remote head before this local batch: 78c87be289a4cf5423479bfd6e5670a26a6bae34. PR remains Draft and unmerged.
 - The previously recorded 44 root-registry assertions are superseded: the expanded suite now passes 72 assertions. REQUEST/ERROR contract tests now pass 69 (previously 44/62 in older notes). Directory enumeration passes 39 assertions locally (plus four optional symlink checks if permitted).
@@ -561,14 +573,14 @@ $note = @'
 - New build-root-security-policy-tests.cmd passes 31 assertions locally. Fixture uses current process user SID as a synthetic service owner and LocalService as synthetic client; it does not prove actual service identity or authenticated pipe peer identity.
 - The CI workflow now includes the root-security policy test. Production client.policy loading and named-pipe client token/session binding remain open.
 
-## 2026-11-28 architecture decision — service-owned workspace roots
+## 2026-11-28 architecture decision â€” service-owned workspace roots
 
 The user approved ADR-0001 for isolated Phase 1 implementation: a dedicated Broker service identity owns protected workspace roots; the authorized client has direct read-only access; every mutation is Broker-mediated; trusted root/client policy is loaded from an independent service-owned config directory; unsupported operations fail closed. Read results must use service-private snapshots rather than relying on an admission-time source link-count check. This decision resolves the architecture choice, not the implementation or acceptance gates. Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO. Real workspace ACL/owner migration, persistent deployment, production handler integration, and Production release remain unauthorized.
 
 The active isolated implementation branch is `phase1/filesystem-confinement-completion-20261128` in `C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128`. The original `C:\Users\Ali\local-mcp-bridge` checkout remains untouched. Already-passing tests for unchanged commits are not to be repeated.
 
 
-## 2026-11-28 — first integrated Broker read slice (acceptance pending)
+## 2026-11-28 â€” first integrated Broker read slice (acceptance pending)
 
 - Added `raya_root_registry_init_secure_handles`: it duplicates already-pinned root HANDLEs, validates disk-directory/non-reparse/non-delete-pending state and the exact service-owner/client-read-only DACL, and publishes the registry only after all roots pass. The caller retains ownership of input HANDLEs; partial initialization closes registry-owned duplicates.
 - Added a separate focused test target. New targeted run: `PINNED_HANDLE_REGISTRY_TESTS: 10 passed, 0 failed` (MSVC x64). It covers duplicate ownership, caller-HANDLE preservation, atomic failure on a later invalid root, and invalid input HANDLE rejection.
@@ -577,7 +589,7 @@ The active isolated implementation branch is `phase1/filesystem-confinement-comp
 - Elevated end-to-end acceptance for this new combined service path is pending. The current tool execution context is not elevated, so no service, ProgramData fixture, or ACL was created. `run-elevated-acceptance.ps1` is prepared to run only the new integrated path; it does not rerun the unchanged standalone peer-auth or I/O-cancellation suites.
 - This is one integrated read-only vertical slice, not all 15 operations. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
 
-## 2026-11-28 — integrated Broker read Elevated acceptance PASS
+## 2026-11-28 â€” integrated Broker read Elevated acceptance PASS
 
 User ran `.native-probe/broker-v2-integrated-read/run-elevated-acceptance.ps1` from an elevated PowerShell session after commit `6da70f3`. Observed evidence:
 
@@ -612,7 +624,7 @@ This accepts the isolated one-root binary-framed authenticated read + root-ID en
 - Fixture preparation now creates protected `roots.policy`; cleanup removes it. Current fixture still declares one root, so multi-root positive/negative acceptance is not yet established.
 - MSVC `/W4 /WX` build and `git diff --check` pass. The new root-policy loading path changes a security-critical startup dependency and requires a fresh focused Elevated acceptance before it can be accepted. Prior successful framed and legacy acceptance evidence is not repeated or promoted to this new code.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
-## 2026-11-28 trusted roots.policy loader — Elevated framed acceptance PASS
+## 2026-11-28 trusted roots.policy loader â€” Elevated framed acceptance PASS
 
 User reran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` after the trusted root-policy loader change. Observed output:
 
@@ -657,7 +669,7 @@ This accepts the tested two-root trusted-policy loading and binary-framed READ_F
 - Observed BROKER_V2_ROOTS_POLICY_NEGATIVE_ACCEPTANCE_PASS and CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not repeat this focused test unless its code or security dependencies change.
 
-## 2026-11-28 — framed READ_FILE_CHUNK implementation (Elevated acceptance pending)
+## 2026-11-28 â€” framed READ_FILE_CHUNK implementation (Elevated acceptance pending)
 
 - Extended the isolated integrated Broker dispatch to accept READ_FILE_CHUNK in addition to READ_FILE.
 - The chunk request uses the existing overflow-safe offset/length request contract and the existing request-scoped validated file HANDLE. The Broker reads only the requested range, copies those bytes to a service-private snapshot, and sends the snapshot bytes through the existing framed RESPONSE_HEADER/DATA/END + ACK transport.
@@ -665,7 +677,7 @@ This accepts the tested two-root trusted-policy loading and binary-framed READ_F
 - MSVC x64 build via .native-probe/broker-v2-integrated-read/build.cmd passed with /W4 /WX; git diff --check passed.
 - The current tool process is not elevated, so the focused .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 runtime test was not run. It now includes the new chunk case because it invokes --client-test. Do not mark file_read_chunk accepted until the Elevated runner passes.
 - No production dispatcher, legacy fallback, configured root, ACL, service, dependency, or production source was changed. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
-## 2026-11-28 — Elevated framed READ_FILE_CHUNK acceptance passed
+## 2026-11-28 â€” Elevated framed READ_FILE_CHUNK acceptance passed
 
 User ran .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 elevated and supplied the complete output. It rebuilt all native components and reported:
 - PASS binary framed read-only configured root
@@ -678,7 +690,7 @@ User ran .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 eleva
 - CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent
 
 This closes the Elevated runtime gate for the isolated Broker READ_FILE_CHUNK vertical slice only. The Local MCP production offsetBytes/nextOffsetBytes/totalBytes/done/base64 mapping, cross-request chunk continuity/mutation semantics, dispatcher integration, and remaining operation acceptance are still open. No production acceptance is implied.
-## 2026-11-28 — framed READ_FILE_TAIL and GET_FILE_INFO implementation (Elevated acceptance pending)
+## 2026-11-28 â€” framed READ_FILE_TAIL and GET_FILE_INFO implementation (Elevated acceptance pending)
 
 - Added authenticated Broker dispatch for READ_FILE_TAIL. It uses the existing request-scoped validated regular-file HANDLE, bounded byte-suffix read (request.length <= 256 KiB), service-private snapshot, and framed response/ACK transport. The client acceptance runner requests the final 16 bytes and compares them exactly.
 - Added authenticated Broker dispatch for GET_FILE_INFO. It serializes a fixed 48-byte record from the same validated regular-file HANDLE: size, link count, attributes, creation/access/write FILETIMEs, and directory/reparse/delete-pending flags. Metadata requests are not artificially limited by the 256 KiB content-read cap. The client acceptance runner validates fixture size, one link, normal attributes, and clear flags.
@@ -719,15 +731,170 @@ This closes the Elevated runtime gate for the isolated Broker READ_FILE_CHUNK ve
 - Updated `run-framed-acceptance.ps1` to exercise real named-pipe create, cross-call chunks, wrong-root denial, short final chunk, exact EOF, beyond-EOF rejection, close and post-close denial. This session is not elevated; running that service-level acceptance here correctly stopped at the script's elevation guard. No elevated service-account result is claimed yet.
 - Local MCP does not yet expose the new snapshot operations. Existing `file_read_chunk` still uses the request-scoped path, so its status remains Partial until Local MCP token lifecycle is implemented and accepted. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. No push, PR update, merge or Production change was made.
 
-## 2026-11-28 Elevated end-to-end Local MCP → Broker file_read_chunk acceptance PASS
+## 2026-11-28 Elevated end-to-end Local MCP â†’ Broker file_read_chunk acceptance PASS
 
 User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` in an elevated PowerShell session. The supplied output confirms:
 - MSVC build passed for Broker, protocol/handle/root-registry components, service-account helper and security-negative helper.
 - Disposable service and fixture/image setup succeeded.
 - Existing Broker acceptance passed: configured root, second configured root, bounded chunk, short final chunk, byte tail, regular-file metadata, unknown-root rejection, unsupported-operation ERROR frame, and exact two-ID WORKSPACE_ROOTS.
 - The native Local MCP Broker client built successfully.
-- Actual MCP `tools/call` succeeded through `file_read_chunk` → Local MCP handler → native Windows client → authenticated Broker.
+- Actual MCP `tools/call` succeeded through `file_read_chunk` â†’ Local MCP handler â†’ native Windows client â†’ authenticated Broker.
 - Offset chunk envelope, short final chunk, exact EOF empty completed response, and out-of-root rejection all passed.
 - `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent` were reported.
 
 This closes the Elevated end-to-end runtime gate for the isolated `file_read_chunk` vertical slice. It does NOT complete Phase 1 or production acceptance. Remaining gates include resolving the documented EOF overrun contract discrepancy, cross-request file identity/version continuity and mutation semantics, stable configurable production service/pipe/root-policy lifecycle, and integration/acceptance of the remaining filesystem operations. Broker mode remains opt-in; legacy fallback remains when it is not configured. Production remains NO-GO. No push, PR update, merge, or Production change was made.
+
+## 2026-11-28 Elevated immutable Broker snapshot protocol acceptance PASS
+
+- User-run elevated `run-framed-acceptance.ps1` passed end-to-end after fixing the `WORKSPACE_ROOTS` encoder validation: that operation legitimately has an empty root ID and empty path, so the encoder now applies root/path requirements only to operations that require them.
+- Snapshot codec regression suite passed 14 checks, including WORKSPACE_ROOTS empty-identity round trip and strict CREATE/READ/CLOSE token validation.
+- MSVC build passed for Broker + Snapshot Manager. Disposable virtual-service-account setup succeeded.
+- Elevated service tests passed for both configured roots, bounded chunk/tail, regular-file metadata, unknown-root rejection, unsupported-operation ERROR, and exactly two configured root IDs.
+- Authenticated `CREATE_READ_SNAPSHOT` / multi-call `READ_SNAPSHOT_CHUNK` / `CLOSE_READ_SNAPSHOT` acceptance passed, including wrong-root denial, short final chunk, exact EOF, beyond-EOF rejection, and post-close denial.
+- Existing Local MCP `file_read_chunk` MCP tools/call â†’ Local MCP â†’ native client â†’ Broker path also passed; this remains the existing request-scoped chunk operation and is not wired to snapshot tokens.
+- Final result: `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`; cleanup verified service absent, brokerProcesses=0, fixture/renamedFixture/image/buildOutputs absent.
+- Temporary ROOTS diagnostics were removed after success. A clean rebuild, codec rerun, lint/test and diff validation are being performed against that cleanup.
+- Status boundary: Broker snapshot protocol Elevated service acceptance is PASS; Local MCP snapshot token lifecycle and cross-request continuity remain NOT IMPLEMENTED. `file_read_chunk` remains Partial, Phase 1 remains IN PROGRESS / NOT ACCEPTED, Production remains NO-GO. No push, PR update, merge or Production change was made.
+
+## 2026-11-28 Local MCP immutable snapshot continuation implementation (Elevated acceptance PASS)
+
+- Extended the packaged native Windows Broker client with operations 7/8/9: CREATE_READ_SNAPSHOT, READ_SNAPSHOT_CHUNK and CLOSE_READ_SNAPSHOT. The client validates the 40-byte create response, total-size/offset/chunk envelope and empty close response. Snapshot tokens are read from stdin as exactly 32 binary bytes, never passed in process arguments, and cleared from native request/response buffers.
+- Ported the strict snapshot request codec and token validation into the packaged client. Its native build passes MSVC `/W4 /WX`; the 14-check snapshot codec acceptance also passes.
+- Local MCP `file_read_chunk` now accepts optional `snapshotId`. In Broker mode, a first call creates a snapshot and returns a random local ID when more chunks remain; follow-up calls must supply the ID and next offset. The adapter binds IDs to the MCP session and exact path, rejects cross-session/path reuse and concurrent use, closes the Broker token at EOF, and bounds local retention to two snapshots with 55-second idle / four-minute absolute expiry.
+- `registerAuditedTool` now forwards the MCP SDK's request-handler context. HTTP uses `extra.sessionId`, with the validated `mcp-session-id` request header as a fallback for SDK requests where `extra.sessionId` is absent; STDIO uses the single-client server process identity. HTTP snapshot reads fail closed if neither session source is available.
+- Snapshot-manager resource-limit/quota errors and the two-local-snapshot cap retain compatibility by falling back to the existing request-scoped Broker chunk operation; such results explicitly return `snapshot:false` and do not claim cross-call continuity. Files above the Snapshot Manager's 16 MiB cap remain on the request-scoped path only if the Broker returns the resource-limit error.
+- Extended the elevated acceptance client to verify cross-session denial, path binding, source mutation after the first chunk while later chunks still return the captured original bytes, multi-call continuation through actual MCP `tools/call`, and automatic close at EOF.
+- Elevated end-to-end runner `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` PASSED on 2026-11-28. It verified the complete MCP `tools/call` â†’ Local MCP â†’ native client â†’ authenticated Broker path, two-call snapshot continuation, source mutation after capture while the second chunk still returned original captured bytes, session/path binding, automatic close at EOF, offset/EOF limits, and out-of-root rejection. The disposable service, Broker processes, fixture, renamed fixture, image, and build outputs were all verified absent after cleanup.
+- Post-acceptance local checks: packaged native client build (MSVC `/W4 /WX`), Broker build, all 14 snapshot codec checks, `npm run lint`, `npm test`, and `git diff --check` all PASS.
+- Dedicated authenticated Streamable HTTP acceptance was executed successfully in the same Elevated runner on 2026-11-28. It verified real MCP SDK HTTP `tools/call`, stable caller-session context, exact-path binding, immutable continuation after source mutation, and automatic close at EOF. This was one HTTP client/session; simultaneous cross-session reuse and disconnect cleanup were not tested. Remaining gates: HTTP disconnect lifecycle, idle and absolute expiry, quota stress, actual service-account DACL verification, forced-process-termination cleanup, and filesystem/provider coverage beyond the tested Windows fixture. Stable production service/pipe/root-policy lifecycle and the remaining filesystem operations are also not accepted.
+- Status boundary: the isolated Local MCP snapshot continuation vertical slice is ELEVATED-ACCEPTED. `file_read_chunk` remains Partial at the broader Phase 1/production scope; Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. No push, PR update, merge or Production change was made.
+
+## 2026-11-29 â€” constrained filesystem worklist items 1â€“4
+
+The user authorized worklist items 1 through 4 only. Items 5â€“8 are not authorized yet; do not begin item 5 until the user explicitly instructs it. This worklist is distinct from the numbered phases in PROJECT-ROADMAP.md.
+
+- **Item 1 â€” Snapshot gaps:** Snapshot Manager acceptance now passes independent absolute expiry and 24 repeated absolute-expiry/quota-release cycles. The updated Elevated runner includes actual virtual-service-account owner/DACL inspection and forced Broker-process termination with delete-on-close cleanup verification. The HTTP harness includes two real client sessions, cross-session token rejection, and session DELETE cleanup/quota progression. These new service-level checks have not yet been run against the current code. The current host exposes only C: and D: as NTFS volumes; no non-NTFS filesystem/provider is available for this acceptance; stable production service/pipe/root-policy lifecycle remains unaccepted and is not authorized for production deployment.
+- **Item 2 â€” read_file_tail:** The existing bounded Broker byte-tail primitive now returns total size and actual byte offset in a 16-byte envelope. The packaged native client and Local MCP adapter implement 1â€“2000 line semantics, CRLF/LF splitting, and removal of a truncated leading UTF-8 continuation sequence. Direct and MCP cases are in the Elevated runner; runtime acceptance is pending.
+- **Item 3 â€” get_file_info and read_multiple_files:** GET_FILE_INFO now has a packaged native-client decoder and Local MCP Broker-mode dispatch. READ_MULTIPLE_FILES now has native operation ID 10, an authenticated bounded batch request/response, independent per-file status records, max 20 paths, 256 KiB per file, and 1 MiB aggregate content. The batch adapter currently requires every path to belong to the same configured root. Direct and MCP acceptance cases are in the Elevated runner; runtime acceptance is pending.
+- **Item 4 â€” Directory and Search:** LIST_DIRECTORY now dispatches through the existing handle-relative directory chain and enumeration primitive, with a 1â€“2000 entry cap, bounded metadata response, reparse reporting without traversal, and explicit truncation. Local MCP recursive listing uses Broker calls in Broker mode. Content search now uses Broker-backed directory enumeration and bounded Broker snapshot reads, reusing the existing search-session pagination/expiry store. Filename search remains deliberately unimplemented and deferred to worklist item 6.
+- **Build and local verification:** isolated Broker and packaged native client MSVC /W4 /WX builds passed. Snapshot protocol codec acceptance passed 14 checks. Snapshot Manager acceptance passed, including absolute expiry and 24 repeated cleanup cycles. npm_lint and npm_test passed (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security checks). These checks do not replace the updated Elevated Broker/MCP acceptance runner.
+- **Acceptance boundary:** No current production operation is accepted by the matrix. The updated run-framed-acceptance.ps1 must be run elevated to validate the current DACL, HTTP multi-session, tail, metadata, batch, directory, content-search, and forced-termination paths. Verify its final cleanup report. Do not repeat already-passing basic idle/quota component tests without a relevant code change.
+- No Production service, root policy, ACL migration, handler fallback, Git commit, push, merge, or PR-state change was performed. No worklist item 5â€“8 implementation was started.
+
+**Next action:** run the updated Elevated acceptance script and reconcile every PASS/FAIL against the matrix. Keep item 5 blocked until the user explicitly authorizes it.
+## 2026-11-29 â€” Elevated acceptance failure triage
+
+The user's first updated run-framed-acceptance.ps1 execution passed all 14 snapshot codec checks, the real virtual-service-account snapshot directory owner/protected-DACL check, the two configured-root reads, bounded chunk/EOF, byte-tail, regular-file metadata, unknown-root rejection, and authenticated Broker snapshot CREATE/READ/CLOSE. Cleanup was verified: service absent, zero Broker processes, fixture/image/build outputs absent.
+
+The single visible Broker failure was a stale negative assertion: it still expected LIST_DIRECTORY to return UNSUPPORTED_OPERATION, even though worklist item 4 had implemented and dispatched LIST_DIRECTORY. The process exit code 2 was the test program's aggregate failure status; it did not mean two independent FAIL lines.
+
+Removed only that obsolete negative assertion; did not add a new operation or an additional test. Broker rebuilt successfully with MSVC /W4 /WX afterward. The full Elevated runner must be rerun to confirm the correction and continue to the Node STDIO/HTTP, tail, metadata, batch, directory/content-search, two-session, and forced-termination stages. The earlier run stopped before those later stages, so none of them is accepted by that run.
+## 2026-11-29 â€” worklist items 1â€“4 Elevated acceptance completed
+
+The latest user-run elevated `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` completed with `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and verified cleanup (`service=absent`, `brokerProcesses=0`, fixtures/image/build outputs absent). In addition to the snapshot/HTTP/session checks, it passed forced-termination recovery (orphan private directory reaped at Broker restart and fresh directory removed on graceful shutdown), expanded `read_file_tail`, file/directory/junction `get_file_info`, bounded `read_multiple_files`, directory enumeration and content-search cases. The separate Snapshot Manager component suite also passed absolute expiry and 24-cycle cleanup stress.
+
+Post-acceptance `git diff --check`, `npm test`, and `npm lint` exited 0. The complete evidence and remaining limitations are recorded in `PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md`.
+
+Scope remains items 1â€“4 only. This is isolated test-only runtime acceptance, not Production acceptance: all registered production operations remain NOT ACCEPTED/Partial; other filesystem/provider coverage is unavailable on the current NTFS-only host; stable production service/pipe/root-policy lifecycle and broader cancellation/mutation stress remain open. Items 5â€“8 were not started; item 5 still requires explicit authorization. No commit, push, PR update, merge, or Production change was made.
+
+## 2026-11-29 â€” worklist items 5-8 implemented; Phase 1 closure pending Elevated acceptance
+
+The user authorized worklist items 5-8. Their isolated implementation is now present on branch phase1/filesystem-confinement-completion-20261128:
+
+- Item 5 â€” Write/Create/Move: Broker-mode file_write, create_directory and move_file now use authenticated framed Broker operations. Direct file_write is capped at 256 KiB. File publication uses a hidden temporary file in the configured root, flushes it, then performs a handle-relative no-replace rename into the destination parent. Parent-directory partial commits are reported. Startup/shutdown cleanup deletes only exact hidden temporary names owned by the service SID.
+- Item 6 â€” file_write_chunk and filename search: chunk uploads are held in memory, bound to MCP session, UUID, exact target and total size; offsets are contiguous; total limit is 32 MiB, chunk limit 200 KiB, concurrent upload limit 2 and aggregate memory limit 64 MiB. Expiry, explicit abort, HTTP session-close cleanup and process-exit cleanup are implemented. Incomplete uploads create no disk artifacts; only the final chunk invokes Broker publication. Filename search now uses Broker-backed traversal with regex/extension/hidden filters, depth/result limits and existing continuation sessions.
+- Item 7 â€” edit_block: Broker mode fails closed and never falls back to path-based writes. Existing-file atomic edit remains unsupported because an identity-conditional atomic replacement contract has not been established.
+- Item 8 â€” final integration: run-framed-acceptance.ps1 now builds and runs the native mutation acceptance and expanded STDIO/HTTP acceptance scripts for write/create/move, chunk upload, filename search, edit_block rejection, session isolation/cleanup and mutation staging recovery.
+
+Local evidence on 2026-11-29:
+- Broker MSVC /W4 /WX build: PASS.
+- Native mutation acceptance (MUTATION_OPS_ACCEPTANCE_PASS): PASS, including recursive parent creation, atomic no-overwrite publication, race checks, final-file attribute normalization, reserved-temp path rejection and deletion of a simulated service-owned orphan staging file.
+- Packaged native Broker client build: PASS.
+- npm lint: PASS.
+- npm test: PASS (47-tool inventory; 42 core checks, 34 format checks, HTTP authentication/initialize, 36 URL-security checks and Broker configuration/fail-closed checks).
+- Node syntax checks for the modified server/client/search and both new acceptance scripts: PASS.
+- git diff --check: PASS.
+
+The expanded Elevated end-to-end runner has NOT been executed after these item 5-8 changes. The connected PowerShell execution context was checked and is Medium Integrity / non-administrator (IsAdministrator=False), so it cannot install/start the disposable service for the required acceptance. The user must run this from an elevated PowerShell window:
+
+    cd "C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128\.native-probe\broker-v2-integrated-read"
+    .\run-framed-acceptance.ps1
+
+Until that run reports the complete acceptance PASS and verified cleanup, Phase 1 remains IN PROGRESS / NOT ACCEPTED. Production remains NO-GO because stable installer/service lifecycle, production root-policy provisioning, non-NTFS provider coverage and production dispatcher integration remain open. No commit, push, PR update, merge or Production change was made; PR #19 and #20 remain Draft/open/unmerged.
+## 2026-11-29 final isolated filesystem worklist result
+
+The user-provided Elevated acceptance run now passes the complete isolated runner for worklist items 1-8. It ends with BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS and verified cleanup (service=absent, brokerProcesses=0, fixture/image/build outputs absent). Item 5 atomic Broker Write/Create/Move, item 6 chunk upload and filename search, and item 7's explicit fail-closed edit_block decision are included. Post-run git diff --check, npm test, and npm run lint also exited 0.
+
+The eight-item isolated implementation/acceptance worklist is complete. This is **not** formal Phase 1 completion: the binding 15-operation matrix still marks production operations Partial/Blocked pending full cross-cutting acceptance and production Local MCP dispatcher integration. The Broker remains isolated/opt-in with test configuration; production service installation/lifecycle and trusted root-policy provisioning remain open. Production remains NO-GO. edit_block remains unsupported and fail-closed. Non-NTFS coverage is unavailable on this host.
+
+No commit/push, PR state change, merge, production deployment, or real workspace ACL/owner migration was performed. PR #19/#20 remain Draft/open/unmerged.
+
+## 2026-11-29 - Phase 1 remaining-gate execution started
+
+The isolated eight-item filesystem worklist has passed the user-run Elevated acceptance runner. Formal Phase 1 remains open under the 15-row production operation matrix and its cross-cutting acceptance rule.
+
+A stale matrix statement was corrected: row 14 no longer says filename-mode acceptance is pending; row 13 records the separate Elevated STDIO filename-search acceptance. Content-search time/deadline cancellation, large-scale scan-cap stress, and production dispatcher acceptance remain open.
+
+The Windows CI workflow now invokes .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 after npm ci, so CI will build the integrated native Broker/client, install/start the disposable virtual-service-account Broker, run the full Elevated STDIO/HTTP acceptance, and verify cleanup. The job timeout was increased from 20 to 30 minutes. This is configured but **not yet remotely verified**; GitHub-hosted runner administrator/service-install behavior and the new workflow result remain pending until a CI run executes.
+
+Architecture guardrail: current MCP handlers use Broker only when RAYA_BROKER_REQUIRED=true or Broker variables are present; otherwise legacy path-based handlers remain available. Do not make Broker mandatory or remove compatibility fallback until all production operation contracts, identity/race/cancellation/resource/cleanup gates, and the production service/root-policy lifecycle are accepted. No production service installer or deployment has been created.
+
+## 2026-11-29 - Broker file_read_chunk cancellation vertical slice
+
+The production Local MCP file_read_chunk handler now forwards the MCP SDK tool AbortSignal to the Broker client. The Broker client propagates cancellation through snapshot creation, snapshot reads and request-scoped reads. An already-aborted request is rejected before spawning the native client. When cancellation occurs during native I/O, the client process is terminated and the promise settles only after the child close event; snapshot cleanup paths remain independent of the cancelled signal.
+
+New acceptance: .native-probe/broker-v2-integrated-read/node-broker-client-cancellation-acceptance.mjs uses the real MCP SDK and a deliberately nonresponsive disposable named-pipe server. It verifies pre-abort/no-spawn, MCP notifications/cancelled to extra.signal, native-client pipe closure before the native 5-second I/O timeout, and handler settlement. The test passed on Windows after rebuilding the packaged native client. The Elevated runner now executes it, and npm run lint syntax-checks it.
+
+Local verification after this change: npm run lint PASS; npm test PASS (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security, Broker configuration tests); git diff --check PASS; native Broker client MSVC build PASS; dedicated cancellation acceptance PASS. The complete Elevated service runner has not yet been rerun with this new test, and the new GitHub Actions workflow has not yet run remotely.
+
+Scope limitation: this proves MCP cancellation through the JS/native-client boundary using a fake pipe; it does not yet prove Broker-side request-context cleanup on a real service cancellation. HTTP response-stream disconnect is not the same as an MCP notifications/cancelled message and remains a separate open gate. Other filesystem operations do not yet all forward MCP AbortSignal.
+
+## 2026-11-29 - Broker dispatcher routing and HTTP disconnect cancellation
+
+Additional Phase 1 implementation on the active staging branch:
+- Broker-mode Local MCP file_read now uses a one-file read_multiple_files request, preserves the UTF-8 response contract and enforces the 256 KiB cap.
+- Broker-mode workspace_list now enumerates configured roots through listDirectoryViaBroker with a 500-entry bound, per-root errors and truncation metadata.
+- Advanced-tool registration now receives the same request-scoped HTTP cancellation context as audited tools. Broker client calls for list_directory, get_file_info, read_multiple_files, read_file_tail and search receive the MCP AbortSignal. Search traversal and content-read loops explicitly rethrow AbortError instead of counting cancellation as an inaccessible directory or skipped file.
+- file_write_chunk combines the MCP request signal with the upload-session controller during final Broker publication. file_write, create_directory and move_file reject requests already cancelled before dispatch; once an atomic mutation is dispatched, it is not interruptible and its result may be indeterminate if the caller disconnects during commit.
+- HTTP request handling now parses bounded single JSON-RPC messages (1 MiB maximum), rejects malformed JSON and batches, tracks active tool calls by session/request ID, caps the registry at 128, aborts on premature response disconnect/session DELETE/server shutdown, and has bounded cleanup for a disconnect racing handler startup.
+
+New acceptance:
+- node-broker-client-cancellation-acceptance.mjs: 6 checks passed; MCP notifications/cancelled reaches the tool AbortSignal and terminates the native client pipe before its 5-second I/O deadline.
+- node-http-broker-disconnect-acceptance.mjs: 36 checks passed against the actual Local MCP HTTP server and deliberately nonresponsive fake named pipe. It covers prompt cancellation of file_read_chunk, list_directory on session DELETE, read_multiple_files on response disconnect, final file_write_chunk publication on disconnect, filename search on shutdown, malformed/Batch/oversized HTTP requests, continued session usability and upload-session cleanup.
+- Added both tests to the Elevated acceptance runner and npm syntax checks. Added file_read and workspace_list tool-level checks to node-broker-client-acceptance.mjs for the next Elevated full run.
+
+Fresh local verification after these changes: npm run lint PASS; npm test PASS (42 core checks, 34 format/config checks, HTTP auth/initialize, 36 URL-security checks and Broker configuration checks); git diff --check PASS; dedicated MCP and HTTP cancellation acceptance PASS.
+
+**Not yet verified:** this connected PowerShell context is not elevated, so the complete service-backed run-framed-acceptance.ps1 was not rerun after these latest dispatcher changes. The new file_read/workspace_list tool-level tests in that runner therefore remain pending. The fake-pipe tests prove Local MCP-to-native-client cancellation, not Broker-side service request cancellation. Production service lifecycle, trusted root-policy provisioning, mandatory production dispatcher enforcement and full 15-operation cross-cutting acceptance remain open. Production remains NO-GO. No commit/push or PR state change was made.
+
+## 2026-11-29 - full Elevated isolated filesystem acceptance passed
+
+The user reran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` in elevated PowerShell. The runner reached `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`; because this marker is emitted after the cancellation suites, full Node-to-Broker tool acceptance (including `file_read` and `workspace_list`), HTTP snapshot isolation, forced Broker termination, startup orphan recovery and graceful shutdown, these stages all completed successfully. Final cleanup reported `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
+
+This closes the eight-item isolated implementation/acceptance worklist for the tested Windows NTFS scope. Post-run `npm test`, `npm run lint` and `git diff --check` passed. The earlier pending note for `file_read` / `workspace_list` and the complete Elevated run is superseded by this result.
+
+Formal Phase 1 remains IN PROGRESS / NOT ACCEPTED. The 15-operation matrix still has Partial/Blocked rows and requires production-equivalent service installation/lifecycle, trusted root-policy provisioning, mandatory dispatcher integration, broader operation-specific race/cancellation/resource/failure-cleanup acceptance and applicable filesystem-provider coverage. `edit_block` remains fail-closed; production remains NO-GO. No commit/push, PR state change, merge, production deployment or real workspace ACL/owner migration was performed.
+
+## 2026-11-29 - HTTP content-search cancellation test
+
+The HTTP disconnect acceptance now starts content-mode and filename-mode `start_search` requests concurrently during Local MCP server shutdown. The real Local MCP HTTP server plus deliberately stalled disposable named pipes confirms both native clients are cancelled and their pipes close; 38 checks pass. Content-mode cancellation is exercised during Broker directory-enumeration/traversal, not after enumeration succeeds and a Broker snapshot content read is in flight. Large-scale scan-cap/deadline stress, Broker-side cancellation cleanup, production service/root-policy lifecycle and mandatory production dispatcher integration remain open. No production deployment or PR state change was made.
+## 2026-11-29 - cancellation harness correction and search stress coverage
+
+The earlier Node `net.createServer` fake named-pipe harness was not sufficient evidence: the native client connection could close before the test issued cancellation. Those earlier 36/38-check cancellation claims are superseded. Both cancellation harnesses now use .NET `NamedPipeServerStream` with `PipeTransmissionMode.Message`, matching the native client's required message-mode pipe contract.
+
+- MCP SDK cancellation-to-native-client acceptance: 7 checks passed. It verifies the native request is still live before `notifications/cancelled`, confirms the request is a `CREATE_READ_SNAPSHOT` operation, then verifies signal propagation, native pipe closure and handler settlement.
+- Local MCP HTTP disconnect acceptance: 52 checks passed. It verifies each stalled native request is still live before cancellation, including the content-search sequence `LIST_DIRECTORY` -> `CREATE_READ_SNAPSHOT` -> in-flight `READ_SNAPSHOT_CHUNK`. The fake Broker sends valid framed responses and waits for ACKs; HTTP disconnect closes the in-flight snapshot-read client, after which `CLOSE_READ_SNAPSHOT` cleanup is observed. Filename-search enumeration is separately cancelled on server shutdown. This tests the Local MCP/native-client protocol boundary, not the Broker service's internal cancellation behavior.
+- Added real-service search stress cases to `node-broker-client-acceptance.mjs`: exactly 10,000 traversed entries across five bounded directory pages, plus a 2,000-file content search intended to exercise the eight-second deadline. Added exact fixture cleanup in the native acceptance cleanup helper.
+- Native Broker build passed after cleanup-helper changes. `npm run lint`, `npm test`, `git diff --check`, the 7-check MCP cancellation suite and the 52-check HTTP suite passed.
+
+The current PowerShell host is not elevated, so the expanded full service-backed runner (including the new 10,000-entry and eight-second stress cases) has not yet been executed. Formal Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+## 2026-11-29 - superseding full Elevated acceptance with search stress results
+
+The user supplied the terminal output from the latest elevated run of `run-framed-acceptance.ps1`. Both newly added real-service search stress tests passed:
+
+- Filename search enforced the 10,000-entry traversal cap across bounded directory pages: `SEARCH_CAP_ACCEPTANCE scanned=10000 elapsedMs=308 truncated=true`.
+- Content search enforced its eight-second deadline under snapshot-read load: `SEARCH_DEADLINE_ACCEPTANCE scanned=85 elapsedMs=8080 truncated=true`.
+
+The run then passed the immutable snapshot/source-mutation test, MCP-session and exact-path binding, end-to-end MCP -> Local MCP -> native client -> Broker chunk continuation, EOF and out-of-range behavior, pre-IPC root confinement, concurrent HTTP-session isolation, cross-session snapshot rejection, HTTP DELETE quota release, forced Broker termination, startup orphan recovery, and graceful-shutdown cleanup. It ended with `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
+
+This supersedes the immediately preceding note that the scan-cap and deadline tests were pending. The eight-item isolated implementation/acceptance worklist is now complete for the tested Windows NTFS staging scope. It does not close formal Phase 1 or authorize Production: the production-equivalent service/root-policy lifecycle, mandatory production dispatcher integration, remaining operation-specific identity/race/cancellation/resource/failure-cleanup criteria, applicable non-NTFS provider coverage, and remote CI verification remain outstanding. `edit_block` remains unsupported and fail-closed. No commit, push, PR update, merge, production deployment, or real workspace ACL/owner migration was performed; PR #19 and #20 remain Draft/open/unmerged.

@@ -64,7 +64,7 @@ typedef struct RAYA_REQUEST_CONTEXT {
     RAYA_ROOT_REGISTRY *registry;
     HANDLE root_handle;       /* Borrowed from registry while active. */
     HANDLE directory_handle;  /* Borrowed root or last HANDLE in directory_chain. */
-    HANDLE file_handle;       /* Owned by this context for file operations. */
+    HANDLE file_handle;       /* Owned by this context for file reads or metadata. */
     ULONGLONG file_size;
     uint64_t offset;
     uint32_t length;
@@ -106,6 +106,9 @@ BOOL raya_root_registry_init_secure_handles(
     PSID client_sid);
 /* Refuses to close while any request context is active. */
 BOOL raya_root_registry_close(RAYA_ROOT_REGISTRY *registry);
+/* Pins registry lifetime while returning a borrowed configured root HANDLE. */
+BOOL raya_root_registry_acquire_root(RAYA_ROOT_REGISTRY *registry, const char *root_id, HANDLE *root_handle);
+void raya_root_registry_release_root(RAYA_ROOT_REGISTRY *registry);
 
 /* Encodes configured root IDs only: u16 count, then repeated u8 length + ASCII ID.
    Absolute filesystem paths are never returned by this protocol operation. */

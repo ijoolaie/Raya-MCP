@@ -63,6 +63,9 @@ BOOL raya_snapshot_close(
 /* Exposed for deterministic lifecycle tests; production passes GetTickCount64(). */
 void raya_snapshot_reap_at(RAYA_READ_SNAPSHOT_MANAGER *manager, ULONGLONG now_ms);
 void raya_snapshot_reap(RAYA_READ_SNAPSHOT_MANAGER *manager);
+#ifdef RAYA_SNAPSHOT_TESTING
+BOOL raya_snapshot_test_set_times(RAYA_READ_SNAPSHOT_MANAGER *manager, const BYTE token[RAYA_SNAPSHOT_TOKEN_BYTES], PSID client_sid, DWORD session, const char *root_id, ULONGLONG created_ms, ULONGLONG last_access_ms);
+#endif
 BOOL raya_snapshot_manager_shutdown(RAYA_READ_SNAPSHOT_MANAGER *manager);
 
 #endif

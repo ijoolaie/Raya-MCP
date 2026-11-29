@@ -10,6 +10,17 @@
 #define OBJ_DONT_REPARSE 0x00001000L
 #endif
 
+typedef ULONG (WINAPI *RayaRtlNtStatusToDosErrorFn)(NTSTATUS);
+
+static DWORD map_ntstatus_to_win32(NTSTATUS status)
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    RayaRtlNtStatusToDosErrorFn convert = ntdll
+        ? (RayaRtlNtStatusToDosErrorFn)GetProcAddress(ntdll, "RtlNtStatusToDosError")
+        : NULL;
+    ULONG error = convert ? convert(status) : ERROR_ACCESS_DENIED;
+    return error == ERROR_MR_MID_NOT_FOUND ? ERROR_ACCESS_DENIED : (DWORD)error;
+}
 typedef NTSTATUS (NTAPI *RayaNtCreateFileFn)(
     PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK,
     PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, PVOID, ULONG);
@@ -61,14 +72,15 @@ static HANDLE open_child_directory(RayaNtCreateFileFn nt, HANDLE parent,
         OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, parent, NULL);
 
     status = nt(&child,
-        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | FILE_ADD_FILE |
+            FILE_ADD_SUBDIRECTORY | SYNCHRONIZE,
         &attributes, &io, NULL, FILE_ATTRIBUTE_DIRECTORY,
-        FILE_SHARE_READ, FILE_OPEN,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN,
         FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT |
             FILE_DIRECTORY_FILE,
         NULL, 0);
     if (status < 0) {
-        SetLastError(ERROR_ACCESS_DENIED);
+        SetLastError(map_ntstatus_to_win32(status));
         return INVALID_HANDLE_VALUE;
     }
     if (!validate_directory_handle(child)) {
@@ -127,7 +139,7 @@ BOOL raya_reopen_pinned_directory(HANDLE directory, HANDLE *reopened)
        volume serial and 128-bit file ID as the pinned object. */
     candidate = CreateFileW(path,
         FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES,
-        FILE_SHARE_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         NULL, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
         NULL);
@@ -217,6 +229,77 @@ BOOL raya_open_directory_chain(HANDLE root, const wchar_t *relative_path,
     return TRUE;
 }
 
+BOOL raya_open_metadata_entry(HANDLE parent, const wchar_t *name,
+                              HANDLE *entry_handle, ULONGLONG *entry_size)
+{
+    RayaNtCreateFileFn nt;
+    UNICODE_STRING object_name;
+    OBJECT_ATTRIBUTES attributes;
+    IO_STATUS_BLOCK io;
+    FILE_ATTRIBUTE_TAG_INFO tag;
+    FILE_STANDARD_INFO standard;
+    HANDLE entry = INVALID_HANDLE_VALUE;
+    size_t chars = 0;
+    NTSTATUS status;
+
+    if (entry_handle == NULL || entry_size == NULL || *entry_handle != NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *entry_size = 0;
+    if (parent == NULL || parent == INVALID_HANDLE_VALUE ||
+        !validate_directory_handle(parent) ||
+        !valid_single_component(name, &chars)) {
+        SetLastError(ERROR_INVALID_NAME);
+        return FALSE;
+    }
+    nt = get_nt_create_file();
+    if (nt == NULL) {
+        SetLastError(ERROR_PROC_NOT_FOUND);
+        return FALSE;
+    }
+
+    object_name.Buffer = (PWSTR)name;
+    object_name.Length = (USHORT)(chars * sizeof(wchar_t));
+    object_name.MaximumLength = object_name.Length;
+    /* Parent components are already pinned and no-follow. Open the final
+       reparse point itself so metadata can report it without following target. */
+    InitializeObjectAttributes(&attributes, &object_name,
+        OBJ_CASE_INSENSITIVE, parent, NULL);
+
+    status = nt(&entry,
+        FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        &attributes, &io, NULL, FILE_ATTRIBUTE_NORMAL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN,
+        FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT,
+        NULL, 0);
+    if (status < 0) {
+        SetLastError(map_ntstatus_to_win32(status));
+        return FALSE;
+    }
+
+    if (GetFileType(entry) != FILE_TYPE_DISK) {
+        CloseHandle(entry);
+        SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
+    if (!GetFileInformationByHandleEx(entry, FileAttributeTagInfo, &tag, sizeof(tag)) ||
+        !GetFileInformationByHandleEx(entry, FileStandardInfo, &standard, sizeof(standard))) {
+        DWORD error = GetLastError();
+        CloseHandle(entry);
+        SetLastError(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
+        return FALSE;
+    }
+    if (standard.EndOfFile.QuadPart < 0) {
+        CloseHandle(entry);
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE;
+    }
+
+    *entry_size = (ULONGLONG)standard.EndOfFile.QuadPart;
+    *entry_handle = entry;
+    return TRUE;
+}
 BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
                                         ULONGLONG maximum_size,
                                         HANDLE *file_handle, ULONGLONG *file_size)
@@ -263,17 +346,31 @@ BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
             FILE_NON_DIRECTORY_FILE,
         NULL, 0);
     if (status < 0) {
-        SetLastError(ERROR_ACCESS_DENIED);
+        SetLastError(map_ntstatus_to_win32(status));
         return FALSE;
     }
 
-    if (GetFileType(file) != FILE_TYPE_DISK ||
-        !GetFileInformationByHandleEx(file, FileAttributeTagInfo, &tag, sizeof(tag)) ||
-        !GetFileInformationByHandleEx(file, FileStandardInfo, &standard, sizeof(standard)) ||
-        (tag.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
-        standard.Directory || standard.DeletePending || standard.NumberOfLinks != 1 ||
-        standard.EndOfFile.QuadPart < 0 ||
+    if (GetFileType(file) != FILE_TYPE_DISK) {
+        DWORD error = GetLastError();
+        CloseHandle(file);
+        SetLastError(error != ERROR_SUCCESS ? error : ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
+    if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &tag, sizeof(tag)) ||
+        !GetFileInformationByHandleEx(file, FileStandardInfo, &standard, sizeof(standard))) {
+        DWORD error = GetLastError();
+        CloseHandle(file);
+        SetLastError(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
+        return FALSE;
+    }
+    if (standard.EndOfFile.QuadPart < 0 ||
         (ULONGLONG)standard.EndOfFile.QuadPart > maximum_size) {
+        CloseHandle(file);
+        SetLastError(ERROR_FILE_TOO_LARGE);
+        return FALSE;
+    }
+    if ((tag.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
+        standard.Directory || standard.DeletePending || standard.NumberOfLinks != 1) {
         CloseHandle(file);
         SetLastError(ERROR_ACCESS_DENIED);
         return FALSE;
@@ -318,6 +415,10 @@ static BOOL directory_record_name(
         return TRUE;
     }
 
+    if (raya_is_reserved_mutation_temp_name(name)) {
+        *name_chars = chars;
+        return TRUE;
+    }
     size_t components = 0;
     if (!raya_validate_relative_path(name, &components) || components != 1)
         return FALSE;

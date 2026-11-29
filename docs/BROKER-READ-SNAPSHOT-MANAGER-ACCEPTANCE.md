@@ -78,7 +78,7 @@ The updated `run-framed-acceptance.ps1` runs the codec tests, builds the service
 
 ## Not yet accepted / next work
 
-The manager and three operations are now wired into the isolated `broker-v2.c` framed service. The existing `READ_FILE_CHUNK` path remains unchanged and still has no cross-call continuity; callers must explicitly use the new snapshot operations to obtain that guarantee.
+The manager and three operations are wired into the isolated `broker-v2.c` framed service. The packaged Local MCP native client and `file_read_chunk` adapter implement CREATE/READ/CLOSE token flow: the first chunk creates a snapshot, returns a local `snapshotId` when more data remains, and later chunks continue with that ID. The adapter binds the ID to the MCP session and exact path, keeps the Broker token out of command-line arguments and tool results, and closes it at EOF. **Elevated end-to-end acceptance PASS on 2026-11-28** through actual MCP `tools/call`, including source mutation after the first chunk while later chunks still returned the originally captured bytes, session/path binding, EOF close, offset bounds, and verified cleanup of the disposable service and fixture. This is acceptance of the isolated vertical slice, not production readiness.
 
 Still required:
 - Run the updated `run-framed-acceptance.ps1` Elevated and inspect the complete real service-account named-pipe results and cleanup.
@@ -95,3 +95,34 @@ Current status remains:
 - Production: **NO-GO**
 
 No push, PR update, merge, production deployment, or workspace migration was performed.
+
+## 2026-11-28 Elevated Broker snapshot protocol acceptance PASS
+
+The user reran `run-framed-acceptance.ps1` from an elevated PowerShell session after the WORKSPACE_ROOTS request-encoder correction. The complete supplied output confirms:
+
+- Snapshot protocol codec acceptance passed all 14 checks, including the new empty-identity WORKSPACE_ROOTS round trip.
+- Broker + Snapshot Manager compiled successfully with MSVC.
+- Disposable virtual-service-account service, fixture, and image setup succeeded.
+- Configured-root reads, second-root reads, bounded chunk, short final chunk, byte tail, regular-file metadata, unknown-root rejection, and unsupported-operation ERROR framing passed.
+- `WORKSPACE_ROOTS` returned exactly the two configured IDs (`fixture`, `archive`).
+- Authenticated Broker CREATE/READ/CLOSE immutable snapshot protocol passed, including multiple cross-request chunks, wrong-root denial, short final chunk, exact EOF, beyond-EOF rejection, close, and post-close denial.
+- The existing MCP `tools/call` → Local MCP handler → native Windows client → authenticated Broker `READ_FILE_CHUNK` path also passed its offset, EOF, and path-confinement checks.
+- Final marker: `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`.
+- Cleanup verified: service absent, zero Broker processes, fixture and renamed fixture absent, image absent, build outputs absent.
+
+The WORKSPACE_ROOTS failure was an encoder validation defect: the zero-root/zero-path shape required by this operation was incorrectly rejected by an unconditional root-length check. The condition is now scoped to operations that require root and path, and a regression round-trip test covers the valid empty-identity request.
+
+This is Elevated service-level acceptance of the isolated Broker snapshot protocol, not production acceptance and not yet Local MCP snapshot continuity. The Local MCP `file_read_chunk` handler still invokes the existing request-scoped Broker chunk operation; it does not yet create/read/close snapshot tokens. The test-only service and manager remain isolated.
+
+The temporary ROOTS diagnostic prints used to isolate the encoder failure have been removed from `broker-v2.c` after the successful run. Rebuild and local regression checks are required after that cleanup before considering the working tree ready for a local commit.
+
+## Next gates after Local MCP snapshot continuation implementation
+
+- Run `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` from an elevated PowerShell session. It now rebuilds the packaged Local MCP native client and executes the expanded Node acceptance through both the direct broker-client API and actual MCP `tools/call`.
+- Confirm the mutation test: after the first chunk, the fixture's original file is changed; subsequent chunks using the same `snapshotId` must still return the bytes captured before the mutation.
+- Confirm the local opaque `snapshotId` cannot be reused from another MCP session or against another file path, and that EOF closes the Broker token.
+- A dedicated authenticated Streamable HTTP acceptance script now exercises the real SDK request context, immutable continuation across source mutation, exact-path binding, and EOF close. **Elevated runtime acceptance PASS on 2026-11-28**; HTTP disconnect while a snapshot is active remains untested.
+- Validate service-account DACL behavior, forced process termination cleanup, absolute expiry, idle reaping, quota cleanup under repeated stress, and provider/filesystem behavior beyond the tested local Windows filesystem.
+- Stable production service configuration/installation and lifecycle remain separate gates. The implementation remains in the isolated test service only.
+
+The Local MCP snapshot continuation vertical slice has **passed Elevated end-to-end acceptance over both STDIO and authenticated Streamable HTTP**. HTTP acceptance used one real SDK client/session and verified stable caller-session context, exact-path binding, immutable continuation after source mutation, and EOF close. It did not test cross-session reuse with two simultaneous HTTP sessions or disconnect cleanup. `file_read_chunk` remains Partial at the broader Phase 1/production scope because HTTP disconnect lifecycle, expiry/quota stress, forced-termination cleanup, provider coverage, actual service-account DACL verification, and stable production service lifecycle remain open. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.

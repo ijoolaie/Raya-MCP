@@ -320,6 +320,41 @@ int wmain(void) {
         "fixture", 0, 1024, received, 1024, &read_count, &sizes[0]),
         "idle expiry invalidates token and closes snapshot handle");
 
+    BYTE absolute_token[32];
+    ULONGLONG absolute_size = 0;
+    const ULONGLONG synthetic_created = 1000;
+    const ULONGLONG absolute_expiry = synthetic_created + RAYA_SNAPSHOT_ABSOLUTE_TTL_MS + 1;
+    check(create_one(&manager, source_path, client, 501, absolute_token, &absolute_size) &&
+        raya_snapshot_test_set_times(&manager, absolute_token, client, 501, "fixture",
+            synthetic_created, absolute_expiry - (RAYA_SNAPSHOT_IDLE_TTL_MS / 2)),
+        "prepare independently timed absolute-expiry snapshot with fresh idle timestamp");
+    raya_snapshot_reap_at(&manager, absolute_expiry);
+    check(!raya_snapshot_read(&manager, absolute_token, client, 501, "fixture",
+        0, 1024, received, 1024, &read_count, &absolute_size),
+        "absolute lifetime expires while idle lifetime remains below its limit");
+
+    BOOL expiry_stress_ok = TRUE;
+    for (DWORD i = 0; i < 24; ++i) {
+        BYTE stress_token[32];
+        ULONGLONG stress_size = 0;
+        ULONGLONG created_at = 1000000ULL + ((ULONGLONG)i * 1000000ULL);
+        ULONGLONG expires_at = created_at + RAYA_SNAPSHOT_ABSOLUTE_TTL_MS + 1;
+        if (!create_one(&manager, source_path, client, 600 + i, stress_token, &stress_size) ||
+            !raya_snapshot_test_set_times(&manager, stress_token, client, 600 + i, "fixture",
+                created_at, expires_at - (RAYA_SNAPSHOT_IDLE_TTL_MS / 2))) {
+            expiry_stress_ok = FALSE;
+            break;
+        }
+        raya_snapshot_reap_at(&manager, expires_at);
+        if (raya_snapshot_read(&manager, stress_token, client, 600 + i, "fixture",
+            0, 1024, received, 1024, &read_count, &stress_size)) {
+            expiry_stress_ok = FALSE;
+            break;
+        }
+    }
+    check(expiry_stress_ok,
+        "24 repeated absolute-expiry cycles invalidate tokens and release quota slots");
+
     /* Oversized inputs fail before publishing a token. */
     wchar_t oversized_path[MAX_PATH];
     _snwprintf_s(oversized_path, MAX_PATH, _TRUNCATE, L"%ls\\oversized.bin", parent);

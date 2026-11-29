@@ -1384,3 +1384,195 @@ User ran `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` in 
 - `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent` were reported.
 
 This closes the Elevated end-to-end runtime gate for the isolated `file_read_chunk` vertical slice. It does NOT complete Phase 1 or production acceptance. Remaining gates include resolving the documented EOF overrun contract discrepancy, cross-request file identity/version continuity and mutation semantics, stable configurable production service/pipe/root-policy lifecycle, and integration/acceptance of the remaining filesystem operations. Broker mode remains opt-in; legacy fallback remains when it is not configured. Production remains NO-GO. No push, PR update, merge, or Production change was made.
+
+## 2026-11-29 handoff — constrained filesystem worklist items 1–4
+
+### Authorization boundary
+The user explicitly authorized only items 1–4 of the eight-item filesystem completion worklist. Do not start item 5 until the user says so. Items 5–8 are not started. Do not interpret worklist item numbers as PROJECT-ROADMAP phase numbers.
+
+### Active isolated workspace
+C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
+
+Original repository C:\Users\Ali\local-mcp-bridge remains untouched. No commit/push/merge or PR state change.
+
+### Current implementation
+- Snapshot: independent absolute expiry and 24 repeated expiry/quota-release component checks pass. Updated Elevated runner includes exact service-account DACL inspection and forced Broker termination/delete-on-close verification. HTTP harness includes two sessions and cross-session token rejection plus session DELETE close path. These new end-to-end cases await a fresh elevated run. Other provider coverage and stable production service lifecycle remain open.
+- read_file_tail: existing native byte-tail retained; response now includes total size and actual offset. Local MCP implements line count, CRLF/LF and truncated leading UTF-8 sequence handling. Direct/MCP tests are in the updated runner.
+- get_file_info: native client and Local MCP Broker-mode dispatch decode the existing 48-byte metadata contract.
+- read_multiple_files: native operation ID 10 and authenticated batch contract; 1–20 paths, one configured root per batch, 256 KiB per file, 1 MiB aggregate content, independent per-file errors. Local MCP integration and acceptance cases are present.
+- Directory/Search: LIST_DIRECTORY Broker dispatch uses existing handle-relative directory-chain and page-enumeration primitives; max 1–2000 entries and explicit truncation. Local MCP recursive directory listing and content search use Broker calls in Broker mode. Search pagination/expiry uses the existing local search-session store. Filename search is intentionally not implemented; it belongs to worklist item 6.
+- No item 5 Write/Create/Move integration, item 6 upload/filename search, item 7 edit_block decision, or item 8 final integration/CI work was started.
+
+### Verified locally on 2026-11-29
+- Isolated Broker MSVC /W4 /WX build: PASS.
+- Packaged native Broker client MSVC /W4 /WX build: PASS.
+- Snapshot protocol codec: 14 checks PASS.
+- Snapshot Manager: PASS, including absolute expiry and 24 repeated cleanup cycles.
+- npm_lint: PASS.
+- npm_test: PASS (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security).
+- These local checks do not constitute the updated Elevated end-to-end acceptance.
+
+### Next exact action
+Run .native-probe\broker-v2-integrated-read\run-framed-acceptance.ps1 from an elevated PowerShell session in the active workspace. It now builds the Broker and native client and runs the updated STDIO/HTTP acceptance for tail, metadata, batch, directory, content search, two HTTP sessions, service-account DACL, and forced process termination. Reconcile all output and cleanup evidence with docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md. Do not repeat already-passing basic idle/quota tests unless their implementation changes.
+
+**Do not begin worklist item 5 until the user explicitly authorizes it.**
+## 2026-11-29 — Elevated acceptance failure triage
+
+The user's first updated run-framed-acceptance.ps1 execution passed all 14 snapshot codec checks, the real virtual-service-account snapshot directory owner/protected-DACL check, the two configured-root reads, bounded chunk/EOF, byte-tail, regular-file metadata, unknown-root rejection, and authenticated Broker snapshot CREATE/READ/CLOSE. Cleanup was verified: service absent, zero Broker processes, fixture/image/build outputs absent.
+
+The single visible Broker failure was a stale negative assertion: it still expected LIST_DIRECTORY to return UNSUPPORTED_OPERATION, even though worklist item 4 had implemented and dispatched LIST_DIRECTORY. The process exit code 2 was the test program's aggregate failure status; it did not mean two independent FAIL lines.
+
+Removed only that obsolete negative assertion; did not add a new operation or an additional test. Broker rebuilt successfully with MSVC /W4 /WX afterward. The full Elevated runner must be rerun to confirm the correction and continue to the Node STDIO/HTTP, tail, metadata, batch, directory/content-search, two-session, and forced-termination stages. The earlier run stopped before those later stages, so none of them is accepted by that run.
+
+## 2026-11-29 — latest handoff after authorization of worklist items 5-8
+
+Current isolated repo: C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
+Branch: phase1/filesystem-confinement-completion-20261128
+
+Items 5-8 have local implementation. Write/Create/Move dispatch through the authenticated Broker in Broker mode; file_write_chunk uses session-bound bounded memory staging and final Broker atomic publication; filename search uses Broker traversal and continuation; edit_block explicitly fails closed in Broker mode. Broker root-level temporary publication files are hidden, service-owned, atomically renamed and reaped on startup/shutdown. The expanded acceptance runner now includes the new STDIO/HTTP cases.
+
+Local gates all PASS on 2026-11-29: Broker build, native mutation acceptance, packaged native-client build, npm lint, npm test, Node syntax checks, and git diff --check. The new elevated end-to-end acceptance has NOT yet been run. The connected PowerShell process is Medium Integrity/non-administrator, so it cannot perform service installation/startup.
+
+Next action required from the user: in an elevated PowerShell window, run:
+
+    cd "C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128\.native-probe\broker-v2-integrated-read"
+    .\run-framed-acceptance.ps1
+
+Do not mark Phase 1 closed until the complete runner reports PASS and verified cleanup. Production remains NO-GO. No commit/push, PR state change, merge, or Production change was made; PR #19/#20 remain Draft/open/unmerged.
+
+## 2026-11-29 - final Elevated acceptance for filesystem worklist items 1-8
+
+The user supplied the complete output from the current Elevated run-framed-acceptance.ps1 run. All stages completed successfully:
+- SNAPSHOT_PROTOCOL_CODEC_ACCEPTANCE PASS failures=0
+- MUTATION_OPS_ACCEPTANCE_PASS
+- actual virtual-service-account snapshot directory owner/protected DACL passed
+- direct Broker tail, metadata, directory and batch cases passed
+- Broker atomic file_write, create_directory and move_file acceptance passed
+- STDIO file_write_chunk ordering, session cleanup, expiry, abort and 32 MiB cap passed
+- Broker filename search filters, hidden handling, regex and pagination passed
+- edit_block failed closed in Broker mode and source remained unchanged
+- immutable snapshots, exact session/path binding, STDIO continuation/EOF, two HTTP snapshot sessions, cross-session rejection, HTTP DELETE snapshot cleanup/quota release, forced Broker termination recovery, startup orphan reaping and graceful shutdown cleanup passed
+- terminal markers: BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS and CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent
+
+After this user-run acceptance, the connected local PowerShell validation on the active staging branch also completed with exit code 0 for git diff --check, npm test and npm run lint. The test suite reported 42 core, 34 format/config, HTTP auth/initialize and 36 URL-security checks.
+
+The eight-item isolated filesystem implementation/acceptance worklist is complete for the tested scope. This does **not** close the formal Phase 1 gate defined by docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md: all 15 production filesystem operations/modes remain Partial or Blocked, with full same-HANDLE/race/cancellation/resource/cleanup/Windows-CI acceptance and production Local MCP dispatcher integration still required. The Broker service and configuration remain an isolated test implementation; stable production installer/service lifecycle and trusted root-policy provisioning are not implemented. Non-NTFS provider coverage is unavailable on this host. edit_block remains unsupported and explicitly fail-closed. Production remains NO-GO.
+
+No commit, push, PR state update, merge, production deployment, production handler migration or real workspace ACL/owner migration was performed. PR #19/#20 remain Draft/open/unmerged.
+
+## 2026-11-29 - Phase 1 remaining-gate execution continuation
+
+Current isolated repo: C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
+Branch: phase1/filesystem-confinement-completion-20261128
+
+The user authorized continuing the remaining Phase 1 work. Preserve all existing uncommitted implementation changes. Do not modify the original C:\Users\Ali\local-mcp-bridge repository. No commits, pushes, PR state changes, merges, Production deployments, service installs outside disposable acceptance, or real workspace ACL/owner migration are authorized.
+
+Completed in this continuation:
+- Corrected matrix row 14 so it no longer claims filename-search acceptance is pending; row 13 contains the 2026-11-29 Elevated STDIO filename-search acceptance.
+- Added .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 to the Windows CI workflow after npm ci; increased the Windows job timeout to 30 minutes.
+- Updated CURRENT-STATUS, PROJECT-ROADMAP and this handoff with the new CI state and sequencing guardrails.
+
+Important: the CI workflow change is configured, not remotely verified. The next step is local validation (git diff --check, npm run lint, npm test, workflow inspection/YAML parse if available), then obtain a GitHub Actions run after an authorized push/PR update. Do not claim CI success before the run is observed.
+
+Current architecture facts:
+- Local MCP Broker dispatch exists for selected operations, but it is opt-in. brokerModeEnabled() is true only when RAYA_BROKER_REQUIRED=true or Broker environment variables are present.
+- Without Broker configuration, legacy path-based handlers remain active. This is compatibility behavior, not production confinement.
+- The integrated Broker service still uses fixed test service/pipe/config/fixture naming and the .native-probe implementation. It has not been converted to a production installer/service lifecycle.
+- Do not make Broker mandatory or remove the legacy fallback until operation contracts and the full cross-cutting matrix pass, and the production service/root-policy lifecycle is implemented and accepted.
+- Filename search is accepted only for its tested Elevated STDIO scope; content-search deadline/cancellation and large-scale scan-cap stress remain open.
+- edit_block remains fail-closed in Broker mode; do not introduce a path-based fallback.
+
+Next exact work:
+1. Validate the CI workflow and local lint/test/diff checks.
+2. Inspect operation-specific cancellation/deadline propagation from MCP request through JS native client, framed pipe transport and Broker; identify the smallest missing operation family and add a focused adversarial acceptance test.
+3. Run the full Elevated runner after any native/protocol change; do not rely on unit tests alone.
+4. Keep the matrix status Partial/Blocked until each row meets all seven acceptance criteria and production-equivalent dispatch/lifecycle exists.
+
+## 2026-11-29 - Broker file_read_chunk cancellation slice
+
+Implementation on the active staging branch:
+- server.mjs file_read_chunk forwards extra.signal to readFileChunkViaBroker.
+- broker-client.mjs accepts signal on readFileChunkViaBroker, request-scoped READ_FILE_CHUNK, snapshot CREATE and READ_SNAPSHOT_CHUNK.
+- invokeClient rejects pre-aborted work before spawn. During cancellation it kills the native child but waits for the child close event before rejecting with AbortError. Snapshot CLOSE cleanup does not reuse the aborted signal.
+- Added .native-probe/broker-v2-integrated-read/node-broker-client-cancellation-acceptance.mjs using the real MCP SDK and a deliberately nonresponsive Windows named-pipe server. It verifies pre-aborted/no-spawn, notifications/cancelled propagation to extra.signal, native child pipe closure before the 5-second native I/O timeout, and handler settlement.
+- Added the acceptance to run-framed-acceptance.ps1 after native client build and to npm run lint syntax checks.
+- Updated matrix row 4 with the exact limited evidence and remaining service-side/HTTP-disconnect gates.
+
+Verified locally: npm ci --ignore-scripts succeeded; packaged native Broker client MSVC build succeeded; dedicated cancellation acceptance passed; npm run lint passed; npm test passed (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security, Broker config); git diff --check passed.
+
+Not yet verified: complete Elevated service runner after adding the cancellation test; remote GitHub Actions job with the new integrated runner. The dedicated cancellation test uses a fake pipe and does not prove service-side request-context cleanup. HTTP response-stream disconnect is distinct and remains open. Other Broker operations have not all been wired to MCP AbortSignal. Do not mark the matrix operation accepted or close Phase 1.
+
+## 2026-11-29 - Broker dispatcher routing + HTTP disconnect cancellation
+
+Current implementation:
+- server.mjs Broker-mode file_read calls readMultipleFilesViaBroker for one path and preserves the 256 KiB UTF-8 cap.
+- server.mjs Broker-mode workspace_list calls listDirectoryViaBroker per configured root with maxEntries=500, per-root errors and truncation.
+- advanced-tools addTool wrapper now receives MCP extra, combines the SDK signal with the HTTP disconnect controller and releases the controller in finally. Broker listDirectory/getFileInfo/readMultipleFiles/readFileTail calls receive signal. walkBroker and startBrokerSearch check abort state and rethrow AbortError rather than swallowing it as an enumeration/read failure.
+- file_write_chunk passes extra.signal into writeBrokerUploadChunk; final publication uses AbortSignal.any(upload.controller.signal, request signal). file_write/create_directory/move_file reject already-aborted requests before dispatch; once an atomic mutation is dispatched it is not interrupted, and a disconnect may leave the caller uncertain whether it committed.
+- HTTP server parses bounded single JSON-RPC POST messages (1 MiB), rejects malformed/batch messages, tracks active tools/call by session + request ID, caps active requests at 128, aborts on premature response close/session DELETE/server shutdown, and uses a 5-second fallback cleanup for a disconnected request whose tool callback has not started yet.
+
+Acceptance/test changes:
+- node-broker-client-cancellation-acceptance.mjs passed 6 checks.
+- node-http-broker-disconnect-acceptance.mjs passed 36 checks on the actual Local MCP HTTP server with a deliberately nonresponsive fake named pipe. It covers file_read_chunk disconnect, list_directory session DELETE, read_multiple_files disconnect, file_write_chunk final-publish disconnect, filename-search shutdown, HTTP body cap/malformed/Batch rejection and session continuity. Observed cancellation times were 1 ms, 0 ms and 2 ms for the read, batch and upload cases in the successful run.
+- node-broker-client-acceptance.mjs now includes file_read and workspace_list tool-level Broker dispatch assertions.
+- run-framed-acceptance.ps1 invokes both new cancellation tests; npm run lint syntax-checks both.
+- packages/raya-local-mcp/README.md and the 15-operation acceptance matrix were updated.
+
+Latest local validation: npm run lint PASS; npm test PASS (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security and Broker config tests); git diff --check PASS. The native client had already been rebuilt before the cancellation acceptance.
+
+Important pending step: the connected shell is not elevated, so the complete Elevated run-framed-acceptance.ps1 has not yet been rerun with the latest code. The new file_read/workspace_list tests in node-broker-client-acceptance.mjs also await that run. Fake-pipe acceptance proves the Local MCP/native-client cancellation boundary, not Broker-side service cancellation. Keep Phase 1 open and Production NO-GO. Do not commit/push or change PR state.
+
+
+## 2026-11-29 - HTTP content-search cancellation test
+
+The HTTP disconnect acceptance now starts content-mode and filename-mode `start_search` requests concurrently during Local MCP server shutdown. The real Local MCP HTTP server plus deliberately stalled disposable named pipes confirms both native clients are cancelled and their pipes close; 38 checks pass. Content-mode cancellation is exercised during Broker directory-enumeration/traversal, not after enumeration succeeds and a Broker snapshot content read is in flight. Large-scale scan-cap/deadline stress, Broker-side cancellation cleanup, production service/root-policy lifecycle and mandatory production dispatcher integration remain open. No production deployment or PR state change was made.
+## 2026-11-29 - cancellation harness correction and search stress coverage
+
+The earlier Node `net.createServer` fake named-pipe harness was not sufficient evidence: the native client connection could close before the test issued cancellation. Those earlier 36/38-check cancellation claims are superseded. Both cancellation harnesses now use .NET `NamedPipeServerStream` with `PipeTransmissionMode.Message`, matching the native client's required message-mode pipe contract.
+
+- MCP SDK cancellation-to-native-client acceptance: 7 checks passed. It verifies the native request is still live before `notifications/cancelled`, confirms the request is a `CREATE_READ_SNAPSHOT` operation, then verifies signal propagation, native pipe closure and handler settlement.
+- Local MCP HTTP disconnect acceptance: 52 checks passed. It verifies each stalled native request is still live before cancellation, including the content-search sequence `LIST_DIRECTORY` -> `CREATE_READ_SNAPSHOT` -> in-flight `READ_SNAPSHOT_CHUNK`. The fake Broker sends valid framed responses and waits for ACKs; HTTP disconnect closes the in-flight snapshot-read client, after which `CLOSE_READ_SNAPSHOT` cleanup is observed. Filename-search enumeration is separately cancelled on server shutdown. This tests the Local MCP/native-client protocol boundary, not the Broker service's internal cancellation behavior.
+- Added real-service search stress cases to `node-broker-client-acceptance.mjs`: exactly 10,000 traversed entries across five bounded directory pages, plus a 2,000-file content search intended to exercise the eight-second deadline. Added exact fixture cleanup in the native acceptance cleanup helper.
+- Native Broker build passed after cleanup-helper changes. `npm run lint`, `npm test`, `git diff --check`, the 7-check MCP cancellation suite and the 52-check HTTP suite passed.
+
+The current PowerShell host is not elevated, so the expanded full service-backed runner (including the new 10,000-entry and eight-second stress cases) has not yet been executed. Formal Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+## 2026-11-29 - superseding full Elevated acceptance with search stress results
+
+The user supplied the terminal output from the latest elevated run of `run-framed-acceptance.ps1`. Both newly added real-service search stress tests passed:
+
+- Filename search enforced the 10,000-entry traversal cap across bounded directory pages: `SEARCH_CAP_ACCEPTANCE scanned=10000 elapsedMs=308 truncated=true`.
+- Content search enforced its eight-second deadline under snapshot-read load: `SEARCH_DEADLINE_ACCEPTANCE scanned=85 elapsedMs=8080 truncated=true`.
+
+The run then passed the immutable snapshot/source-mutation test, MCP-session and exact-path binding, end-to-end MCP -> Local MCP -> native client -> Broker chunk continuation, EOF and out-of-range behavior, pre-IPC root confinement, concurrent HTTP-session isolation, cross-session snapshot rejection, HTTP DELETE quota release, forced Broker termination, startup orphan recovery, and graceful-shutdown cleanup. It ended with `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
+
+This supersedes the immediately preceding note that the scan-cap and deadline tests were pending. The eight-item isolated implementation/acceptance worklist is now complete for the tested Windows NTFS staging scope. It does not close formal Phase 1 or authorize Production: the production-equivalent service/root-policy lifecycle, mandatory production dispatcher integration, remaining operation-specific identity/race/cancellation/resource/failure-cleanup criteria, applicable non-NTFS provider coverage, and remote CI verification remain outstanding. `edit_block` remains unsupported and fail-closed. No commit, push, PR update, merge, production deployment, or real workspace ACL/owner migration was performed; PR #19 and #20 remain Draft/open/unmerged.
+## 2026-11-29 - priorities 1-4 execution and CI smoke correction
+
+Scope authorization: execute only priorities 1-4 of the eight-step Phase 1 remaining-gate plan. Do not begin priority 5 (production service lifecycle / trusted-root provisioning / mandatory production dispatcher integration) until the user explicitly authorizes it. No push, merge, PR-state change, production deployment, or real workspace ACL/owner migration.
+
+### Priority 1 - documentation reconciliation
+- Updated matrix rows 13 and 14 with the latest Elevated evidence: filename scan cap `scanned=10000 elapsedMs=308 truncated=true`; content deadline `scanned=85 elapsedMs=8080 truncated=true`.
+- Added superseding authoritative sections to the matrix, CURRENT-STATUS and PROJECT-ROADMAP; historical notes remain chronology, not current state.
+- Matrix still has 15 rows Partial/Blocked; no Production operation was promoted to Accepted.
+
+### Priority 2 - CI validation
+- Parsed `.github/workflows/ci.yml` with PyYAML BaseLoader and asserted the Windows job, PR/push triggers, 30-minute timeout, integrated acceptance step and script path. PASS.
+- `npm run lint`: PASS. `npm test`: PASS (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security and Broker config tests).
+- `npm audit`: PASS, 0 vulnerabilities.
+- `npm run verify:modular`: first attempt exposed a stale assertion in `local-mcp-stdio-consumer-smoke.mjs` (expected 47 tools while current Local MCP correctly returns 48). Updated that isolated consumer assertion to 48; direct smoke passed and full modular verification passed all four clean-install profiles, package tests and `RAYA_MODULAR_PACKAGE_ACCEPTANCE_OK`.
+- `git diff --check`: PASS.
+- Current staging HEAD is unpushed, so no remote CI run can validate this exact worktree. Existing green runs for PR #19/#20 are tied to their own recorded heads and are not evidence for this branch. Recorded GitHub results inspected: PR #19 head `62ea5715` run `46109530175` SUCCESS; PR #20 code head `0e7eed9` run `45987685452` SUCCESS; PR #20 docs head `3d1d356` run `45988189049` SUCCESS. These are historical PR-head runs, not this local staging HEAD. The integrated acceptance script requires Administrator; hosted-runner behavior is unverified until a run on this branch occurs.
+
+### Priority 3 - operation-by-operation audit
+- Reconciled all 15 matrix rows and added a row-by-row remaining-work checklist. Rows 13/14 reflect the newly passed stress tests; all remain Partial or Blocked because remaining acceptance criteria are broader than these stress cases.
+- `edit_block` remains explicitly Blocked/fail-closed. No path fallback or weaker edit contract was introduced.
+
+### Priority 4 - cross-cutting audit
+- Added a nine-gate disposition table for caller identity, root authorization, handle-relative resolution, object identity, concurrency/mutation, resource bounds, failure cleanup, protocol and verification/portability.
+- Unresolved facts retained: Broker-internal cancellation/cleanup is not proven per operation; directory enumeration is not snapshot-consistent; atomic mutation results may be indeterminate after disconnect; current host evidence is NTFS-only; current staging commit has no remote CI result.
+
+### Current state / stop boundary
+- Latest Elevated run: `SEARCH_CAP_ACCEPTANCE scanned=10000 elapsedMs=308 truncated=true`; `SEARCH_DEADLINE_ACCEPTANCE scanned=85 elapsedMs=8080 truncated=true`; `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`; `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
+- Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+- PR #19 and #20 remain open Draft/unmerged. No commit/push/merge or PR mutation.
+- Stop here. Do not start priority 5 or any production service/root-policy/dispatcher work without explicit user authorization.

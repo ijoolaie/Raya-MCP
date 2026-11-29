@@ -47,6 +47,7 @@ foreach ($path in $paths) {
 
 $artifacts = @(
   'broker-v2.exe','broker-v2.obj',
+  'mutation-ops-test.exe','mutation-ops-test.obj',
   'configure-virtual-service-account.exe','configure-virtual-service-account.obj',
   'broker-v2-security-negative.exe','broker-v2-security-negative.obj',
   'snapshot-manager.obj'

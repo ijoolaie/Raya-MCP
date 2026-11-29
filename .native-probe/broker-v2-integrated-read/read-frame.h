@@ -9,6 +9,10 @@
 #define RAYA_FRAME_HEADER_SIZE 16u
 #define RAYA_MAX_FRAME_PAYLOAD 16384u
 #define RAYA_MAX_RESPONSE_BYTES 262144u
+#define RAYA_MAX_BATCH_CONTENT_BYTES (1024u * 1024u)
+#define RAYA_MAX_BATCH_RESPONSE_BYTES (RAYA_MAX_BATCH_CONTENT_BYTES + 8u + (RAYA_MAX_BATCH_FILES * 8u))
+#define RAYA_MAX_BATCH_DATA_FRAMES 65u
+#define RAYA_MAX_BATCH_FILES 20u
 #define RAYA_MAX_DATA_FRAMES 16u
 #define RAYA_FRAME_WIRE_CAPACITY (RAYA_FRAME_HEADER_SIZE + RAYA_MAX_FRAME_PAYLOAD)
 #define RAYA_MAX_ROOT_ID_BYTES 64u
@@ -33,7 +37,11 @@ typedef enum raya_operation {
     RAYA_OPERATION_WORKSPACE_ROOTS = 6,
     RAYA_OPERATION_CREATE_READ_SNAPSHOT = 7,
     RAYA_OPERATION_READ_SNAPSHOT_CHUNK = 8,
-    RAYA_OPERATION_CLOSE_READ_SNAPSHOT = 9
+    RAYA_OPERATION_CLOSE_READ_SNAPSHOT = 9,
+    RAYA_OPERATION_READ_MULTIPLE_FILES = 10,
+    RAYA_OPERATION_FILE_WRITE = 11,
+    RAYA_OPERATION_CREATE_DIRECTORY = 12,
+    RAYA_OPERATION_MOVE_FILE = 13
 } raya_operation;
 
 typedef enum raya_error_code {
@@ -139,6 +147,7 @@ uint32_t raya_deadline_frame_budget_ms(
     uint64_t now_ms,
     uint32_t per_frame_timeout_ms);
 
+bool raya_response_tx_init_batch(raya_response_tx *tx, uint32_t total_bytes, uint32_t chunk_size);
 bool raya_response_tx_init(
     raya_response_tx *tx,
     uint32_t total_bytes,
@@ -153,6 +162,7 @@ bool raya_response_tx_accept_ack(
     const raya_frame_view *ack);
 
 void raya_response_rx_init(raya_response_rx *rx);
+bool raya_response_rx_accept_batch(raya_response_rx *rx, const raya_frame_view *frame);
 bool raya_response_rx_accept(
     raya_response_rx *rx,
     const raya_frame_view *frame);

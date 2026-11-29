@@ -13,6 +13,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include "root-registry.h"
+#include "mutation-ops.h"
+#include "relative-path.h"
 #include "snapshot-manager.h"
 
 #define SERVICE_NAME L"RayaFsBrokerV2Integrated20261128"
@@ -594,7 +596,7 @@ static BOOL read_roots_from_config(HANDLE config, HANDLE programdata, PSID servi
         if (!idn || idn > RAYA_MAX_ROOT_ID_BYTES || !leafn || leafn > 255 || !strcmp(cursor,".") || !strcmp(cursor,"..") || !strcmp(sep+1,".") || !strcmp(sep+1,"..")) goto done;
         for (size_t i=0;i<idn;++i) { unsigned char c=(unsigned char)cursor[i]; if (!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-')) goto done; }
         for (size_t i=0;i<leafn;++i) { unsigned char c=(unsigned char)sep[1+i]; if(c<0x21||c>0x7e||c=='/'||c=='\\'||c==':'||c=='|')goto done; leaf[i]=(wchar_t)c; }
-        leaf[leafn]=L'\0'; root=open_relative_directory(programdata,leaf,FILE_LIST_DIRECTORY|FILE_TRAVERSE|READ_CONTROL);
+        leaf[leafn]=L'\0'; root=open_relative_directory(programdata,leaf,FILE_LIST_DIRECTORY|FILE_TRAVERSE|FILE_ADD_FILE|FILE_ADD_SUBDIRECTORY|READ_CONTROL);
         if(root==INVALID_HANDLE_VALUE||!validate_root_dacl(root,service_sid,client_sid)){if(root!=INVALID_HANDLE_VALUE)CloseHandle(root);goto done;}
         memcpy(root_ids[count],cursor,idn); root_ids[count][idn]=0; root_configs[count].root_id=root_ids[count]; root_configs[count].root_handle=root; opened_roots[count]=root; ++count;
         if(!end)break; cursor=end+1; if(!*cursor)break;
@@ -703,8 +705,10 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
     context_started = TRUE;
     requested = request->operation == RAYA_OPERATION_READ_FILE
         ? (SIZE_T)context.file_size : (SIZE_T)context.length;
-    if (requested > MAX_PAYLOAD -
-        (request->operation == RAYA_OPERATION_READ_FILE_CHUNK ? 16u : 0u)) {
+    const DWORD envelope_bytes =
+        (request->operation == RAYA_OPERATION_READ_FILE_CHUNK ||
+         request->operation == RAYA_OPERATION_READ_FILE_TAIL) ? 16u : 0u;
+    if (requested > MAX_PAYLOAD - envelope_bytes) {
         SetLastError(ERROR_FILE_TOO_LARGE);
         goto done;
     }
@@ -713,17 +717,18 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
         !raya_request_context_read(&context, source, requested, &bytes_read) ||
         (SIZE_T)bytes_read != requested ||
         !read_from_private_snapshot(g_config_handle, g_service_sid, source, bytes_read,
-            data + (request->operation == RAYA_OPERATION_READ_FILE_CHUNK ? 16u : 0u)))
+            data + envelope_bytes))
         goto done;
-    if (request->operation == RAYA_OPERATION_READ_FILE_CHUNK) {
-        /* Chunk response v1: total file size:u64 LE, requested offset:u64 LE, bytes. */
+    if (envelope_bytes != 0) {
+        /* Read response v1: total file size:u64 LE, actual byte offset:u64 LE, bytes. */
         ULONGLONG total_size = context.file_size;
-        ULONGLONG chunk_offset = request->offset;
+        ULONGLONG returned_offset = request->operation == RAYA_OPERATION_READ_FILE_CHUNK
+            ? request->offset : context.file_size - bytes_read;
         for (unsigned i = 0; i < 8u; ++i) {
             data[i] = (BYTE)(total_size >> (i * 8u));
-            data[8u + i] = (BYTE)(chunk_offset >> (i * 8u));
+            data[8u + i] = (BYTE)(returned_offset >> (i * 8u));
         }
-        *length = bytes_read + 16u;
+        *length = bytes_read + envelope_bytes;
     } else {
         *length = bytes_read;
     }
@@ -762,6 +767,101 @@ static BOOL get_file_info_payload_from_registry(const raya_request *request, BYT
     if (info.delete_pending) flags |= 4u;
     memcpy(data + 44u, &flags, sizeof(flags));
     *length = 48u;
+    ok = TRUE;
+done:
+    if (context_started && !raya_request_context_close(&context)) ok = FALSE;
+    return ok;
+}
+
+static void batch_write_u16(BYTE *p, uint16_t value);
+static void batch_write_u32(BYTE *p, uint32_t value);
+static void write_u64_le(BYTE *buffer, ULONGLONG value);
+
+static BOOL list_directory_payload_from_registry(
+    const raya_request *request, BYTE *data, DWORD *length)
+{
+    RAYA_REQUEST_CONTEXT context;
+    DWORD count = 0;
+    DWORD cursor = 8u;
+    BOOL context_started = FALSE, ok = FALSE, truncated = FALSE;
+    BOOL restart = TRUE;
+    ZeroMemory(&context, sizeof(context));
+    if (request == NULL || data == NULL || length == NULL ||
+        request->operation != RAYA_OPERATION_LIST_DIRECTORY ||
+        request->length == 0 || request->length > 2000u) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!raya_request_context_begin(&g_root_registry, request,
+            (ULONGLONG)-1, &context)) return FALSE;
+    context_started = TRUE;
+    batch_write_u16(data, 1u);
+    batch_write_u16(data + 2u, 0u);
+    batch_write_u32(data + 4u, 0u);
+    for (DWORD page_index = 0; page_index < 2001u; ++page_index) {
+        RAYA_DIRECTORY_PAGE page;
+        ZeroMemory(&page, sizeof(page));
+        if (!raya_enumerate_directory_page(context.directory_handle,
+                1024u, restart, &page)) {
+            raya_free_directory_page(&page);
+            goto done;
+        }
+        size_t page_count = page.count;
+        restart = FALSE;
+        for (size_t i = 0; i < page.count; ++i) {
+            RAYA_DIRECTORY_ENTRY *entry = &page.entries[i];
+            size_t chars;
+            if (wcscmp(entry->name, L".") == 0 || wcscmp(entry->name, L"..") == 0)
+                continue;
+            chars = wcslen(entry->name);
+            DWORD record_bytes;
+            if (count >= request->length) {
+                truncated = TRUE;
+                break;
+            }
+            if (chars == 0 || chars > 255u) {
+                raya_free_directory_page(&page);
+                SetLastError(ERROR_INVALID_DATA);
+                goto done;
+            }
+            record_bytes = 38u + (DWORD)(chars * sizeof(wchar_t));
+            if (record_bytes > MAX_PAYLOAD - cursor) {
+                truncated = TRUE;
+                break;
+            }
+            batch_write_u16(data + cursor, (uint16_t)chars);
+            batch_write_u32(data + cursor + 2u, entry->attributes);
+            write_u64_le(data + cursor + 6u, entry->size);
+            write_u64_le(data + cursor + 14u, (ULONGLONG)entry->creation_time);
+            write_u64_le(data + cursor + 22u, (ULONGLONG)entry->last_access_time);
+            write_u64_le(data + cursor + 30u, (ULONGLONG)entry->last_write_time);
+            for (size_t j = 0; j < chars; ++j) {
+                uint16_t ch = (uint16_t)entry->name[j];
+                data[cursor + 38u + (j * 2u)] = (BYTE)ch;
+                data[cursor + 39u + (j * 2u)] = (BYTE)(ch >> 8);
+            }
+            cursor += record_bytes;
+            count++;
+        }
+        {
+            BOOL page_done = page.done;
+            raya_free_directory_page(&page);
+            if (truncated) break;
+            if (page_done) break;
+            if (page_count == 0) {
+                SetLastError(ERROR_INVALID_DATA);
+                goto done;
+            }
+        }
+        if (count >= request->length) {
+            truncated = TRUE;
+            break;
+        }
+
+    }
+    batch_write_u16(data + 2u, truncated ? 1u : 0u);
+    batch_write_u32(data + 4u, count);
+    *length = cursor;
     ok = TRUE;
 done:
     if (context_started && !raya_request_context_close(&context)) ok = FALSE;
@@ -960,12 +1060,15 @@ static BOOL send_error_frame(HANDLE pipe, uint32_t code)
         return FALSE;
     return TRUE;
 }
-static BOOL send_response_frames(HANDLE pipe, const BYTE *data, DWORD length)
+static BOOL send_response_frames_internal(HANDLE pipe, const BYTE *data, DWORD length, BOOL batch)
 {
     raya_response_tx tx;
     BYTE wire[RAYA_FRAME_WIRE_CAPACITY], incoming[RAYA_FRAME_HEADER_SIZE + 4u];
     size_t wire_length = 0;
-    if (!raya_response_tx_init(&tx, length, RAYA_MAX_FRAME_PAYLOAD)) return FALSE;
+    BOOL initialized = batch
+        ? raya_response_tx_init_batch(&tx, length, RAYA_MAX_FRAME_PAYLOAD)
+        : raya_response_tx_init(&tx, length, RAYA_MAX_FRAME_PAYLOAD);
+    if (!initialized) return FALSE;
     while (!tx.complete) {
         raya_frame_view outgoing, ack;
         DWORD chunk = 0, received = 0;
@@ -982,6 +1085,16 @@ static BOOL send_response_frames(HANDLE pipe, const BYTE *data, DWORD length)
             return FALSE;
     }
     return TRUE;
+}
+
+static BOOL send_response_frames(HANDLE pipe, const BYTE *data, DWORD length)
+{
+    return send_response_frames_internal(pipe, data, length, FALSE);
+}
+
+static BOOL send_batch_response_frames(HANDLE pipe, const BYTE *data, DWORD length)
+{
+    return send_response_frames_internal(pipe, data, length, TRUE);
 }
 static uint32_t map_request_error(DWORD error)
 {
@@ -1000,6 +1113,522 @@ static void write_u64_le(BYTE *output, ULONGLONG value)
 {
     for (unsigned i = 0; i < 8u; ++i)
         output[i] = (BYTE)(value >> (i * 8u));
+}
+
+
+typedef struct RAYA_BATCH_REQUEST {
+    char root_id[RAYA_MAX_ROOT_ID_BYTES + 1u];
+    DWORD count;
+    wchar_t *paths[RAYA_MAX_BATCH_FILES];
+} RAYA_BATCH_REQUEST;
+
+static uint16_t batch_read_u16(const BYTE *p)
+{
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t batch_read_u32(const BYTE *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+
+
+static void batch_write_u16(BYTE *p, uint16_t value)
+{
+    p[0] = (BYTE)value;
+    p[1] = (BYTE)(value >> 8);
+}
+
+static void batch_write_u32(BYTE *p, uint32_t value)
+{
+    p[0] = (BYTE)value;
+    p[1] = (BYTE)(value >> 8);
+    p[2] = (BYTE)(value >> 16);
+    p[3] = (BYTE)(value >> 24);
+}
+
+static void batch_request_destroy(RAYA_BATCH_REQUEST *batch)
+{
+    if (batch == NULL) return;
+    for (DWORD i = 0; i < RAYA_MAX_BATCH_FILES; ++i) {
+        if (batch->paths[i] != NULL) {
+            SecureZeroMemory(batch->paths[i],
+                (wcslen(batch->paths[i]) + 1u) * sizeof(wchar_t));
+            HeapFree(GetProcessHeap(), 0, batch->paths[i]);
+            batch->paths[i] = NULL;
+        }
+    }
+    SecureZeroMemory(batch, sizeof(*batch));
+}
+
+static BOOL batch_request_decode(
+    const raya_frame_view *frame,
+    RAYA_BATCH_REQUEST *batch)
+{
+    const BYTE *payload;
+    size_t position = 8u;
+    uint16_t root_length, count, reserved;
+    raya_request validation;
+    BYTE *validation_payload = NULL;
+    size_t validation_length = 0;
+    BOOL ok = FALSE;
+    if (batch == NULL) return FALSE;
+    ZeroMemory(batch, sizeof(*batch));
+    if (frame == NULL || frame->type != RAYA_FRAME_REQUEST ||
+        frame->sequence != 0 || frame->payload == NULL ||
+        frame->payload_length < 8u) return FALSE;
+    payload = frame->payload;
+    if (batch_read_u16(payload) != RAYA_OPERATION_READ_MULTIPLE_FILES)
+        return FALSE;
+    root_length = batch_read_u16(payload + 2u);
+    count = batch_read_u16(payload + 4u);
+    reserved = batch_read_u16(payload + 6u);
+    if (root_length == 0 || root_length > RAYA_MAX_ROOT_ID_BYTES ||
+        count == 0 || count > RAYA_MAX_BATCH_FILES || reserved != 0 ||
+        position + root_length > frame->payload_length) goto done;
+    validation_payload = (BYTE *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+        RAYA_MAX_FRAME_PAYLOAD);
+    if (validation_payload == NULL) goto done;
+    for (uint16_t i = 0; i < root_length; ++i) {
+        BYTE ch = payload[position + i];
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) goto done;
+        batch->root_id[i] = (char)ch;
+    }
+    batch->root_id[root_length] = '\0';
+    position += root_length;
+    batch->count = count;
+    for (DWORD i = 0; i < count; ++i) {
+        uint16_t path_chars;
+        size_t path_bytes;
+        if (position + 2u > frame->payload_length) goto done;
+        path_chars = batch_read_u16(payload + position);
+        position += 2u;
+        path_bytes = (size_t)path_chars * sizeof(wchar_t);
+        if (path_chars == 0 || path_chars > RAYA_MAX_REQUEST_PATH_CHARS ||
+            path_bytes > frame->payload_length - position) goto done;
+        batch->paths[i] = (wchar_t *)HeapAlloc(GetProcessHeap(),
+            HEAP_ZERO_MEMORY, path_bytes + sizeof(wchar_t));
+        if (batch->paths[i] == NULL) goto done;
+        for (uint16_t j = 0; j < path_chars; ++j) {
+            batch->paths[i][j] = (wchar_t)batch_read_u16(payload + position + ((size_t)j * 2u));
+            if (batch->paths[i][j] == L'\0') goto done;
+        }
+        position += path_bytes;
+        ZeroMemory(&validation, sizeof(validation));
+        validation.operation = RAYA_OPERATION_READ_FILE;
+        if (strcpy_s(validation.root_id, sizeof(validation.root_id), batch->root_id) != 0)
+            goto done;
+        memcpy(validation.relative_path, batch->paths[i], path_bytes + sizeof(wchar_t));
+        if (!raya_request_encode_payload(&validation, validation_payload,
+                RAYA_MAX_FRAME_PAYLOAD, &validation_length)) goto done;
+        SecureZeroMemory(validation_payload, RAYA_MAX_FRAME_PAYLOAD);
+    }
+    if (position != frame->payload_length) goto done;
+    ok = TRUE;
+done:
+    if (validation_payload != NULL) {
+        SecureZeroMemory(validation_payload, RAYA_MAX_FRAME_PAYLOAD);
+        HeapFree(GetProcessHeap(), 0, validation_payload);
+    }
+    if (!ok) batch_request_destroy(batch);
+    return ok;
+}
+
+static void serve_batch_request(HANDLE pipe, const RAYA_BATCH_REQUEST *batch)
+{
+    BYTE *response = NULL;
+    BYTE *file_data = NULL;
+    DWORD response_length = 8u, total_bytes = 0;
+    if (batch == NULL || batch->count == 0 || batch->count > RAYA_MAX_BATCH_FILES)
+        return;
+    response = (BYTE *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+        RAYA_MAX_BATCH_RESPONSE_BYTES);
+    if (response == NULL) {
+        (void)send_error_frame(pipe, RAYA_ERROR_RESOURCE_LIMIT);
+        return;
+    }
+    file_data = (BYTE *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, MAX_PAYLOAD);
+    if (file_data == NULL) {
+        HeapFree(GetProcessHeap(), 0, response);
+        (void)send_error_frame(pipe, RAYA_ERROR_RESOURCE_LIMIT);
+        return;
+    }
+    batch_write_u16(response, (uint16_t)batch->count);
+    batch_write_u16(response + 2u, 0);
+    batch_write_u32(response + 4u, 0);
+    for (DWORD i = 0; i < batch->count; ++i) {
+        raya_request request;
+        DWORD file_length = 0;
+        uint32_t status = 0;
+        ZeroMemory(&request, sizeof(request));
+        request.operation = RAYA_OPERATION_READ_FILE;
+        if (strcpy_s(request.root_id, sizeof(request.root_id), batch->root_id) != 0 ||
+            wcsncpy_s(request.relative_path, ARRAYSIZE(request.relative_path),
+                batch->paths[i], _TRUNCATE) != 0) {
+            status = RAYA_ERROR_BAD_REQUEST;
+        } else if (!read_payload_from_registry(&request, file_data, &file_length)) {
+            status = map_request_error(GetLastError());
+        } else if (file_length > RAYA_MAX_BATCH_CONTENT_BYTES - total_bytes ||
+            response_length + 8u + file_length > RAYA_MAX_BATCH_RESPONSE_BYTES) {
+            status = RAYA_ERROR_RESOURCE_LIMIT;
+            file_length = 0;
+        }
+        batch_write_u32(response + response_length, status);
+        batch_write_u32(response + response_length + 4u, status == 0 ? file_length : 0u);
+        response_length += 8u;
+        if (status == 0) {
+            if (file_length != 0) memcpy(response + response_length, file_data, file_length);
+            response_length += file_length;
+            total_bytes += file_length;
+        }
+        SecureZeroMemory(file_data, MAX_PAYLOAD);
+    }
+    batch_write_u32(response + 4u, total_bytes);
+    (void)send_batch_response_frames(pipe, response, response_length);
+    SecureZeroMemory(response, response_length);
+    HeapFree(GetProcessHeap(), 0, response);
+    SecureZeroMemory(file_data, MAX_PAYLOAD);
+    HeapFree(GetProcessHeap(), 0, file_data);
+}
+static BOOL mutation_decode_root_path(
+    const BYTE *payload, size_t payload_length, size_t *position,
+    uint16_t root_length, uint16_t path_chars,
+    char root_id[RAYA_MAX_ROOT_ID_BYTES + 1u], wchar_t **path_out)
+{
+    size_t path_bytes = (size_t)path_chars * sizeof(wchar_t);
+    wchar_t *path = NULL;
+    if (payload == NULL || position == NULL || path_out == NULL ||
+        root_length == 0 || root_length > RAYA_MAX_ROOT_ID_BYTES ||
+        path_chars == 0 || path_chars > RAYA_MAX_REQUEST_PATH_CHARS ||
+        *position > payload_length ||
+        (size_t)root_length + path_bytes > payload_length - *position)
+        return FALSE;
+    for (uint16_t i = 0; i < root_length; ++i) {
+        BYTE ch = payload[*position + i];
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'))
+            return FALSE;
+        root_id[i] = (char)ch;
+    }
+    root_id[root_length] = '\0';
+    *position += root_length;
+    path = (wchar_t *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+        path_bytes + sizeof(wchar_t));
+    if (path == NULL) return FALSE;
+    for (uint16_t i = 0; i < path_chars; ++i) {
+        path[i] = (wchar_t)batch_read_u16(payload + *position + ((size_t)i * 2u));
+        if (path[i] == L'\0') {
+            HeapFree(GetProcessHeap(), 0, path);
+            return FALSE;
+        }
+    }
+    *position += path_bytes;
+    *path_out = path;
+    return TRUE;
+}
+
+static BOOL mutation_split_path(
+    const wchar_t *path, wchar_t parent_path[RAYA_MAX_REQUEST_PATH_CHARS + 1u],
+    wchar_t leaf[256])
+{
+    size_t length = wcslen(path), leaf_start = 0, parent_length, leaf_length;
+    size_t components = 0;
+    if (!raya_validate_relative_path(path, &components) || components == 0)
+        return FALSE;
+    for (size_t i = length; i > 0; --i) {
+        if (path[i - 1] == L'\\') {
+            leaf_start = i;
+            break;
+        }
+    }
+    parent_length = leaf_start == 0 ? 0 : leaf_start - 1;
+    leaf_length = length - leaf_start;
+    if (leaf_length == 0 || leaf_length > 255) return FALSE;
+    if (parent_length != 0)
+        memcpy(parent_path, path, parent_length * sizeof(wchar_t));
+    parent_path[parent_length] = L'\0';
+    memcpy(leaf, path + leaf_start, leaf_length * sizeof(wchar_t));
+    leaf[leaf_length] = L'\0';
+    return TRUE;
+}
+
+static void serve_file_write_request(HANDLE pipe, const raya_frame_view *frame)
+{
+    const BYTE *payload = frame != NULL ? frame->payload : NULL;
+    char root_id[RAYA_MAX_ROOT_ID_BYTES + 1u] = { 0 };
+    wchar_t *relative_path = NULL;
+    wchar_t parent_path[RAYA_MAX_REQUEST_PATH_CHARS + 1u] = { 0 };
+    wchar_t leaf[256] = { 0 };
+    HANDLE root = NULL, parent = NULL;
+    RAYA_HANDLE_CHAIN parent_chain = { 0 };
+    BYTE *content = NULL;
+    size_t position = 12u;
+    uint16_t root_length, path_chars, flags;
+    uint32_t content_length = 0;
+    DWORD created_parents = 0, existing_parents = 0;
+    BOOL committed = FALSE, parent_committed = FALSE;
+    BOOL root_acquired = FALSE, ok = FALSE;
+    BYTE response[12] = { 0 };
+    BYTE wire[RAYA_FRAME_WIRE_CAPACITY];
+    raya_frame_view incoming;
+    uint32_t received_total = 0, expected_sequence = 1u;
+    DWORD request_error = ERROR_INVALID_DATA;
+    ULONGLONG request_started = GetTickCount64();
+
+    if (frame == NULL || payload == NULL || frame->payload_length < 12u ||
+        batch_read_u16(payload) != RAYA_OPERATION_FILE_WRITE) goto done;
+    root_length = batch_read_u16(payload + 2u);
+    path_chars = batch_read_u16(payload + 4u);
+    flags = batch_read_u16(payload + 6u);
+    content_length = batch_read_u32(payload + 8u);
+    if (flags != 0 || content_length > 32u * 1024u * 1024u ||
+        !mutation_decode_root_path(payload, frame->payload_length, &position,
+            root_length, path_chars, root_id, &relative_path) ||
+        position != frame->payload_length) goto done;
+
+    content = (BYTE *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+        content_length != 0 ? content_length : 1u);
+    if (content == NULL) {
+        request_error = ERROR_OUTOFMEMORY;
+        goto done;
+    }
+    while (received_total < content_length) {
+        DWORD remaining = content_length - received_total;
+        if (GetTickCount64() - request_started > 120000u) {
+            request_error = ERROR_TIMEOUT;
+            goto done;
+        }
+        if (!read_decoded_frame(pipe, wire, sizeof(wire), &incoming) ||
+            incoming.type != RAYA_FRAME_DATA ||
+            incoming.sequence != expected_sequence ||
+            incoming.payload_length == 0 ||
+            incoming.payload_length > remaining) {
+            request_error = ERROR_INVALID_DATA;
+            goto done;
+        }
+        memcpy(content + received_total, incoming.payload, incoming.payload_length);
+        received_total += incoming.payload_length;
+        ++expected_sequence;
+    }
+    if (GetTickCount64() - request_started > 120000u) {
+        request_error = ERROR_TIMEOUT;
+        goto done;
+    }
+    if (!read_decoded_frame(pipe, wire, sizeof(wire), &incoming) ||
+        incoming.type != RAYA_FRAME_END ||
+        incoming.sequence != expected_sequence || incoming.payload_length != 4u ||
+        batch_read_u32(incoming.payload) != content_length) {
+        request_error = ERROR_INVALID_DATA;
+        goto done;
+    }
+
+    if (!raya_validate_relative_path(relative_path, NULL) ||
+        !mutation_split_path(relative_path, parent_path, leaf)) {
+        request_error = ERROR_INVALID_NAME;
+        goto done;
+    }
+    if (!raya_root_registry_acquire_root(&g_root_registry, root_id, &root)) {
+        request_error = GetLastError();
+        goto done;
+    }
+    root_acquired = TRUE;
+    if (parent_path[0] != L'\0') {
+        if (!raya_create_directory_path_relative(root, parent_path, TRUE,
+                &created_parents, &existing_parents, &committed)) {
+            request_error = GetLastError();
+            parent_committed = committed;
+            goto done;
+        }
+        parent_committed = committed;
+        committed = FALSE;
+        if (!raya_open_directory_chain(root, parent_path, &parent_chain)) {
+            request_error = GetLastError();
+            goto done;
+        }
+        parent = parent_chain.handles[parent_chain.count - 1u];
+    } else {
+        parent = root;
+    }
+
+    ok = raya_publish_file_exclusive(root, parent, leaf, content, content_length, &committed);
+    request_error = ok ? ERROR_SUCCESS : GetLastError();
+
+done:
+    if (!ok && committed) {
+        batch_write_u32(response, 1u); /* File is published; HANDLE cleanup/status failed. */
+        batch_write_u32(response + 4u, content_length);
+        batch_write_u32(response + 8u, created_parents);
+        (void)send_response_frames(pipe, response, sizeof(response));
+    } else if (!ok && parent_committed) {
+        batch_write_u32(response, 2u); /* Parent directories committed; file was not published. */
+        batch_write_u32(response + 4u, 0u);
+        batch_write_u32(response + 8u, created_parents);
+        (void)send_response_frames(pipe, response, sizeof(response));
+    } else if (ok) {
+        batch_write_u32(response, 0u);
+        batch_write_u32(response + 4u, content_length);
+        batch_write_u32(response + 8u, created_parents);
+        (void)send_response_frames(pipe, response, sizeof(response));
+    } else {
+        (void)send_error_frame(pipe, map_request_error(request_error));
+    }
+
+    if (content != NULL) {
+        SecureZeroMemory(content, content_length);
+        HeapFree(GetProcessHeap(), 0, content);
+    }
+    raya_close_handle_chain(&parent_chain);
+    if (root_acquired) raya_root_registry_release_root(&g_root_registry);
+    if (relative_path != NULL) {
+        SecureZeroMemory(relative_path, (wcslen(relative_path) + 1u) * sizeof(wchar_t));
+        HeapFree(GetProcessHeap(), 0, relative_path);
+    }
+}
+
+static void serve_create_directory_request(HANDLE pipe, const raya_frame_view *frame)
+{
+    const BYTE *payload = frame->payload;
+    char root_id[RAYA_MAX_ROOT_ID_BYTES + 1u] = { 0 };
+    wchar_t *relative_path = NULL;
+    size_t position = 8u;
+    uint16_t root_length, path_chars, flags;
+    HANDLE root = NULL;
+    BOOL root_acquired = FALSE, committed = FALSE, ok = FALSE;
+    DWORD created = 0, existing = 0, error = ERROR_INVALID_DATA;
+    BYTE response[12] = { 0 };
+    if (frame == NULL || frame->payload_length < 8u ||
+        batch_read_u16(payload) != RAYA_OPERATION_CREATE_DIRECTORY) goto done;
+    root_length = batch_read_u16(payload + 2u);
+    path_chars = batch_read_u16(payload + 4u);
+    flags = batch_read_u16(payload + 6u);
+    if ((flags & ~1u) != 0 ||
+        !mutation_decode_root_path(payload, frame->payload_length, &position,
+            root_length, path_chars, root_id, &relative_path) ||
+        position != frame->payload_length ||
+        !raya_root_registry_acquire_root(&g_root_registry, root_id, &root))
+        goto done;
+    root_acquired = TRUE;
+    ok = raya_create_directory_path_relative(root, relative_path,
+        (flags & 1u) != 0, &created, &existing, &committed);
+    error = ok ? ERROR_SUCCESS : GetLastError();
+done:
+    if (ok || committed) {
+        batch_write_u32(response, ok ? 0u : 1u);
+        batch_write_u32(response + 4u, created);
+        batch_write_u32(response + 8u, existing);
+        (void)send_response_frames(pipe, response, sizeof(response));
+    } else {
+        (void)send_error_frame(pipe, map_request_error(error));
+    }
+    if (root_acquired) raya_root_registry_release_root(&g_root_registry);
+    if (relative_path != NULL) HeapFree(GetProcessHeap(), 0, relative_path);
+}
+
+static void serve_move_file_request(HANDLE pipe, const raya_frame_view *frame)
+{
+    const BYTE *payload = frame->payload;
+    char root_id[RAYA_MAX_ROOT_ID_BYTES + 1u] = { 0 };
+    wchar_t *source_path = NULL, *destination_path = NULL;
+    wchar_t source_parent_path[RAYA_MAX_REQUEST_PATH_CHARS + 1u] = { 0 };
+    wchar_t destination_parent_path[RAYA_MAX_REQUEST_PATH_CHARS + 1u] = { 0 };
+    wchar_t source_leaf[256] = { 0 }, destination_leaf[256] = { 0 };
+    HANDLE root = NULL, source_parent = NULL, destination_parent = NULL;
+    RAYA_HANDLE_CHAIN source_chain = { 0 }, destination_chain = { 0 };
+    size_t position = 10u;
+    uint16_t root_length, source_chars, destination_chars, reserved;
+    BOOL root_acquired = FALSE, committed = FALSE, ok = FALSE;
+    DWORD error = ERROR_INVALID_DATA;
+    BYTE response[4] = { 0 };
+    if (frame == NULL || frame->payload_length < 10u ||
+        batch_read_u16(payload) != RAYA_OPERATION_MOVE_FILE) goto done;
+    root_length = batch_read_u16(payload + 2u);
+    source_chars = batch_read_u16(payload + 4u);
+    destination_chars = batch_read_u16(payload + 6u);
+    reserved = batch_read_u16(payload + 8u);
+    if (reserved != 0 || root_length == 0 || root_length > RAYA_MAX_ROOT_ID_BYTES ||
+        source_chars == 0 || destination_chars == 0 ||
+        source_chars > RAYA_MAX_REQUEST_PATH_CHARS ||
+        destination_chars > RAYA_MAX_REQUEST_PATH_CHARS ||
+        position + root_length + ((size_t)source_chars + destination_chars) * 2u !=
+            frame->payload_length) goto done;
+    for (uint16_t i = 0; i < root_length; ++i) {
+        BYTE ch = payload[position + i];
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) goto done;
+        root_id[i] = (char)ch;
+    }
+    root_id[root_length] = '\0';
+    position += root_length;
+    source_path = (wchar_t *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+        ((size_t)source_chars + 1u) * sizeof(wchar_t));
+    destination_path = (wchar_t *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+        ((size_t)destination_chars + 1u) * sizeof(wchar_t));
+    if (source_path == NULL || destination_path == NULL) {
+        error = ERROR_OUTOFMEMORY;
+        goto done;
+    }
+    for (uint16_t i = 0; i < source_chars; ++i) {
+        source_path[i] = (wchar_t)batch_read_u16(payload + position + ((size_t)i * 2u));
+        if (source_path[i] == L'\0') goto done;
+    }
+    position += (size_t)source_chars * 2u;
+    for (uint16_t i = 0; i < destination_chars; ++i) {
+        destination_path[i] = (wchar_t)batch_read_u16(payload + position + ((size_t)i * 2u));
+        if (destination_path[i] == L'\0') goto done;
+    }
+    if (!mutation_split_path(source_path, source_parent_path, source_leaf) ||
+        !mutation_split_path(destination_path, destination_parent_path, destination_leaf) ||
+        !raya_root_registry_acquire_root(&g_root_registry, root_id, &root))
+        goto done;
+    root_acquired = TRUE;
+    if (source_parent_path[0] != L'\0') {
+        if (!raya_open_directory_chain(root, source_parent_path, &source_chain)) goto done;
+        source_parent = source_chain.handles[source_chain.count - 1u];
+    } else source_parent = root;
+    if (destination_parent_path[0] != L'\0') {
+        if (!raya_open_directory_chain(root, destination_parent_path, &destination_chain)) goto done;
+        destination_parent = destination_chain.handles[destination_chain.count - 1u];
+    } else destination_parent = root;
+    ok = raya_move_file_relative(source_parent, source_leaf,
+        destination_parent, destination_leaf, &committed);
+    error = ok ? ERROR_SUCCESS : GetLastError();
+done:
+    if (ok || committed) {
+        batch_write_u32(response, ok ? 0u : 1u);
+        (void)send_response_frames(pipe, response, sizeof(response));
+    } else {
+        (void)send_error_frame(pipe, map_request_error(error));
+    }
+    raya_close_handle_chain(&source_chain);
+    raya_close_handle_chain(&destination_chain);
+    if (root_acquired) raya_root_registry_release_root(&g_root_registry);
+    if (source_path != NULL) HeapFree(GetProcessHeap(), 0, source_path);
+    if (destination_path != NULL) HeapFree(GetProcessHeap(), 0, destination_path);
+}
+
+static void serve_mutation_request(HANDLE pipe, const raya_frame_view *frame)
+{
+    if (frame == NULL || frame->payload == NULL || frame->payload_length < 2u) {
+        (void)send_error_frame(pipe, RAYA_ERROR_BAD_REQUEST);
+        return;
+    }
+    switch (batch_read_u16(frame->payload)) {
+    case RAYA_OPERATION_FILE_WRITE:
+        serve_file_write_request(pipe, frame);
+        break;
+    case RAYA_OPERATION_CREATE_DIRECTORY:
+        serve_create_directory_request(pipe, frame);
+        break;
+    case RAYA_OPERATION_MOVE_FILE:
+        serve_move_file_request(pipe, frame);
+        break;
+    default:
+        (void)send_error_frame(pipe, RAYA_ERROR_UNSUPPORTED_OPERATION);
+        break;
+    }
 }
 
 static BOOL create_read_snapshot_payload(
@@ -1083,13 +1712,33 @@ static void serve_one(HANDLE pipe, PSID expected, DWORD session)
     raya_request request;
     BYTE data[MAX_PAYLOAD];
     DWORD length = 0, request_error;
-    if (!read_decoded_frame(pipe, wire, sizeof(wire), &frame) ||
-        !raya_request_decode_frame(&frame, &request)) {
+    if (!read_decoded_frame(pipe, wire, sizeof(wire), &frame)) {
         (void)send_error_frame(pipe, RAYA_ERROR_BAD_REQUEST);
         return;
     }
     if (!authenticate_client(pipe, expected, session)) {
         (void)send_error_frame(pipe, RAYA_ERROR_ACCESS_DENIED);
+        return;
+    }
+    if (frame.payload != NULL && frame.payload_length >= 2u &&
+        batch_read_u16(frame.payload) == RAYA_OPERATION_READ_MULTIPLE_FILES) {
+        RAYA_BATCH_REQUEST batch;
+        if (!batch_request_decode(&frame, &batch)) {
+            (void)send_error_frame(pipe, RAYA_ERROR_BAD_REQUEST);
+            return;
+        }
+        serve_batch_request(pipe, &batch);
+        batch_request_destroy(&batch);
+        return;
+    }
+    if (frame.payload != NULL && frame.payload_length >= 2u &&
+        batch_read_u16(frame.payload) >= RAYA_OPERATION_FILE_WRITE &&
+        batch_read_u16(frame.payload) <= RAYA_OPERATION_MOVE_FILE) {
+        serve_mutation_request(pipe, &frame);
+        return;
+    }
+    if (!raya_request_decode_frame(&frame, &request)) {
+        (void)send_error_frame(pipe, RAYA_ERROR_BAD_REQUEST);
         return;
     }
     if (request.operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT) {
@@ -1130,7 +1779,13 @@ static void serve_one(HANDLE pipe, PSID expected, DWORD session)
         (void)send_response_frames(pipe, roots, (DWORD)roots_length);
         return;
     }
-    if (request.operation == RAYA_OPERATION_GET_FILE_INFO) {
+    if (request.operation == RAYA_OPERATION_LIST_DIRECTORY) {
+        if (!list_directory_payload_from_registry(&request, data, &length)) {
+            request_error = GetLastError();
+            (void)send_error_frame(pipe, map_request_error(request_error));
+            return;
+        }
+    } else if (request.operation == RAYA_OPERATION_GET_FILE_INFO) {
         if (!get_file_info_payload_from_registry(&request, data, &length)) {
             request_error = GetLastError();
             (void)send_error_frame(pipe, map_request_error(request_error));
@@ -1157,6 +1812,33 @@ static void WINAPI control(DWORD c){
         if(g_service_thread)CancelSynchronousIo(g_service_thread);
     }
 }
+static BOOL cleanup_mutation_orphans_all_roots(PSID service_sid)
+{
+    if (service_sid == NULL || !IsValidSid(service_sid) ||
+        !g_root_registry.initialized) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    for (size_t i = 0; i < g_root_registry.count; ++i) {
+        HANDLE root = NULL;
+        DWORD removed = 0;
+        BOOL ok;
+        if (!raya_root_registry_acquire_root(&g_root_registry,
+                g_root_registry.entries[i].root_id, &root)) return FALSE;
+        ok = raya_cleanup_orphan_mutation_files(root, service_sid, &removed);
+        raya_root_registry_release_root(&g_root_registry);
+        if (!ok) {
+            err(L"cleanup orphan mutation files", GetLastError());
+            return FALSE;
+        }
+        if (removed != 0) {
+            wprintf(L"Recovered %lu orphan mutation staging file(s) for root %S\n",
+                (unsigned long)removed, g_root_registry.entries[i].root_id);
+        }
+    }
+    return TRUE;
+}
+
 static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     (void)argc;(void)argv;g_status_handle=RegisterServiceCtrlHandlerW(SERVICE_NAME,control);if(!g_status_handle)return;
     if(!DuplicateHandle(GetCurrentProcess(),GetCurrentThread(),GetCurrentProcess(),&g_service_thread,THREAD_TERMINATE,FALSE,0))return;
@@ -1180,6 +1862,7 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     }
     if (!raya_snapshot_manager_init(&g_snapshot_manager, g_config_handle, svc))
         goto failed;
+    if (!cleanup_mutation_orphans_all_roots(svc)) goto failed;
     g_root_handle=opened_roots[0];
     for(size_t i=1;i<configured_root_count;++i)CloseHandle(opened_roots[i]);
     LPWSTR svctext=NULL;LPWSTR usertext=NULL;
@@ -1204,6 +1887,7 @@ static void WINAPI service_main(DWORD argc,LPWSTR *argv){
     if(pipe!=INVALID_HANDLE_VALUE)CloseHandle(pipe);pipe=INVALID_HANDLE_VALUE;
     if (g_snapshot_manager.initialized && !raya_snapshot_manager_shutdown(&g_snapshot_manager))
         err(L"shutdown snapshot manager", GetLastError());
+    if(g_root_registry.initialized && !cleanup_mutation_orphans_all_roots(svc))err(L"cleanup mutation staging on shutdown",GetLastError());
     if(g_root_registry.initialized && !raya_root_registry_close(&g_root_registry))err(L"close root registry",GetLastError());
     if(g_stop_event)CloseHandle(g_stop_event);g_stop_event=NULL;
     if(g_service_thread)CloseHandle(g_service_thread);g_service_thread=NULL;
@@ -1214,28 +1898,205 @@ failed:
     if(pipe!=INVALID_HANDLE_VALUE)CloseHandle(pipe);
     if (g_snapshot_manager.initialized && !raya_snapshot_manager_shutdown(&g_snapshot_manager))
         err(L"shutdown snapshot manager after startup failure", GetLastError());
+    if(g_root_registry.initialized && !cleanup_mutation_orphans_all_roots(svc))err(L"cleanup mutation staging on shutdown",GetLastError());
     if(g_root_registry.initialized && !raya_root_registry_close(&g_root_registry))err(L"close root registry after startup failure",GetLastError());
     g_service_sid=NULL;if(psd)LocalFree(psd);if(expected)LocalFree(expected);if(svc)LocalFree(svc);
     if(g_root_handle!=INVALID_HANDLE_VALUE)CloseHandle(g_root_handle);g_root_handle=INVALID_HANDLE_VALUE;if(g_config_handle!=INVALID_HANDLE_VALUE)CloseHandle(g_config_handle);g_config_handle=INVALID_HANDLE_VALUE;if(g_programdata_handle!=INVALID_HANDLE_VALUE)CloseHandle(g_programdata_handle);g_programdata_handle=INVALID_HANDLE_VALUE;
     if(g_service_thread)CloseHandle(g_service_thread);g_service_thread=NULL;
     g_status.dwWin32ExitCode=GetLastError();g_status.dwCurrentState=SERVICE_STOPPED;SetServiceStatus(g_status_handle,&g_status);
 }
-static BOOL cleanup_one(const wchar_t *path,BOOL dir,PSID user){
+static BOOL cleanup_set_access(const wchar_t *path,PSID user){
     DWORD e=SetNamedSecurityInfoW((LPWSTR)path,SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION,user,NULL,NULL,NULL);
-    if(e!=ERROR_SUCCESS){err(L"cleanup owner",e);return FALSE;}
+    if(e!=ERROR_SUCCESS){wprintf(L"cleanup failed owner: %ls\\n",path);err(L"cleanup owner",e);return FALSE;}
     DWORD z=sizeof(ACL)+(DWORD)sizeof(ACCESS_ALLOWED_ACE)+GetLengthSid(user)-sizeof(DWORD);
-    PACL a=(PACL)LocalAlloc(LMEM_FIXED,z);if(!a||!InitializeAcl(a,z,ACL_REVISION)||!AddAccessAllowedAce(a,ACL_REVISION,FILE_ALL_ACCESS,user)){if(a)LocalFree(a);return FALSE;}
-    e=SetNamedSecurityInfoW((LPWSTR)path,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,NULL,NULL,a,NULL);LocalFree(a);
-    if(e!=ERROR_SUCCESS)return FALSE;
-    return dir?RemoveDirectoryW(path):DeleteFileW(path);
+    PACL a=(PACL)LocalAlloc(LMEM_FIXED,z);
+    if(!a||!InitializeAcl(a,z,ACL_REVISION)||!AddAccessAllowedAce(a,ACL_REVISION,FILE_ALL_ACCESS,user)){
+        if(a)LocalFree(a);wprintf(L"cleanup failed ACL allocation: %ls\\n",path);return FALSE;
+    }
+    e=SetNamedSecurityInfoW((LPWSTR)path,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,NULL,NULL,a,NULL);
+    LocalFree(a);
+    if(e!=ERROR_SUCCESS){wprintf(L"cleanup failed DACL: %ls\\n",path);err(L"cleanup DACL",e);return FALSE;}
+    return TRUE;
 }
-static BOOL cleanup_fixture(void){
+static BOOL cleanup_one(const wchar_t *path,BOOL dir,PSID user){
+    if(!cleanup_set_access(path,user))return FALSE;
+    BOOL removed=dir?RemoveDirectoryW(path):DeleteFileW(path);
+    if(!removed){wprintf(L"cleanup failed remove: %ls\\n",path);err(L"cleanup remove",GetLastError());return FALSE;}
+    return TRUE;
+}
+/* Only remove the known private snapshot layout. Never recurse through
+   directories or reparse points found inside a snapshot directory. */
+static BOOL cleanup_snapshot_directory(const wchar_t *path,PSID user){
+    wchar_t pattern[MAX_PATH],child[MAX_PATH];
+    WIN32_FIND_DATAW data;HANDLE find=INVALID_HANDLE_VALUE;BOOL ok=FALSE;
+    if(!cleanup_set_access(path,user))return FALSE;
+    if(swprintf_s(pattern,ARRAYSIZE(pattern),L"%ls\\*",path)<0)goto done;
+    find=FindFirstFileW(pattern,&data);
+    if(find==INVALID_HANDLE_VALUE){err(L"cleanup enumerate snapshot directory",GetLastError());goto done;}
+    do{
+        if(wcscmp(data.cFileName,L".")==0||wcscmp(data.cFileName,L"..")==0)continue;
+        if((data.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))!=0 ||
+           wcsncmp(data.cFileName,L"snapshot-",9)!=0 ||
+           wcslen(data.cFileName)!=9+32+4 ||
+           _wcsicmp(data.cFileName+wcslen(data.cFileName)-4,L".bin")!=0){
+            wprintf(L"cleanup refused unexpected snapshot entry: %ls\\n",data.cFileName);goto done;
+        }
+        for(size_t i=9;i<9+32;i++){
+            wchar_t c=data.cFileName[i];
+            if(!((c>=L'0'&&c<=L'9')||(c>=L'a'&&c<=L'f')||(c>=L'A'&&c<=L'F'))){
+                wprintf(L"cleanup refused invalid snapshot filename: %ls\\n",data.cFileName);goto done;
+            }
+        }
+        if(swprintf_s(child,ARRAYSIZE(child),L"%ls\\%ls",path,data.cFileName)<0)goto done;
+        if(!cleanup_one(child,FALSE,user))goto done;
+    }while(FindNextFileW(find,&data));
+    if(GetLastError()!=ERROR_NO_MORE_FILES){err(L"cleanup enumerate snapshot entries",GetLastError());goto done;}
+    if(!FindClose(find)){find=INVALID_HANDLE_VALUE;err(L"cleanup close snapshot enumeration",GetLastError());goto done;}
+    find=INVALID_HANDLE_VALUE;
+    if(!RemoveDirectoryW(path)){err(L"cleanup remove snapshot directory",GetLastError());goto done;}
+    ok=TRUE;
+done:
+    if(find!=INVALID_HANDLE_VALUE)FindClose(find);
+    return ok;
+}
+static BOOL cleanup_snapshot_directories(PSID user){
+    wchar_t pattern[MAX_PATH],path[MAX_PATH];WIN32_FIND_DATAW data;
+    HANDLE find=INVALID_HANDLE_VALUE;BOOL ok=FALSE;
+    if(swprintf_s(pattern,ARRAYSIZE(pattern),L"%ls\\read-snapshots-*",CONFIG_PATH)<0)return FALSE;
+    find=FindFirstFileW(pattern,&data);
+    if(find==INVALID_HANDLE_VALUE){
+        DWORD e=GetLastError();
+        if(e==ERROR_FILE_NOT_FOUND||e==ERROR_PATH_NOT_FOUND)return TRUE;
+        err(L"cleanup find snapshot directories",e);return FALSE;
+    }
+    do{
+        if((data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)==0 ||
+           (data.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)!=0 ||
+           wcslen(data.cFileName)!=15+32 ||
+           wcsncmp(data.cFileName,L"read-snapshots-",15)!=0){
+            wprintf(L"cleanup refused unexpected config entry: %ls\\n",data.cFileName);goto done;
+        }
+        for(size_t i=15;i<15+32;i++){
+            wchar_t c=data.cFileName[i];
+            if(!((c>=L'0'&&c<=L'9')||(c>=L'a'&&c<=L'f')||(c>=L'A'&&c<=L'F'))){
+                wprintf(L"cleanup refused invalid snapshot directory name: %ls\\n",data.cFileName);goto done;
+            }
+        }
+        if(swprintf_s(path,ARRAYSIZE(path),L"%ls\\%ls",CONFIG_PATH,data.cFileName)<0)goto done;
+        if(!cleanup_snapshot_directory(path,user))goto done;
+    }while(FindNextFileW(find,&data));
+    if(GetLastError()!=ERROR_NO_MORE_FILES){err(L"cleanup enumerate snapshot directories",GetLastError());goto done;}
+    ok=TRUE;
+done:
+    if(find!=INVALID_HANDLE_VALUE)FindClose(find);
+    return ok;
+}
+/* Remove only the two fixed disposable acceptance trees. Never follow reparse
+   points; enforce a depth bound and delete entries one at a time. */
+static BOOL cleanup_known_test_tree(const wchar_t *path, PSID user, unsigned depth)
+{
+    DWORD attrs = GetFileAttributesW(path);
+    wchar_t pattern[MAX_PATH], child[MAX_PATH];
+    WIN32_FIND_DATAW data;
+    HANDLE find = INVALID_HANDLE_VALUE;
+    BOOL ok = FALSE;
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        DWORD e = GetLastError();
+        return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
+    }
+    if (depth > 12u || (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
+    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0)
+        return cleanup_one(path, FALSE, user);
+    if (!cleanup_set_access(path, user) ||
+        swprintf_s(pattern, ARRAYSIZE(pattern), L"%ls\\*", path) < 0)
+        return FALSE;
+    find = FindFirstFileW(pattern, &data);
+    if (find == INVALID_HANDLE_VALUE) {
+        DWORD e = GetLastError();
+        if (e == ERROR_FILE_NOT_FOUND) return cleanup_one(path, TRUE, user);
+        SetLastError(e);
+        return FALSE;
+    }
+    do {
+        if (wcscmp(data.cFileName, L".") == 0 ||
+            wcscmp(data.cFileName, L"..") == 0)
+            continue;
+        if (swprintf_s(child, ARRAYSIZE(child), L"%ls\\%ls", path,
+                data.cFileName) < 0)
+            goto done;
+        if (!cleanup_known_test_tree(child, user, depth + 1u))
+            goto done;
+    } while (FindNextFileW(find, &data));
+    if (GetLastError() != ERROR_NO_MORE_FILES)
+        goto done;
+    if (!FindClose(find)) { find = INVALID_HANDLE_VALUE; goto done; }
+    find = INVALID_HANDLE_VALUE;
+    ok = cleanup_one(path, TRUE, user);
+done:
+    if (find != INVALID_HANDLE_VALUE) FindClose(find);
+    return ok;
+}static BOOL cleanup_fixture(void){
     HANDLE t=NULL;PSID user=NULL;DWORD s=0;BOOL ok=FALSE;
-    if(!current_user(&user,&s)||!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&t)||!set_privilege(t,SE_RESTORE_NAME))goto done;
+    if(!current_user(&user,&s)){wprintf(L"cleanup init failed: current_user\\n");err(L"cleanup current_user",GetLastError());goto done;}
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&t)){wprintf(L"cleanup init failed: OpenProcessToken\\n");err(L"cleanup OpenProcessToken",GetLastError());goto done;}
+    if(!set_privilege(t,SE_RESTORE_NAME)){wprintf(L"cleanup init failed: enable SeRestorePrivilege\\n");err(L"cleanup SeRestorePrivilege",GetLastError());goto done;}
     if(GetFileAttributesW(ROOTS_POLICY_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOTS_POLICY_PATH,FALSE,user))goto done;
     if(GetFileAttributesW(POLICY_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(POLICY_PATH,FALSE,user))goto done;
-    if(GetFileAttributesW(CONFIG_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(CONFIG_PATH,TRUE,user))goto done;
+    if(GetFileAttributesW(CONFIG_PATH)!=INVALID_FILE_ATTRIBUTES){
+        if(!cleanup_snapshot_directories(user))goto done;
+        if(!cleanup_one(CONFIG_PATH,TRUE,user))goto done;
+    }
     if(GetFileAttributesW(PAYLOAD_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(PAYLOAD_PATH,FALSE,user))goto done;
+    if(!cleanup_known_test_tree(ROOT_PATH L"\\broker-mutation-acceptance",user,0u))goto done;
+    if(!cleanup_known_test_tree(ROOT_PATH L"\\mcp-mutation-acceptance",user,0u))goto done;
+    if(!cleanup_known_test_tree(ROOT_PATH L"\\search-cap-acceptance",user,0u))goto done;
+    if(!cleanup_known_test_tree(ROOT_PATH L"\\search-deadline-acceptance",user,0u))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\batch-second.txt")!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT_PATH L"\\batch-second.txt",FALSE,user))goto done;
+    for (unsigned i = 0; i < 5u; ++i) {
+        wchar_t batch_path[MAX_PATH];
+        if (swprintf_s(batch_path, ARRAYSIZE(batch_path), L"%ls\\batch-limit-%u.bin", ROOT_PATH, i) < 0)
+            goto done;
+        if (GetFileAttributesW(batch_path) != INVALID_FILE_ATTRIBUTES &&
+            !cleanup_one(batch_path, FALSE, user))
+            goto done;
+    }
+    if(GetFileAttributesW(ROOT_PATH L"\\batch-oversized.bin")!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT_PATH L"\\batch-oversized.bin",FALSE,user))goto done;
+    /* Remove the disposable junction itself; never recurse into its target. */
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test\\reparse-link")!=INVALID_FILE_ATTRIBUTES &&
+       !RemoveDirectoryW(ROOT_PATH L"\\dir-test\\reparse-link")) goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test\\nested\\deep.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\dir-test\\nested\\deep.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test\\.hidden-only.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\dir-test\\.hidden-only.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test\\extension-only.log")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\dir-test\\extension-only.log",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test\\denied")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\dir-test\\denied",TRUE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test\\nested")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\dir-test\\nested",TRUE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\dir-test")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\dir-test",TRUE,user))goto done;
+    if(GetFileAttributesW(ROOT2_PATH L"\\search-reparse-target\\marker.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT2_PATH L"\\search-reparse-target\\marker.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT2_PATH L"\\search-reparse-target")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT2_PATH L"\\search-reparse-target",TRUE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\search-hardlink-alias.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\search-hardlink-alias.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\search-hardlink.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\search-hardlink.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\search-oversized.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\search-oversized.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\search-continuation.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\search-continuation.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\tail-empty.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\tail-empty.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\tail-boundary.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\tail-boundary.txt",FALSE,user))goto done;
+    if(GetFileAttributesW(ROOT_PATH L"\\batch-empty.txt")!=INVALID_FILE_ATTRIBUTES &&
+       !cleanup_one(ROOT_PATH L"\\batch-empty.txt",FALSE,user))goto done;
     if(GetFileAttributesW(ROOT_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT_PATH,TRUE,user))goto done;
     if(GetFileAttributesW(ROOT2_PATH L"\\payload.txt")!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT2_PATH L"\\payload.txt",FALSE,user))goto done;
     if(GetFileAttributesW(ROOT2_PATH)!=INVALID_FILE_ATTRIBUTES&&!cleanup_one(ROOT2_PATH,TRUE,user))goto done;
@@ -1323,7 +2184,14 @@ static BOOL client_case(uint16_t operation, const char *root_id, const wchar_t *
                 ok = rx.ended && payload_length == 16u + expected_chunk && chunk_total == expected_length &&
                     chunk_offset == expected_offset && memcmp(payload + 16u, expected + expected_offset, expected_chunk) == 0;
             } else if (operation == RAYA_OPERATION_READ_FILE_TAIL) {
-                ok = rx.ended && payload_length == 16u && memcmp(payload, expected + expected_length - 16u, 16u) == 0;
+                ULONGLONG tail_total = 0, tail_offset = 0;
+                if (payload_length == 32u) {
+                    memcpy(&tail_total, payload, sizeof(tail_total));
+                    memcpy(&tail_offset, payload + 8u, sizeof(tail_offset));
+                }
+                ok = rx.ended && payload_length == 32u &&
+                    tail_total == expected_length && tail_offset == expected_length - 16u &&
+                    memcmp(payload + 16u, expected + expected_length - 16u, 16u) == 0;
             } else if (operation == RAYA_OPERATION_GET_FILE_INFO) {
                 ULONGLONG metadata_size = 0, metadata_links = 0;
                 DWORD metadata_attributes = 0, metadata_flags = 0;
@@ -1423,7 +2291,7 @@ static BOOL client_snapshot_rpc(
     return ok;
 }
 
-static BOOL client_snapshot_test(void)
+static BOOL client_snapshot_test(BOOL leave_open)
 {
     static const BYTE expected[] =
         "Raya isolated Broker v2 pinned-root read-only fixture\n";
@@ -1498,6 +2366,12 @@ static BOOL client_snapshot_test(void)
         response, sizeof(response), &response_length);
     if (!ok) goto done;
 
+    if (leave_open) {
+        SecureZeroMemory(token, sizeof(token));
+        wprintf(L"PASS authenticated Broker snapshot retained for forced-termination cleanup test\n");
+        return TRUE;
+    }
+
     ZeroMemory(&request, sizeof(request));
     request.operation = RAYA_OPERATION_CLOSE_READ_SNAPSHOT;
     strcpy_s(request.root_id, sizeof(request.root_id), "fixture");
@@ -1534,12 +2408,10 @@ static int client_test(void)
     wprintf(L"%ls binary framed regular-file metadata\\n", metadata ? L"PASS" : L"FAIL");
     BOOL unknown = client_case(RAYA_OPERATION_READ_FILE, "unknown", L"payload.txt", RAYA_ERROR_NOT_FOUND, FALSE, FALSE);
     wprintf(L"%ls binary framed unknown root rejected\n", unknown ? L"PASS" : L"FAIL");
-    BOOL c = client_case(RAYA_OPERATION_LIST_DIRECTORY, "fixture", L"", RAYA_ERROR_UNSUPPORTED_OPERATION, FALSE, FALSE);
-    wprintf(L"%ls known but unsupported operation rejected with ERROR frame\\n", c ? L"PASS" : L"FAIL");
     BOOL d = client_case(RAYA_OPERATION_WORKSPACE_ROOTS, NULL, NULL, 0, FALSE, TRUE);
     wprintf(L"%ls WORKSPACE_ROOTS exposes exactly two configured IDs\n", d ? L"PASS" : L"FAIL");
-    BOOL snapshots = client_snapshot_test();
-    return a && b && chunk && chunk_eof && tail && metadata && unknown && c && d && snapshots ? 0 : 2;
+    BOOL snapshots = client_snapshot_test(FALSE);
+    return a && b && chunk && chunk_eof && tail && metadata && unknown && d && snapshots ? 0 : 2;
 }
 
 static int io_cancel_test(void)
@@ -1765,6 +2637,7 @@ int wmain(int argc,wchar_t **argv){
     if(argc==2&&!wcscmp(argv[1],L"--install-image"))return install_image()?0:1;
     if(argc==2&&!wcscmp(argv[1],L"--cleanup"))return cleanup_fixture()?0:1;
     if(argc==2&&!wcscmp(argv[1],L"--client-test"))return client_test();
+    if(argc==2&&!wcscmp(argv[1],L"--client-snapshot-hold-test"))return client_snapshot_test(TRUE)?0:2;
     if(argc==2&&!wcscmp(argv[1],L"--service")){
         SERVICE_TABLE_ENTRYW table[]={{(LPWSTR)SERVICE_NAME,service_main},{NULL,NULL}};
         if(!StartServiceCtrlDispatcherW(table)){err(L"StartServiceCtrlDispatcher",GetLastError());return 1;}return 0;

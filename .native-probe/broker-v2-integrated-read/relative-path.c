@@ -33,6 +33,28 @@ static BOOL reserved_device_component(const wchar_t *s, size_t n)
     return FALSE;
 }
 
+static BOOL reserved_mutation_temp_component(const wchar_t *s, size_t n)
+{
+    if (s == NULL || n != 42u ||
+        ascii_upper(s[0]) != L'.' || ascii_upper(s[1]) != L'R' ||
+        ascii_upper(s[2]) != L'A' || ascii_upper(s[3]) != L'Y' ||
+        ascii_upper(s[4]) != L'A' || s[5] != L'-' ||
+        ascii_upper(s[38]) != L'.' || ascii_upper(s[39]) != L'T' ||
+        ascii_upper(s[40]) != L'M' || ascii_upper(s[41]) != L'P') return FALSE;
+    for (size_t i = 6u; i < 38u; ++i) {
+        wchar_t ch = ascii_upper(s[i]);
+        if (!((ch >= L'0' && ch <= L'9') || (ch >= L'A' && ch <= L'F')))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL raya_is_reserved_mutation_temp_name(const wchar_t *component)
+{
+    return component != NULL &&
+        reserved_mutation_temp_component(component, wcslen(component));
+}
+
 static BOOL valid_component(const wchar_t *s, size_t n)
 {
     if (n == 0 || n > 255) return FALSE;
@@ -45,7 +67,8 @@ static BOOL valid_component(const wchar_t *s, size_t n)
             ch == L'>' || ch == L'\"' || ch == L'|' || ch == L'?' ||
             ch == L'*') return FALSE;
     }
-    return !reserved_device_component(s, n);
+    return !reserved_device_component(s, n) &&
+        !reserved_mutation_temp_component(s, n);
 }
 
 BOOL raya_validate_relative_path(const wchar_t *path, size_t *component_count)

@@ -8,7 +8,7 @@ if not defined VSROOT exit /b 2
 call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b %ERRORLEVEL%
 pushd "%HERE%"
-cl /nologo /W4 /WX /TC snapshot-manager-acceptance.c snapshot-manager.c /link Bcrypt.lib Advapi32.lib /OUT:snapshot-manager-acceptance.exe
+cl /nologo /W4 /WX /D RAYA_SNAPSHOT_TESTING /TC snapshot-manager-acceptance.c snapshot-manager.c /link Bcrypt.lib Advapi32.lib /OUT:snapshot-manager-acceptance.exe
 if errorlevel 1 goto fail
 snapshot-manager-acceptance.exe
 if errorlevel 1 goto fail

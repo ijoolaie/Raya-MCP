@@ -3,6 +3,7 @@
 #include "snapshot-manager.h"
 
 #include <sddl.h>
+#include <aclapi.h>
 #include <winternl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -140,6 +141,129 @@ done:
     return ok;
 }
 
+
+static BOOL validate_private_object_acl(HANDLE object, PSID service_sid)
+{
+    PSID owner = NULL, system_sid = NULL;
+    PACL dacl = NULL;
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    SID_IDENTIFIER_AUTHORITY nt_authority = SECURITY_NT_AUTHORITY;
+    BOOL seen_system = FALSE, seen_service = FALSE, ok = FALSE;
+    if (object == INVALID_HANDLE_VALUE || service_sid == NULL ||
+        !IsValidSid(service_sid) ||
+        GetSecurityInfo(object, SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &owner, NULL, &dacl, NULL, &descriptor) != ERROR_SUCCESS ||
+        !GetSecurityDescriptorControl(descriptor, &control, &revision) ||
+        !(control & SE_DACL_PROTECTED) || owner == NULL ||
+        !EqualSid(owner, service_sid) || dacl == NULL || dacl->AceCount != 2 ||
+        !AllocateAndInitializeSid(&nt_authority, 1, SECURITY_LOCAL_SYSTEM_RID,
+            0,0,0,0,0,0,0, &system_sid)) goto done;
+    for (DWORD i = 0; i < dacl->AceCount; ++i) {
+        void *raw = NULL;
+        if (!GetAce(dacl, i, &raw)) goto done;
+        ACE_HEADER *header = (ACE_HEADER *)raw;
+        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) goto done;
+        ACCESS_ALLOWED_ACE *ace = (ACCESS_ALLOWED_ACE *)raw;
+        PSID sid = (PSID)&ace->SidStart;
+        if (ace->Mask != FILE_ALL_ACCESS) goto done;
+        if (EqualSid(sid, system_sid)) seen_system = TRUE;
+        else if (EqualSid(sid, service_sid)) seen_service = TRUE;
+        else goto done;
+    }
+    ok = seen_system && seen_service;
+done:
+    if (system_sid) FreeSid(system_sid);
+    if (descriptor) LocalFree(descriptor);
+    return ok;
+}
+static BOOL snapshot_hex_name(const wchar_t *name, const wchar_t *prefix, const wchar_t *suffix)
+{
+    size_t p = wcslen(prefix), z = wcslen(suffix), n = wcslen(name);
+    if (n != p + 32u + z || wcsncmp(name, prefix, p) != 0 || (z && wcscmp(name + p + 32u, suffix) != 0)) return FALSE;
+    for (size_t i = 0; i < 32u; ++i) { wchar_t c = name[p + i]; if (!((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F'))) return FALSE; }
+    return TRUE;
+}
+static BOOL mark_delete_on_close(HANDLE h)
+{
+    FILE_DISPOSITION_INFO d; d.DeleteFile = TRUE;
+    return SetFileInformationByHandle(h, FileDispositionInfo, &d, sizeof(d));
+}
+static HANDLE open_existing_relative(HANDLE parent, const wchar_t *leaf, BOOL directory)
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    RayaNtCreateFileFn nt = ntdll ? (RayaNtCreateFileFn)GetProcAddress(ntdll, "NtCreateFile") : NULL;
+    UNICODE_STRING name; OBJECT_ATTRIBUTES oa; IO_STATUS_BLOCK iosb; HANDLE h = INVALID_HANDLE_VALUE; NTSTATUS status;
+    ACCESS_MASK access = DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+    ULONG options = FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT;
+    if (!nt || parent == INVALID_HANDLE_VALUE || !leaf || wcslen(leaf) > 255u) goto denied;
+    if (directory) { access |= FILE_LIST_DIRECTORY; options |= FILE_DIRECTORY_FILE; } else options |= FILE_NON_DIRECTORY_FILE;
+    name.Buffer = (PWSTR)leaf; name.Length = (USHORT)(wcslen(leaf) * sizeof(wchar_t)); name.MaximumLength = name.Length;
+    InitializeObjectAttributes(&oa, &name, OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, parent, NULL);
+    status = nt(&h, access, &oa, &iosb, NULL, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN, options, NULL, 0);
+    if (status >= 0) return h;
+denied:
+    SetLastError(ERROR_ACCESS_DENIED); return INVALID_HANDLE_VALUE;
+}
+static BOOL reap_one_orphan(HANDLE config, const wchar_t *dirname, PSID service_sid)
+{
+    HANDLE dir = INVALID_HANDLE_VALUE; BOOL ok = FALSE;
+    __declspec(align(8)) BYTE buffer[64u * 1024u]; FILE_ATTRIBUTE_TAG_INFO tag; FILE_STANDARD_INFO standard;
+    dir = open_existing_relative(config, dirname, TRUE);
+    if (dir == INVALID_HANDLE_VALUE || !GetFileInformationByHandleEx(dir, FileAttributeTagInfo, &tag, sizeof(tag)) ||
+        !GetFileInformationByHandleEx(dir, FileStandardInfo, &standard, sizeof(standard)) ||
+        !(tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !standard.Directory || standard.DeletePending || !validate_private_object_acl(dir, service_sid)) goto done;
+    for (;;) {
+        FILE_ID_BOTH_DIR_INFO *entry; DWORD offset = 0;
+        if (!GetFileInformationByHandleEx(dir, FileIdBothDirectoryInfo, buffer, sizeof(buffer))) { if (GetLastError() == ERROR_NO_MORE_FILES) break; goto done; }
+        do {
+            wchar_t leaf[64]; HANDLE file = INVALID_HANDLE_VALUE; FILE_ATTRIBUTE_TAG_INFO ft; FILE_STANDARD_INFO fs;
+            entry = (FILE_ID_BOTH_DIR_INFO *)(buffer + offset);
+            if (entry->FileNameLength % sizeof(wchar_t) || entry->FileNameLength / sizeof(wchar_t) >= ARRAYSIZE(leaf)) goto done;
+            memcpy(leaf, entry->FileName, entry->FileNameLength); leaf[entry->FileNameLength / sizeof(wchar_t)] = L'\0';
+            if (wcscmp(leaf, L".") && wcscmp(leaf, L"..")) {
+                if (!snapshot_hex_name(leaf, L"snapshot-", L".bin") || (entry->FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) goto done;
+                file = open_existing_relative(dir, leaf, FALSE);
+                if (file == INVALID_HANDLE_VALUE || !GetFileInformationByHandleEx(file, FileAttributeTagInfo, &ft, sizeof(ft)) ||
+                    !GetFileInformationByHandleEx(file, FileStandardInfo, &fs, sizeof(fs)) ||
+                    (ft.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) || fs.Directory ||
+                    fs.DeletePending || fs.NumberOfLinks != 1 || !validate_private_object_acl(file, service_sid) || !mark_delete_on_close(file)) {
+                    if (file != INVALID_HANDLE_VALUE) CloseHandle(file); goto done;
+                }
+                CloseHandle(file);
+            }
+            if (!entry->NextEntryOffset) break; offset += entry->NextEntryOffset;
+        } while (offset < sizeof(buffer));
+    }
+    if (!mark_delete_on_close(dir)) goto done; ok = TRUE;
+done:
+    if (dir != INVALID_HANDLE_VALUE) CloseHandle(dir);
+    if (!ok && GetLastError() == ERROR_SUCCESS) SetLastError(ERROR_ACCESS_DENIED);
+    return ok;
+}
+static BOOL reap_orphaned_snapshot_directories(HANDLE config, PSID service_sid)
+{
+    __declspec(align(8)) BYTE buffer[64u * 1024u];
+    if (config == INVALID_HANDLE_VALUE || !service_sid || !IsValidSid(service_sid)) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    for (;;) {
+        FILE_ID_BOTH_DIR_INFO *entry; DWORD offset = 0;
+        if (!GetFileInformationByHandleEx(config, FileIdBothDirectoryInfo, buffer, sizeof(buffer))) { if (GetLastError() == ERROR_NO_MORE_FILES) break; return FALSE; }
+        do {
+            wchar_t name[64]; entry = (FILE_ID_BOTH_DIR_INFO *)(buffer + offset);
+            if (entry->FileNameLength % sizeof(wchar_t) || entry->FileNameLength / sizeof(wchar_t) >= ARRAYSIZE(name)) { SetLastError(ERROR_INVALID_DATA); return FALSE; }
+            memcpy(name, entry->FileName, entry->FileNameLength); name[entry->FileNameLength / sizeof(wchar_t)] = L'\0';
+            if (wcsncmp(name, L"read-snapshots-", 15u) == 0) {
+                if (!snapshot_hex_name(name, L"read-snapshots-", L"") || !(entry->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+                    (entry->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || !reap_one_orphan(config, name, service_sid)) return FALSE;
+            }
+            if (!entry->NextEntryOffset) break; offset += entry->NextEntryOffset;
+        } while (offset < sizeof(buffer));
+    }
+    return TRUE;
+}
 static void destroy_entry(RAYA_READ_SNAPSHOT_ENTRY *entry)
 {
     if (entry == NULL) return;
@@ -204,20 +328,21 @@ BOOL raya_snapshot_manager_init(
             NULL, 0) < 0 ||
         !random_bytes(random, sizeof(random))) goto done;
 
-    if (_snwprintf_s(leaf, ARRAYSIZE(leaf), _TRUNCATE,
+    if (!reap_orphaned_snapshot_directories(pinned_config_directory, service_sid) ||
+        _snwprintf_s(leaf, ARRAYSIZE(leaf), _TRUNCATE,
         L"read-snapshots-%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
         random[0], random[1], random[2], random[3], random[4], random[5], random[6], random[7],
         random[8], random[9], random[10], random[11], random[12], random[13], random[14], random[15]) < 0 ||
         !create_relative(pinned_config_directory, service_sid, leaf,
-            TRUE, TRUE, &m->private_directory)) goto done;
+            TRUE, FALSE, &m->private_directory) ||
+        !validate_private_object_acl(m->private_directory, service_sid)) goto done;
 
     m->initialized = TRUE;
     ok = TRUE;
 done:
     SecureZeroMemory(random, sizeof(random));
     if (!ok) {
-        if (m->private_directory != INVALID_HANDLE_VALUE)
-            CloseHandle(m->private_directory);
+        if (m->private_directory != INVALID_HANDLE_VALUE) { (void)mark_delete_on_close(m->private_directory); CloseHandle(m->private_directory); }
         m->private_directory = INVALID_HANDLE_VALUE;
         if (m->sha256) BCryptCloseAlgorithmProvider(m->sha256, 0);
         m->sha256 = NULL;
@@ -304,7 +429,8 @@ BOOL raya_snapshot_create(
         random[0], random[1], random[2], random[3], random[4], random[5], random[6], random[7],
         random[8], random[9], random[10], random[11], random[12], random[13], random[14], random[15]) < 0 ||
         !create_relative(m->private_directory,
-            (PSID)m->service_sid, leaf, FALSE, TRUE, &private_file)) goto done;
+            (PSID)m->service_sid, leaf, FALSE, TRUE, &private_file) ||
+        !validate_private_object_acl(private_file, (PSID)m->service_sid)) goto done;
 
     zero.QuadPart = 0;
     if (!SetFilePointerEx(source, zero, NULL, FILE_BEGIN)) goto done;
@@ -476,6 +602,34 @@ void raya_snapshot_reap_at(RAYA_READ_SNAPSHOT_MANAGER *m, ULONGLONG now)
     ReleaseSRWLockExclusive(&m->lock);
 }
 
+#ifdef RAYA_SNAPSHOT_TESTING
+BOOL raya_snapshot_test_set_times(
+    RAYA_READ_SNAPSHOT_MANAGER *m,
+    const BYTE token[RAYA_SNAPSHOT_TOKEN_BYTES],
+    PSID client_sid,
+    DWORD session,
+    const char *root_id,
+    ULONGLONG created_ms,
+    ULONGLONG last_access_ms)
+{
+    BYTE digest[32];
+    RAYA_READ_SNAPSHOT_ENTRY **slot;
+    BOOL ok = FALSE;
+    if (m == NULL || !m->initialized || token == NULL ||
+        client_sid == NULL || root_id == NULL) return FALSE;
+    AcquireSRWLockExclusive(&m->lock);
+    if (!hash_token(m, token, digest)) goto done;
+    slot = find_entry(m, digest);
+    if (slot == NULL || !identity_matches(*slot, client_sid, session, root_id)) goto done;
+    (*slot)->created_ms = created_ms;
+    (*slot)->last_access_ms = last_access_ms;
+    ok = TRUE;
+done:
+    SecureZeroMemory(digest, sizeof(digest));
+    ReleaseSRWLockExclusive(&m->lock);
+    return ok;
+}
+#endif
 void raya_snapshot_reap(RAYA_READ_SNAPSHOT_MANAGER *m)
 {
     raya_snapshot_reap_at(m, GetTickCount64());
@@ -494,6 +648,7 @@ BOOL raya_snapshot_manager_shutdown(RAYA_READ_SNAPSHOT_MANAGER *m)
         }
     }
     if (m->private_directory != INVALID_HANDLE_VALUE) {
+        if (!mark_delete_on_close(m->private_directory)) ok = FALSE;
         if (!CloseHandle(m->private_directory)) ok = FALSE;
         m->private_directory = INVALID_HANDLE_VALUE;
     }

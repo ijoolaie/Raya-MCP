@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, research/broker-v2-pinned-read-vertical-slice-20261127]
   push:
-    branches: [main]
+    branches: [main, phase1/filesystem-confinement-completion-20261128]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
   windows-node22:
     name: Windows / Node.js 22
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       MCP_ALLOWED_ROOTS: ${{ github.workspace }}
     steps:
@@ -83,6 +83,10 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
+
+      - name: Run integrated Broker service and Local MCP acceptance
+        shell: pwsh
+        run: .\.native-probe\broker-v2-integrated-read\run-framed-acceptance.ps1
 
       - name: Audit dependencies
         run: npm audit

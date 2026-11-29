@@ -49,7 +49,9 @@ void raya_free_directory_page(RAYA_DIRECTORY_PAGE *page);
 
 /* Opens one final regular file relative to a pinned parent directory HANDLE.
    On success, ownership of *file_handle transfers to the caller. */
-BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
+/* Opens the final entry itself without following a final reparse point. */
+BOOL raya_open_metadata_entry(HANDLE parent, const wchar_t *name,
+                              HANDLE *entry_handle, ULONGLONG *entry_size);BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
                                         ULONGLONG maximum_size,
                                         HANDLE *file_handle, ULONGLONG *file_size);
 
