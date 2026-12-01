@@ -129,7 +129,11 @@ const mcp = new McpServer({ name: "broker-cancellation-acceptance", version: "1.
   );
 
   try {
-    await waitFor(() => helperReady, "message-mode .NET named-pipe test server readiness");
+    try {
+      await waitFor(() => helperReady, "message-mode .NET named-pipe test server readiness", 15000);
+    } catch (error) {
+      throw new Error(error.message + " | helperError=" + helperError + " | helperExitCode=" + pipeServer.exitCode);
+    }
     await mcp.connect(transport);
     const requestId = 731;
     transport.receive({

@@ -624,7 +624,8 @@ try {
     arguments: { path: mcpWritePath, search: "MCP Broker", replace: "unsafe edit" }
   });
   assert.equal(deniedEdit.isError, true);
-  assert.match(deniedEdit.content?.[0]?.text || "", /disabled in Broker mode/i);
+  const deniedEditPayload = JSON.parse(deniedEdit.content?.[0]?.text || "{}");
+  assert.equal(deniedEditPayload.error?.code, "FEATURE_DISABLED");
   assert.equal(await fs.readFile(mcpWritePath, "utf8"), mcpWriteText);
   const mcpMovePath = path.join(mcpMutationDirectory, "mcp-moved.txt");
   const mcpMoveResult = await client.callTool({
