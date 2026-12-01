@@ -67,8 +67,15 @@ function Invoke-BrokerServiceStopAcceptance {
     (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
     $fresh = @(Get-ChildItem -LiteralPath $ConfigDirectory -Directory -Filter 'read-snapshots-*' -Force)
     if ($fresh.Count -ne 1) { throw "Broker $Mode restart should create exactly one fresh private snapshot directory; found $($fresh.Count)." }
-    $nodeText = Get-Content -LiteralPath $nodeOut -Raw
-    if (!$nodeText.Contains('BROKER_SERVICE_STOP_' + $Mode.ToUpperInvariant() + '_ACCEPTANCE_PASS')) { throw "Broker $Mode client did not emit its acceptance marker." }
+        $nodeText = Get-Content -LiteralPath $nodeOut -Raw -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrWhiteSpace($nodeText)) {
+      $nodeErrorText = Get-Content -LiteralPath $nodeErr -Raw -ErrorAction SilentlyContinue
+      throw "Broker $Mode client exited without stdout; exitCode=$($node.ExitCode); stderr=$nodeErrorText"
+    }
+    if (!$nodeText.Contains('BROKER_SERVICE_STOP_' + $Mode.ToUpperInvariant() + '_ACCEPTANCE_PASS')) {
+      $nodeErrorText = Get-Content -LiteralPath $nodeErr -Raw -ErrorAction SilentlyContinue
+      throw "Broker $Mode client did not emit its acceptance marker; exitCode=$($node.ExitCode); stdout=$nodeText; stderr=$nodeErrorText"
+    }
     Write-Output $nodeText.Trim()
     Write-Output ("PASS Broker SCM stop cancels in-flight $Mode request, settles client, releases private snapshot directory, and restarts cleanly")
   }
