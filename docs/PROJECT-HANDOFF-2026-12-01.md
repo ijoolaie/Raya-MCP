@@ -156,9 +156,10 @@ After the two feature-branch commits were pushed, GitHub's push response reporte
 The earlier zero-open-alert screenshot remains a valid historical observation from before this new advisory appeared; it is no longer a safe statement of current repository-wide status. The exact alert #9 status and GitHub severity mapping remain unverified. No direct main update, security branch, PR or merge was made. Recommended next step: a minimal, separate security branch/PR containing only the lockfile fix, then review and merge through the repository's normal protections. The large Phase 1–6 feature branch should not be used as the security PR because it contains unrelated work.
 ## 11. GitHub publication record — 2026-12-01
 
-The existing feature branch was updated by a normal fast-forward push (no force) from bd2705505002b3824dbad77fde41783bcf30208d to d6fc796d78aee8c54d149a47b8f30ef23986d7a0. The two pushed commits were:
+The existing feature branch was updated only by normal fast-forward pushes (no force):
 
 - 42748ee229420e1bb401dcb8306a2d7cd0a5b59e — feat: complete local MCP and Broker staging workflows.
 - d6fc796d78aee8c54d149a47b8f30ef23986d7a0 — docs: consolidate Phase 1-6 acceptance and project handoff.
+- 38f99a383b0f2c672eb9b51a66197f787f101a73 — docs: record default-branch dependency advisory.
 
-The branch now tracks origin/phase1/filesystem-confinement-completion-20261128. GitHub confirmed the fast-forward. No force push, main update, PR creation/merge, release or deployment occurred. The push response exposed the subsequent default-branch dependency warning documented in section 10.
+The branch tracks origin/phase1/filesystem-confinement-completion-20261128. GitHub confirmed each fast-forward. After these three commits, GitHub compare reported 65 commits ahead of main and 0 behind. This final ledger correction is another documentation-only commit to the same feature branch. No force push, main update, PR creation/merge, release or deployment occurred.
