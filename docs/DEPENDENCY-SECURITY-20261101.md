@@ -1,4 +1,15 @@
-# Dependency security review — updated 2026-11-27
+# Dependency security review — updated 2026-12-01
+
+## Follow-up — 2026-12-01 (after PR #21)
+
+- PR #21 was merged into `main` at `18c2cf4f34e618ed57be229a1f001924811cdf97`. The default-branch lockfile was re-read and confirms `cross-spawn@7.1.2`.
+- Dependabot Updates runs #11 (`46716861233`) and #12 (`46719936660`) both failed with `security_update_not_possible`. The logs identify the exact `package.json` override `minimatch: 11.0.1` as the constraint: Dependabot found the earliest non-vulnerable version to be `11.0.8`, but the override kept resolution at `11.0.1`. The reported path is `exceljs@4.4.0` through `readdir-glob@3.0.0` to `minimatch`.
+- Candidate remediation is isolated on `security/minimatch-11.0.10-20261201`: bump the exact override to `11.0.10` and regenerate only the corresponding lock entries, including `@isaacs/nonrecursive-glob-match@1.1.0`. This candidate is not merged; `main` remains at `minimatch@11.0.1` until a separate PR is accepted and merged.
+- Validation on Windows, Node.js v22.23.2, npm 10.9.8: `npm ci` passed (209 packages added; 214 audited); `npm audit` reported zero vulnerabilities; `npm ls minimatch archiver readdir-glob unzipper rimraf --all` resolved `minimatch@11.0.10`; `npm run check` passed; `node smoke-test.mjs` passed 42 checks; `node url-security-test.mjs` passed 36 checks; `node http-smoke-test.mjs` blocked unauthenticated access and returned HTTP 200 for authenticated initialize; XLSX round-trip passed with B2=42.
+- Aggregate `npm test` was not run; the repository's existing constraint is that the aggregate smoke path mutates `raya-config.json`. Its relevant constituent smoke checks were run individually as listed above.
+- Dependabot alert state itself has not been independently queried; zero local npm audit findings do not establish that a GitHub alert is closed.
+
+## Historical baseline — updated 2026-11-27
 
 ## Current status
 
