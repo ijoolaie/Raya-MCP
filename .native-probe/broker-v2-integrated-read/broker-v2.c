@@ -3523,17 +3523,23 @@ static BOOL request_context_test_stop_matches(const raya_request *request)
         return request->operation == RAYA_OPERATION_CREATE_READ_SNAPSHOT;
     return FALSE;
 }
-static void request_context_test_stop_wait(const raya_request *request)
+static BOOL request_context_test_stop_wait(const raya_request *request)
 {
     HANDLE ready;
-    if (!request_context_test_stop_matches(request)) return;
+    DWORD wait_result;
+    if (!request_context_test_stop_matches(request)) return TRUE;
     ready = OpenEventW(EVENT_MODIFY_STATE, FALSE, RAYA_CONTEXT_TEST_READY_EVENT);
-    if (ready == NULL) return;
+    if (ready == NULL) return TRUE;
     (void)SetEvent(ready);
     (void)raya_close_owned_handle_deferred(&ready);
-    if (g_stop_event != NULL)
-        (void)WaitForSingleObject(g_stop_event, RAYA_BROKER_TEST_REQUEST_CONTEXT_STOP_DELAY_MS);
-    else Sleep(RAYA_BROKER_TEST_REQUEST_CONTEXT_STOP_DELAY_MS);
+    if (g_stop_event == NULL) {
+        Sleep(RAYA_BROKER_TEST_REQUEST_CONTEXT_STOP_DELAY_MS);
+        return TRUE;
+    }
+    wait_result = WaitForSingleObject(g_stop_event, RAYA_BROKER_TEST_REQUEST_CONTEXT_STOP_DELAY_MS);
+    if (wait_result == WAIT_OBJECT_0) return FALSE;
+    if (wait_result != WAIT_TIMEOUT) return FALSE;
+    return TRUE;
 }
 static void request_context_test_stop_done(const raya_request *request)
 {
@@ -3569,7 +3575,7 @@ cleanup:
     return result;
 }
 #else
-static void request_context_test_stop_wait(const raya_request *request) { (void)request; }
+static BOOL request_context_test_stop_wait(const raya_request *request) { (void)request; return TRUE; }
 static void request_context_test_stop_done(const raya_request *request) { (void)request; }
 #endif
 static BOOL close_request_context_owner(RAYA_REQUEST_CONTEXT *context)
@@ -3591,7 +3597,7 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
     BYTE *source = NULL;
     DWORD bytes_read = 0;
     SIZE_T requested = 0;
-    BOOL context_started = FALSE, ok = FALSE;
+    BOOL context_started = FALSE, ok = FALSE, stop_requested = FALSE;
     if (request == NULL || data == NULL || length == NULL ||
         (request->operation != RAYA_OPERATION_READ_FILE &&
          request->operation != RAYA_OPERATION_READ_FILE_CHUNK &&
@@ -3638,8 +3644,9 @@ static BOOL read_payload_from_registry(const raya_request *request, BYTE *data, 
     ok = TRUE;
 done:
     if (source != NULL) HeapFree(GetProcessHeap(), 0, source);
-    request_context_test_stop_wait(request);
+    stop_requested = !request_context_test_stop_wait(request);
     if (context_started && !close_request_context_owner(context)) ok = FALSE;
+    if (stop_requested) { SetLastError(ERROR_OPERATION_ABORTED); ok = FALSE; }
     request_context_test_stop_done(request);
     return ok;
 }
@@ -3647,7 +3654,7 @@ static BOOL get_file_info_payload_from_registry(const raya_request *request, BYT
 {
     RAYA_REQUEST_CONTEXT *context = NULL;
     RAYA_FILE_INFO info;
-    BOOL context_started = FALSE, ok = FALSE;
+    BOOL context_started = FALSE, ok = FALSE, stop_requested = FALSE;
     DWORD flags = 0;
     if (request == NULL || data == NULL || length == NULL ||
         request->operation != RAYA_OPERATION_GET_FILE_INFO) {
@@ -3675,8 +3682,9 @@ static BOOL get_file_info_payload_from_registry(const raya_request *request, BYT
     *length = 48u;
     ok = TRUE;
 done:
-    request_context_test_stop_wait(request);
+    stop_requested = !request_context_test_stop_wait(request);
     if (context_started && !close_request_context_owner(context)) ok = FALSE;
+    if (stop_requested) { SetLastError(ERROR_OPERATION_ABORTED); ok = FALSE; }
     request_context_test_stop_done(request);
     return ok;
 }
@@ -3691,7 +3699,7 @@ static BOOL list_directory_payload_from_registry(
     RAYA_REQUEST_CONTEXT *context = NULL;
     DWORD count = 0;
     DWORD cursor = 8u;
-    BOOL context_started = FALSE, ok = FALSE, truncated = FALSE;
+    BOOL context_started = FALSE, ok = FALSE, truncated = FALSE, stop_requested = FALSE;
     BOOL restart = TRUE;
     if (request == NULL || data == NULL || length == NULL ||
         request->operation != RAYA_OPERATION_LIST_DIRECTORY ||
@@ -3773,8 +3781,9 @@ static BOOL list_directory_payload_from_registry(
     *length = cursor;
     ok = TRUE;
 done:
-    request_context_test_stop_wait(request);
+    stop_requested = !request_context_test_stop_wait(request);
     if (context_started && !close_request_context_owner(context)) ok = FALSE;
+    if (stop_requested) { SetLastError(ERROR_OPERATION_ABORTED); ok = FALSE; }
     request_context_test_stop_done(request);
     return ok;
 }
@@ -4671,7 +4680,7 @@ static BOOL create_read_snapshot_payload(
     raya_request source_request;
     RAYA_REQUEST_CONTEXT *context = NULL;
     ULONGLONG snapshot_size = 0;
-    BOOL context_started = FALSE, snapshot_created = FALSE, ok = FALSE;
+    BOOL context_started = FALSE, snapshot_created = FALSE, ok = FALSE, stop_requested = FALSE;
     if (request == NULL || data == NULL || length == NULL ||
         request->operation != RAYA_OPERATION_CREATE_READ_SNAPSHOT) {
         SetLastError(ERROR_INVALID_PARAMETER);
@@ -4696,13 +4705,21 @@ static BOOL create_read_snapshot_payload(
     *length = RAYA_SNAPSHOT_TOKEN_BYTES + 8u;
     ok = TRUE;
 done:
-    request_context_test_stop_wait(request);
+    stop_requested = !request_context_test_stop_wait(request);
+    if (stop_requested && snapshot_created) {
+        if (raya_snapshot_close(&g_snapshot_manager, data,
+                client_sid, session, request->root_id))
+            snapshot_created = FALSE;
+        else
+            ok = FALSE;
+    }
     if (context_started && !close_request_context_owner(context)) {
         if (snapshot_created)
             (void)raya_snapshot_close(&g_snapshot_manager, data,
                 client_sid, session, request->root_id);
         ok = FALSE;
     }
+    if (stop_requested) { SetLastError(ERROR_OPERATION_ABORTED); ok = FALSE; }
     request_context_test_stop_done(request);
     return ok;
 }
