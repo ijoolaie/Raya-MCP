@@ -31,7 +31,18 @@ typedef struct RAYA_DIRECTORY_PAGE {
    The root HANDLE is borrowed. */
 BOOL raya_open_directory_chain(HANDLE root, const wchar_t *relative_path,
                                RAYA_HANDLE_CHAIN *chain);
-void raya_close_handle_chain(RAYA_HANDLE_CHAIN *chain);
+BOOL raya_close_owned_handle(HANDLE *handle);
+BOOL raya_close_handle_chain(RAYA_HANDLE_CHAIN *chain);
+BOOL raya_close_owned_handle_deferred(HANDLE *handle);
+BOOL raya_close_handle_chain_deferred(RAYA_HANDLE_CHAIN *chain);
+BOOL raya_drain_deferred_handle_cleanup(void);
+#ifdef RAYA_HANDLE_CHAIN_TESTING
+#define RAYA_HANDLE_CHAIN_TEST_FAIL_AFTER_ALLOC 1u
+#define RAYA_HANDLE_CHAIN_TEST_FAIL_AFTER_COMPONENT_OPEN 2u
+#define RAYA_HANDLE_CHAIN_TEST_FAIL_CLOSE_ONCE 3u
+void raya_handle_chain_test_fail_next(DWORD failpoint);
+void raya_handle_chain_test_fail_close_attempts(DWORD attempts);
+#endif
 /* Creates an independent directory HANDLE view of an already pinned directory.
    The new HANDLE is checked against the same volume/file ID; caller owns it. */
 BOOL raya_reopen_pinned_directory(HANDLE directory, HANDLE *reopened);
@@ -51,7 +62,8 @@ void raya_free_directory_page(RAYA_DIRECTORY_PAGE *page);
    On success, ownership of *file_handle transfers to the caller. */
 /* Opens the final entry itself without following a final reparse point. */
 BOOL raya_open_metadata_entry(HANDLE parent, const wchar_t *name,
-                              HANDLE *entry_handle, ULONGLONG *entry_size);BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
+                              HANDLE *entry_handle, ULONGLONG *entry_size);
+BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
                                         ULONGLONG maximum_size,
                                         HANDLE *file_handle, ULONGLONG *file_size);
 

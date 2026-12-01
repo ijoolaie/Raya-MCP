@@ -15,6 +15,25 @@
 #define OBJ_DONT_REPARSE 0x00001000L
 #endif
 
+#ifdef RAYA_MUTATION_TESTING
+static volatile LONG g_mutation_test_failpoint;
+void raya_mutation_test_fail_next(DWORD failpoint)
+{
+    InterlockedExchange(&g_mutation_test_failpoint, (LONG)failpoint);
+}
+static BOOL mutation_test_fail(DWORD failpoint)
+{
+    return InterlockedCompareExchange(&g_mutation_test_failpoint, 0,
+        (LONG)failpoint) == (LONG)failpoint;
+}
+#else
+static BOOL mutation_test_fail(DWORD failpoint)
+{
+    (void)failpoint;
+    return FALSE;
+}
+#endif
+
 typedef NTSTATUS (NTAPI *RayaNtCreateFileFn)(
     PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK,
     PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, PVOID, ULONG);
@@ -135,7 +154,7 @@ static BOOL open_or_create_directory(
     }
     if (!validate_plain_directory(result)) {
         DWORD error = GetLastError();
-        CloseHandle(result);
+        (void)raya_close_owned_handle_deferred(&result);
         SetLastError(error);
         return FALSE;
     }
@@ -185,10 +204,11 @@ static BOOL mark_delete(HANDLE file)
         &disposition, sizeof(disposition));
 }
 
-BOOL raya_publish_file_exclusive(
+BOOL raya_publish_file_exclusive_ex(
     HANDLE staging_parent, HANDLE destination_parent,
     const wchar_t *destination_leaf, const void *data,
-    DWORD data_length, BOOL *committed)
+    DWORD data_length, BOOL *committed, const char **failure_stage,
+    RAYA_PUBLISH_DIAGNOSTIC *diagnostic)
 {
     RayaNtCreateFileFn nt_create = get_nt_create_file();
     RayaNtSetInformationFileFn nt_set = get_nt_set_information_file();
@@ -207,6 +227,8 @@ BOOL raya_publish_file_exclusive(
     RAYA_FILE_RENAME_INFORMATION_LOCAL *rename_info = NULL;
 
     if (committed != NULL) *committed = FALSE;
+    if (diagnostic != NULL) ZeroMemory(diagnostic, sizeof(*diagnostic));
+    if (failure_stage != NULL) *failure_stage = "validate";
     if (committed == NULL || !validate_plain_directory(staging_parent) ||
         !validate_plain_directory(destination_parent) || !safe_leaf(destination_leaf) || (data_length != 0 && data == NULL) ||
         data_length > 32u * 1024u * 1024u) {
@@ -232,12 +254,18 @@ BOOL raya_publish_file_exclusive(
         SetLastError(ERROR_INVALID_NAME);
         return FALSE;
     }
+    if (diagnostic != NULL) {
+        (void)wcscpy_s(diagnostic->temp_leaf, ARRAYSIZE(diagnostic->temp_leaf), temp_leaf);
+        (void)wcscpy_s(diagnostic->destination_leaf,
+            ARRAYSIZE(diagnostic->destination_leaf), destination_leaf);
+    }
     temp_name.Buffer = temp_leaf;
     temp_name.Length = (USHORT)(wcslen(temp_leaf) * sizeof(wchar_t));
     temp_name.MaximumLength = temp_name.Length;
     InitializeObjectAttributes(&attributes, &temp_name,
         OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, staging_parent, NULL);
 
+    if (failure_stage != NULL) *failure_stage = "create-temp";
     NTSTATUS status = nt_create(&temp,
         FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | DELETE | SYNCHRONIZE,
         &attributes, &io, NULL, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY,
@@ -250,6 +278,12 @@ BOOL raya_publish_file_exclusive(
     }
 
     {
+        if (mutation_test_fail(RAYA_MUTATION_TEST_FAIL_AFTER_TEMP_CREATE)) {
+            if (failure_stage != NULL) *failure_stage = "test-after-temp-create";
+            error = ERROR_WRITE_FAULT;
+            goto done;
+        }
+        if (failure_stage != NULL) *failure_stage = "write-temp";
         const BYTE *cursor = (const BYTE *)data;
         DWORD remaining = data_length;
         while (remaining != 0) {
@@ -263,8 +297,14 @@ BOOL raya_publish_file_exclusive(
             }
             cursor += written;
             remaining -= written;
+            if (mutation_test_fail(RAYA_MUTATION_TEST_FAIL_DURING_TEMP_WRITE)) {
+                if (failure_stage != NULL) *failure_stage = "test-during-temp-write";
+                error = ERROR_WRITE_FAULT;
+                goto done;
+            }
         }
     }
+    if (failure_stage != NULL) *failure_stage = "flush-temp-and-validate";
     if (!FlushFileBuffers(temp) ||
         !GetFileInformationByHandleEx(temp, FileStandardInfo,
             &standard, sizeof(standard)) ||
@@ -292,14 +332,39 @@ BOOL raya_publish_file_exclusive(
     rename_info->RootDirectory = destination_parent;
     rename_info->FileNameLength = (ULONG)(wcslen(destination_leaf) * sizeof(wchar_t));
     memcpy(rename_info->FileName, destination_leaf, rename_info->FileNameLength);
+    if (failure_stage != NULL) *failure_stage = "rename-temp-to-destination";
+    /* Diagnostic-only capture of the exact source object before rename. */
+    if (diagnostic != NULL) {
+        BY_HANDLE_FILE_INFORMATION id_info;
+        FILE_STANDARD_INFO source_info;
+        if (GetFileInformationByHandle(temp, &id_info)) {
+            diagnostic->temp_volume_serial = id_info.dwVolumeSerialNumber;
+            diagnostic->temp_file_index_high = id_info.nFileIndexHigh;
+            diagnostic->temp_file_index_low = id_info.nFileIndexLow;
+        }
+        if (GetFileInformationByHandleEx(temp, FileStandardInfo, &source_info, sizeof(source_info)) &&
+            source_info.EndOfFile.QuadPart >= 0)
+            diagnostic->temp_size = (ULONGLONG)source_info.EndOfFile.QuadPart;
+    }
+    ZeroMemory(&io, sizeof(io));
     status = nt_set(temp, &io, rename_info, (ULONG)rename_bytes,
         (FILE_INFORMATION_CLASS)10);
     if (status < 0) {
+        if (diagnostic != NULL) {
+            diagnostic->native_status = (DWORD)status;
+            diagnostic->io_information = (ULONG_PTR)io.Information;
+        }
         error = ntstatus_error(status);
         goto done;
     }
     *committed = TRUE;
     {
+        if (mutation_test_fail(RAYA_MUTATION_TEST_FAIL_AFTER_RENAME)) {
+            if (failure_stage != NULL) *failure_stage = "test-after-rename";
+            error = ERROR_WRITE_FAULT;
+            goto done;
+        }
+        if (failure_stage != NULL) *failure_stage = "clear-temp-attributes";
         FILE_BASIC_INFO basic;
         if (!GetFileInformationByHandleEx(temp, FileBasicInfo, &basic, sizeof(basic))) {
             error = GetLastError();
@@ -315,11 +380,11 @@ BOOL raya_publish_file_exclusive(
     ok = TRUE;
 
 done:
-    if (!ok && temp != INVALID_HANDLE_VALUE) {
+    if (!ok && !*committed && temp != INVALID_HANDLE_VALUE) {
         delete_marked = mark_delete(temp);
         if (!delete_marked && error == ERROR_SUCCESS) error = GetLastError();
     }
-    if (temp != INVALID_HANDLE_VALUE && !CloseHandle(temp)) {
+    if (temp != INVALID_HANDLE_VALUE && !raya_close_owned_handle_deferred(&temp)) {
         if (error == ERROR_SUCCESS) error = GetLastError();
         ok = FALSE;
     }
@@ -334,14 +399,22 @@ done:
     return TRUE;
 }
 
+BOOL raya_publish_file_exclusive(HANDLE staging_parent, HANDLE destination_parent, const wchar_t *destination_leaf, const void *data, DWORD data_length, BOOL *committed)
+{
+    return raya_publish_file_exclusive_ex(staging_parent, destination_parent, destination_leaf, data, data_length, committed, NULL, NULL);
+}
+
 BOOL raya_create_directory_path_relative(
     HANDLE root, const wchar_t *relative_path, BOOL recursive,
     DWORD *created_count, DWORD *existing_count, BOOL *committed)
 {
     wchar_t *path_copy = NULL;
     HANDLE current = INVALID_HANDLE_VALUE;
+    HANDLE pending_child = INVALID_HANDLE_VALUE;
+    RAYA_HANDLE_CHAIN chain = { 0 };
     BOOL current_owned = FALSE;
     BOOL ok = FALSE;
+    DWORD error = ERROR_SUCCESS;
     size_t components = 0;
     DWORD created = 0, existing = 0;
 
@@ -368,20 +441,26 @@ BOOL raya_create_directory_path_relative(
             goto done;
         }
         *last = L'\0';
-        RAYA_HANDLE_CHAIN chain = { 0 };
         if (!raya_open_directory_chain(root, path_copy, &chain)) goto done;
         current = chain.handles[chain.count - 1];
         chain.handles[chain.count - 1] = INVALID_HANDLE_VALUE;
-        raya_close_handle_chain(&chain);
         current_owned = TRUE;
+        if (!raya_close_handle_chain_deferred(&chain)) { error = GetLastError(); goto done; }
         wchar_t *leaf = last + 1;
         HANDLE child = NULL;
         BOOL was_created = FALSE;
         if (!open_or_create_directory(current, leaf, FALSE, &child, &was_created))
             goto done;
-        created++;
-        CloseHandle(child);
-        *committed = TRUE;
+        if (was_created) created++; else existing++;
+        *committed = was_created;
+        if (current_owned && !raya_close_owned_handle_deferred(&current)) {
+            error = GetLastError();
+            pending_child = child;
+            goto done;
+        }
+        current_owned = FALSE;
+        current = child;
+        current_owned = TRUE;
         ok = TRUE;
         goto done;
     }
@@ -399,14 +478,12 @@ BOOL raya_create_directory_path_relative(
             goto done;
         }
         if (was_created) created++; else existing++;
-        if (current_owned) {
-            if (!CloseHandle(current)) {
-                current = INVALID_HANDLE_VALUE;
-                CloseHandle(child);
-                SetLastError(ERROR_GEN_FAILURE);
-                goto done;
-            }
+        if (current_owned && !raya_close_owned_handle_deferred(&current)) {
+            error = GetLastError();
+            pending_child = child;
+            goto done;
         }
+        current_owned = FALSE;
         current = child;
         current_owned = TRUE;
         if (final_component) break;
@@ -416,18 +493,26 @@ BOOL raya_create_directory_path_relative(
     ok = TRUE;
 
 done:
-    if (current_owned && current != INVALID_HANDLE_VALUE) {
-        if (!CloseHandle(current)) {
-            if (ok) {
-                ok = FALSE;
-                SetLastError(ERROR_GEN_FAILURE);
-            }
-        }
+    if (!ok && error == ERROR_SUCCESS) error = GetLastError();
+    if (pending_child != INVALID_HANDLE_VALUE &&
+        !raya_close_owned_handle_deferred(&pending_child)) {
+        if (ok) ok = FALSE;
+        if (error == ERROR_SUCCESS) error = GetLastError();
+    }
+    if (current_owned && current != INVALID_HANDLE_VALUE &&
+        !raya_close_owned_handle_deferred(&current)) {
+        if (ok) ok = FALSE;
+        if (error == ERROR_SUCCESS) error = GetLastError();
+    }
+    if (!raya_close_handle_chain_deferred(&chain)) {
+        if (ok) ok = FALSE;
+        if (error == ERROR_SUCCESS) error = GetLastError();
     }
     free(path_copy);
     *created_count = created;
     *existing_count = existing;
     if (!ok && created != 0) *committed = TRUE;
+    if (!ok) SetLastError(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
     return ok;
 }
 
@@ -514,7 +599,7 @@ BOOL raya_cleanup_orphan_mutation_files(
                 !GetFileInformationByHandleEx(file, FileAttributeTagInfo,
                     &tag, sizeof(tag))) {
                 error = GetLastError();
-                CloseHandle(file);
+                (void)raya_close_owned_handle_deferred(&file);
                 raya_free_directory_page(&page);
                 SetLastError(error);
                 return FALSE;
@@ -525,7 +610,7 @@ BOOL raya_cleanup_orphan_mutation_files(
                 (tag.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
                 (tag.FileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY)) !=
                     (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY)) {
-                CloseHandle(file);
+                (void)raya_close_owned_handle_deferred(&file);
                 raya_free_directory_page(&page);
                 SetLastError(ERROR_ACCESS_DENIED);
                 return FALSE;
@@ -535,7 +620,7 @@ BOOL raya_cleanup_orphan_mutation_files(
             if (security_status != ERROR_SUCCESS || owner == NULL ||
                 !EqualSid(owner, service_sid)) {
                 if (descriptor != NULL) LocalFree(descriptor);
-                CloseHandle(file);
+                (void)raya_close_owned_handle_deferred(&file);
                 raya_free_directory_page(&page);
                 SetLastError(security_status != ERROR_SUCCESS
                     ? security_status : ERROR_ACCESS_DENIED);
@@ -550,12 +635,12 @@ BOOL raya_cleanup_orphan_mutation_files(
             }
             if (!deleted) {
                 error = GetLastError();
-                CloseHandle(file);
+                (void)raya_close_owned_handle_deferred(&file);
                 raya_free_directory_page(&page);
                 SetLastError(error);
                 return FALSE;
             }
-            if (!CloseHandle(file)) {
+            if (!raya_close_owned_handle_deferred(&file)) {
                 error = GetLastError();
                 raya_free_directory_page(&page);
                 SetLastError(error);
@@ -659,7 +744,7 @@ BOOL raya_move_file_relative(
     ok = TRUE;
 
 done:
-    if (source != INVALID_HANDLE_VALUE && !CloseHandle(source)) {
+    if (source != INVALID_HANDLE_VALUE && !raya_close_owned_handle_deferred(&source)) {
         if (error == ERROR_SUCCESS) error = GetLastError();
         ok = FALSE;
     }

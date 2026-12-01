@@ -1,5 +1,5 @@
-﻿import assert from "node:assert/strict";
-import { brokerModeEnabled, readFileChunkViaBroker } from "../../packages/raya-local-mcp/src/broker-client.mjs";
+import assert from "node:assert/strict";
+import { brokerModeEnabled, readFileChunkViaBroker, writeFileViaBroker, createDirectoryViaBroker, moveFileViaBroker } from "../../packages/raya-local-mcp/src/broker-client.mjs";
 
 if (process.platform !== "win32") {
   console.log("SKIP Broker configuration tests require Windows path semantics");
@@ -71,6 +71,13 @@ if (process.platform !== "win32") {
     console.log("PASS malformed, duplicate, empty, excessive and non-allowlisted root maps fail before IPC");
     console.log("PASS remote pipe names are rejected");
     console.log("PASS Broker mode opt-in and fail-closed configuration validation");
+    const preAbortedMutation = new AbortController();
+    preAbortedMutation.abort();
+    const assertNotStarted = error => error?.name === "AbortError" && error?.commitState === "not_started";
+    await assert.rejects(() => writeFileViaBroker({ input, content: "x", allowedRoots: [root], signal: preAbortedMutation.signal }), assertNotStarted);
+    await assert.rejects(() => createDirectoryViaBroker({ input: `${root}\\new-dir`, allowedRoots: [root], signal: preAbortedMutation.signal }), assertNotStarted);
+    await assert.rejects(() => moveFileViaBroker({ source: input, destination: `${root}\\moved.txt`, allowedRoots: [root], signal: preAbortedMutation.signal }), assertNotStarted);
+    console.log("PASS pre-dispatch cancellation for file_write/create_directory/move_file reports commitState=not_started");
     console.log("PASS Broker root mapping must be a unique exact subset of Local MCP roots");
     console.log("PASS non-absolute and out-of-root paths rejected before native IPC");
   } finally {

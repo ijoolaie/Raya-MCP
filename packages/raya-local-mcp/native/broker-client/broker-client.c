@@ -50,6 +50,38 @@ static BOOL pipe_io(HANDLE pipe, BOOL writing, void *buffer, DWORD length, DWORD
     return TRUE;
 }
 
+static HANDLE open_broker_pipe(const wchar_t *pipe_name, BOOL *wait_failed)
+{
+    ULONGLONG started = GetTickCount64();
+    if (wait_failed != NULL) *wait_failed = FALSE;
+    for (;;) {
+        ULONGLONG elapsed = GetTickCount64() - started;
+        DWORD remaining;
+        HANDLE pipe;
+        DWORD error;
+        if (elapsed >= IO_TIMEOUT_MS) {
+            SetLastError(ERROR_SEM_TIMEOUT);
+            return INVALID_HANDLE_VALUE;
+        }
+        remaining = IO_TIMEOUT_MS - (DWORD)elapsed;
+        if (!WaitNamedPipeW(pipe_name, remaining)) {
+            if (wait_failed != NULL) *wait_failed = TRUE;
+            return INVALID_HANDLE_VALUE;
+        }
+        pipe = CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+            OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT |
+            SECURITY_IMPERSONATION, NULL);
+        if (pipe != INVALID_HANDLE_VALUE) return pipe;
+        error = GetLastError();
+        if (error != ERROR_PIPE_BUSY) {
+            SetLastError(error);
+            return INVALID_HANDLE_VALUE;
+        }
+        /* A competing client won the WaitNamedPipe/CreateFile race.
+           Retry connection setup only; no request bytes were dispatched. */
+    }
+}
+
 static BOOL send_frame(HANDLE pipe, const raya_frame_view *frame)
 {
     BYTE wire[RAYA_FRAME_WIRE_CAPACITY];
@@ -140,15 +172,14 @@ static int run_chunk(const wchar_t *pipe_name, const wchar_t *root_id,
     request_frame.payload = request_payload;
     request_frame.payload_length = (uint32_t)request_length;
 
-    if (!WaitNamedPipeW(pipe_name, IO_TIMEOUT_MS)) {
-        fwprintf(stderr, L"PIPE_UNAVAILABLE:%lu\n", GetLastError());
-        return 3;
-    }
-    pipe = CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
-        FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
-    if (pipe == INVALID_HANDLE_VALUE) {
-        fwprintf(stderr, L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
-        return 3;
+    {
+        BOOL wait_failed = FALSE;
+        pipe = open_broker_pipe(pipe_name, &wait_failed);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            fwprintf(stderr, wait_failed ? L"PIPE_UNAVAILABLE:%lu\n" :
+                L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
+            return 3;
+        }
     }
     if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL) || !send_frame(pipe, &request_frame)) {
         fwprintf(stderr, L"PIPE_REQUEST_FAILED:%lu\n", GetLastError());
@@ -349,19 +380,16 @@ static int run_snapshot_operation(
     request_frame.payload = request_payload;
     request_frame.payload_length = (uint32_t)request_length;
 
-    if (!WaitNamedPipeW(pipe_name, IO_TIMEOUT_MS)) {
-        fwprintf(stderr, L"PIPE_UNAVAILABLE:%lu\n", GetLastError());
-        SecureZeroMemory(request.snapshot_token, sizeof(request.snapshot_token));
-        SecureZeroMemory(request_payload, sizeof(request_payload));
-        return 3;
-    }
-    pipe = CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
-        OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
-    if (pipe == INVALID_HANDLE_VALUE) {
-        fwprintf(stderr, L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
-        SecureZeroMemory(request.snapshot_token, sizeof(request.snapshot_token));
-        SecureZeroMemory(request_payload, sizeof(request_payload));
-        return 3;
+    {
+        BOOL wait_failed = FALSE;
+        pipe = open_broker_pipe(pipe_name, &wait_failed);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            fwprintf(stderr, wait_failed ? L"PIPE_UNAVAILABLE:%lu\n" :
+                L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
+            SecureZeroMemory(request.snapshot_token, sizeof(request.snapshot_token));
+            SecureZeroMemory(request_payload, sizeof(request_payload));
+            return 3;
+        }
     }
     if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL) ||
         !send_frame(pipe, &request_frame)) {
@@ -558,15 +586,14 @@ static int run_batch(const wchar_t *pipe_name, const wchar_t *root_id)
     request_frame.sequence = 0;
     request_frame.payload = payload;
     request_frame.payload_length = (uint32_t)payload_length;
-    if (!WaitNamedPipeW(pipe_name, IO_TIMEOUT_MS)) {
-        fwprintf(stderr, L"PIPE_UNAVAILABLE:%lu\n", GetLastError());
-        return 3;
-    }
-    pipe = CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
-        OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION, NULL);
-    if (pipe == INVALID_HANDLE_VALUE) {
-        fwprintf(stderr, L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
-        return 3;
+    {
+        BOOL wait_failed = FALSE;
+        pipe = open_broker_pipe(pipe_name, &wait_failed);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            fwprintf(stderr, wait_failed ? L"PIPE_UNAVAILABLE:%lu\n" :
+                L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
+            return 3;
+        }
     }
     if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL) ||
         !send_frame(pipe, &request_frame)) {
@@ -763,16 +790,14 @@ static int run_mutation(const wchar_t *pipe_name, uint16_t operation,
     request_frame.sequence = 0;
     request_frame.payload = payload;
     request_frame.payload_length = (uint32_t)payload_length;
-    if (!WaitNamedPipeW(pipe_name, IO_TIMEOUT_MS)) {
-        fwprintf(stderr, L"PIPE_UNAVAILABLE:%lu\n", GetLastError());
-        return 3;
-    }
-    pipe = CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0, NULL,
-        OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT |
-        SECURITY_IMPERSONATION, NULL);
-    if (pipe == INVALID_HANDLE_VALUE) {
-        fwprintf(stderr, L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
-        return 3;
+    {
+        BOOL wait_failed = FALSE;
+        pipe = open_broker_pipe(pipe_name, &wait_failed);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            fwprintf(stderr, wait_failed ? L"PIPE_UNAVAILABLE:%lu\n" :
+                L"PIPE_OPEN_FAILED:%lu\n", GetLastError());
+            return 3;
+        }
     }
     if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL) ||
         !send_frame(pipe, &request_frame)) {

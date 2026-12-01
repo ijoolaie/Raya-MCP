@@ -18,7 +18,7 @@ try {
   for (const name of ["workspace_roots", "file_read", "start_process", "read_url", "pdf_info"]) {
     assert.ok(names.has(name), "Missing expected tool: " + name);
   }
-  assert.equal(tools.length, 48);
+  assert.equal(tools.length, 49);
   const result = await client.callTool({ name: "workspace_roots", arguments: {} });
   assert.notEqual(result.isError, true);
   process.stdout.write(JSON.stringify({ ok: true, toolCount: tools.length, workspaceRootsCall: true }) + "\n");

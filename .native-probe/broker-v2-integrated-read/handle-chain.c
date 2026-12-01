@@ -11,6 +11,43 @@
 #endif
 
 typedef ULONG (WINAPI *RayaRtlNtStatusToDosErrorFn)(NTSTATUS);
+enum {
+    RAYA_HANDLE_CHAIN_FAIL_AFTER_ALLOC = 1u,
+    RAYA_HANDLE_CHAIN_FAIL_AFTER_COMPONENT_OPEN = 2u,
+    RAYA_HANDLE_CHAIN_FAIL_CLOSE_ONCE = 3u
+};
+
+#ifdef RAYA_HANDLE_CHAIN_TESTING
+static volatile LONG g_handle_chain_test_failpoint;
+static volatile LONG g_handle_chain_test_close_attempts;
+void raya_handle_chain_test_fail_next(DWORD failpoint)
+{
+    InterlockedExchange(&g_handle_chain_test_failpoint, (LONG)failpoint);
+}
+void raya_handle_chain_test_fail_close_attempts(DWORD attempts)
+{
+    InterlockedExchange(&g_handle_chain_test_close_attempts, (LONG)attempts);
+}
+static BOOL handle_chain_test_fail(DWORD failpoint)
+{
+    return InterlockedCompareExchange(&g_handle_chain_test_failpoint, 0,
+        (LONG)failpoint) == (LONG)failpoint;
+}
+static BOOL handle_chain_test_fail_close(void)
+{
+    LONG remaining = InterlockedCompareExchange(&g_handle_chain_test_close_attempts, 0, 0);
+    while (remaining > 0) {
+        LONG observed = InterlockedCompareExchange(&g_handle_chain_test_close_attempts,
+            remaining - 1, remaining);
+        if (observed == remaining) return TRUE;
+        remaining = observed;
+    }
+    return FALSE;
+}
+#else
+#define handle_chain_test_fail(failpoint) ((void)(failpoint), FALSE)
+#define handle_chain_test_fail_close() FALSE
+#endif
 
 static DWORD map_ntstatus_to_win32(NTSTATUS status)
 {
@@ -85,7 +122,7 @@ static HANDLE open_child_directory(RayaNtCreateFileFn nt, HANDLE parent,
     }
     if (!validate_directory_handle(child)) {
         DWORD error = GetLastError();
-        CloseHandle(child);
+        (void)raya_close_owned_handle_deferred(&child);
         SetLastError(error ? error : ERROR_REPARSE_TAG_INVALID);
         return INVALID_HANDLE_VALUE;
     }
@@ -157,7 +194,7 @@ BOOL raya_reopen_pinned_directory(HANDLE directory, HANDLE *reopened)
         memcmp(&original_id.FileId, &reopened_id.FileId,
             sizeof(original_id.FileId)) != 0) {
         error = GetLastError();
-        CloseHandle(candidate);
+        (void)raya_close_owned_handle_deferred(&candidate);
         SetLastError(error != ERROR_SUCCESS ? error : ERROR_FILE_INVALID);
         return FALSE;
     }
@@ -166,20 +203,165 @@ BOOL raya_reopen_pinned_directory(HANDLE directory, HANDLE *reopened)
     return TRUE;
 }
 
-void raya_close_handle_chain(RAYA_HANDLE_CHAIN *chain)
+BOOL raya_close_owned_handle(HANDLE *handle)
 {
-    if (chain == NULL) return;
-    if (chain->handles != NULL) {
-        for (size_t i = chain->count; i > 0; --i) {
-            if (chain->handles[i - 1] != INVALID_HANDLE_VALUE)
-                CloseHandle(chain->handles[i - 1]);
-        }
-        free(chain->handles);
+    DWORD flags = 0;
+    DWORD close_error;
+    if (handle == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
     }
-    chain->handles = NULL;
-    chain->count = 0;
+    if (*handle == NULL || *handle == INVALID_HANDLE_VALUE) {
+        *handle = INVALID_HANDLE_VALUE;
+        return TRUE;
+    }
+    if (handle_chain_test_fail(RAYA_HANDLE_CHAIN_FAIL_CLOSE_ONCE) || handle_chain_test_fail_close()) {
+        SetLastError(ERROR_GEN_FAILURE);
+        return FALSE;
+    }
+    if (CloseHandle(*handle)) {
+        *handle = INVALID_HANDLE_VALUE;
+        return TRUE;
+    }
+    close_error = GetLastError();
+    if (!GetHandleInformation(*handle, &flags)) {
+        DWORD query_error = GetLastError();
+        if (query_error == ERROR_INVALID_HANDLE) {
+            *handle = INVALID_HANDLE_VALUE;
+            return TRUE;
+        }
+        SetLastError(query_error != ERROR_SUCCESS ? query_error : close_error);
+        return FALSE;
+    }
+    if ((flags & HANDLE_FLAG_PROTECT_FROM_CLOSE) != 0) {
+        if (!SetHandleInformation(*handle, HANDLE_FLAG_PROTECT_FROM_CLOSE, 0)) {
+            SetLastError(GetLastError());
+            return FALSE;
+        }
+        if (CloseHandle(*handle)) {
+            *handle = INVALID_HANDLE_VALUE;
+            return TRUE;
+        }
+        SetLastError(GetLastError());
+        return FALSE;
+    }
+    SetLastError(close_error != ERROR_SUCCESS ? close_error : ERROR_GEN_FAILURE);
+    return FALSE;
 }
 
+BOOL raya_close_handle_chain(RAYA_HANDLE_CHAIN *chain)
+{
+    BOOL ok = TRUE;
+    DWORD first_error = ERROR_SUCCESS;
+    if (chain == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (chain->handles == NULL) {
+        chain->count = 0;
+        return TRUE;
+    }
+    for (size_t i = chain->count; i > 0; --i) {
+        if (!raya_close_owned_handle(&chain->handles[i - 1])) {
+            DWORD close_error = GetLastError();
+            ok = FALSE;
+            if (first_error == ERROR_SUCCESS) first_error = close_error;
+        }
+    }
+    if (ok) {
+        free(chain->handles);
+        chain->handles = NULL;
+        chain->count = 0;
+        return TRUE;
+    }
+    SetLastError(first_error != ERROR_SUCCESS ? first_error : ERROR_GEN_FAILURE);
+    return FALSE;
+}
+
+#define RAYA_DEFERRED_HANDLE_CLEANUP_CAPACITY 4096u
+typedef struct RAYA_DEFERRED_HANDLE_CLEANUP {
+    BOOL is_chain;
+    HANDLE handle;
+    RAYA_HANDLE_CHAIN chain;
+} RAYA_DEFERRED_HANDLE_CLEANUP;
+static SRWLOCK g_deferred_handle_cleanup_lock = SRWLOCK_INIT;
+static RAYA_DEFERRED_HANDLE_CLEANUP g_deferred_handle_cleanup[RAYA_DEFERRED_HANDLE_CLEANUP_CAPACITY];
+
+static BOOL defer_handle_cleanup(const RAYA_DEFERRED_HANDLE_CLEANUP *item)
+{
+    BOOL stored = FALSE;
+    AcquireSRWLockExclusive(&g_deferred_handle_cleanup_lock);
+    for (size_t i = 0; i < RAYA_DEFERRED_HANDLE_CLEANUP_CAPACITY; ++i) {
+        if (!g_deferred_handle_cleanup[i].is_chain &&
+            g_deferred_handle_cleanup[i].handle == NULL &&
+            g_deferred_handle_cleanup[i].chain.handles == NULL) {
+            g_deferred_handle_cleanup[i] = *item;
+            stored = TRUE;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_deferred_handle_cleanup_lock);
+    if (!stored) SetLastError(ERROR_TOO_MANY_OPEN_FILES);
+    return stored;
+}
+
+BOOL raya_close_owned_handle_deferred(HANDLE *handle)
+{
+    RAYA_DEFERRED_HANDLE_CLEANUP item;
+    if (handle == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (raya_close_owned_handle(handle)) return TRUE;
+    if (raya_close_owned_handle(handle)) return TRUE;
+    ZeroMemory(&item, sizeof(item));
+    item.handle = *handle;
+    if (!defer_handle_cleanup(&item)) return FALSE;
+    *handle = INVALID_HANDLE_VALUE;
+    return FALSE;
+}
+
+BOOL raya_close_handle_chain_deferred(RAYA_HANDLE_CHAIN *chain)
+{
+    RAYA_DEFERRED_HANDLE_CLEANUP item;
+    if (chain == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (raya_close_handle_chain(chain)) return TRUE;
+    if (raya_close_handle_chain(chain)) return TRUE;
+    ZeroMemory(&item, sizeof(item));
+    item.is_chain = TRUE;
+    item.chain = *chain;
+    if (!defer_handle_cleanup(&item)) return FALSE;
+    chain->handles = NULL;
+    chain->count = 0;
+    return FALSE;
+}
+
+BOOL raya_drain_deferred_handle_cleanup(void)
+{
+    BOOL all_closed = TRUE;
+    AcquireSRWLockExclusive(&g_deferred_handle_cleanup_lock);
+    for (size_t i = 0; i < RAYA_DEFERRED_HANDLE_CLEANUP_CAPACITY; ++i) {
+        RAYA_DEFERRED_HANDLE_CLEANUP *item = &g_deferred_handle_cleanup[i];
+        BOOL empty = !item->is_chain && item->handle == NULL &&
+            item->chain.handles == NULL;
+        BOOL closed;
+        if (empty) continue;
+        closed = item->is_chain
+            ? raya_close_handle_chain(&item->chain)
+            : raya_close_owned_handle(&item->handle);
+        if (closed) {
+            ZeroMemory(item, sizeof(*item));
+        } else {
+            all_closed = FALSE;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_deferred_handle_cleanup_lock);
+    if (!all_closed) SetLastError(ERROR_BUSY);
+    return all_closed;
+}
 BOOL raya_open_directory_chain(HANDLE root, const wchar_t *relative_path,
                                RAYA_HANDLE_CHAIN *chain)
 {
@@ -207,6 +389,13 @@ BOOL raya_open_directory_chain(HANDLE root, const wchar_t *relative_path,
         SetLastError(ERROR_OUTOFMEMORY);
         return FALSE;
     }
+    if (handle_chain_test_fail(RAYA_HANDLE_CHAIN_FAIL_AFTER_ALLOC)) {
+        free(chain->handles);
+        chain->handles = NULL;
+        chain->count = 0;
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return FALSE;
+    }
     for (size_t i = 0; i < component_count; ++i)
         chain->handles[i] = INVALID_HANDLE_VALUE;
 
@@ -217,11 +406,19 @@ BOOL raya_open_directory_chain(HANDLE root, const wchar_t *relative_path,
             HANDLE child = open_child_directory(nt, parent,
                 relative_path + start, pos - start);
             if (child == INVALID_HANDLE_VALUE) {
-                raya_close_handle_chain(chain);
+                DWORD error = GetLastError();
+                (void)raya_close_handle_chain(chain);
+                SetLastError(error);
                 return FALSE;
             }
             chain->handles[index++] = child;
             chain->count = index;
+            if (handle_chain_test_fail(RAYA_HANDLE_CHAIN_FAIL_AFTER_COMPONENT_OPEN)) {
+                DWORD error = ERROR_OPERATION_ABORTED;
+                (void)raya_close_handle_chain(chain);
+                SetLastError(error);
+                return FALSE;
+            }
             parent = child;
             start = pos + 1;
         }
@@ -279,19 +476,19 @@ BOOL raya_open_metadata_entry(HANDLE parent, const wchar_t *name,
     }
 
     if (GetFileType(entry) != FILE_TYPE_DISK) {
-        CloseHandle(entry);
+        (void)raya_close_owned_handle_deferred(&entry);
         SetLastError(ERROR_ACCESS_DENIED);
         return FALSE;
     }
     if (!GetFileInformationByHandleEx(entry, FileAttributeTagInfo, &tag, sizeof(tag)) ||
         !GetFileInformationByHandleEx(entry, FileStandardInfo, &standard, sizeof(standard))) {
         DWORD error = GetLastError();
-        CloseHandle(entry);
+        (void)raya_close_owned_handle_deferred(&entry);
         SetLastError(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
         return FALSE;
     }
     if (standard.EndOfFile.QuadPart < 0) {
-        CloseHandle(entry);
+        (void)raya_close_owned_handle_deferred(&entry);
         SetLastError(ERROR_INVALID_DATA);
         return FALSE;
     }
@@ -352,26 +549,26 @@ BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
 
     if (GetFileType(file) != FILE_TYPE_DISK) {
         DWORD error = GetLastError();
-        CloseHandle(file);
+        (void)raya_close_owned_handle_deferred(&file);
         SetLastError(error != ERROR_SUCCESS ? error : ERROR_ACCESS_DENIED);
         return FALSE;
     }
     if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &tag, sizeof(tag)) ||
         !GetFileInformationByHandleEx(file, FileStandardInfo, &standard, sizeof(standard))) {
         DWORD error = GetLastError();
-        CloseHandle(file);
+        (void)raya_close_owned_handle_deferred(&file);
         SetLastError(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
         return FALSE;
     }
     if (standard.EndOfFile.QuadPart < 0 ||
         (ULONGLONG)standard.EndOfFile.QuadPart > maximum_size) {
-        CloseHandle(file);
+        (void)raya_close_owned_handle_deferred(&file);
         SetLastError(ERROR_FILE_TOO_LARGE);
         return FALSE;
     }
     if ((tag.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
         standard.Directory || standard.DeletePending || standard.NumberOfLinks != 1) {
-        CloseHandle(file);
+        (void)raya_close_owned_handle_deferred(&file);
         SetLastError(ERROR_ACCESS_DENIED);
         return FALSE;
     }

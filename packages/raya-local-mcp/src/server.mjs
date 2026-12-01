@@ -7,10 +7,13 @@ import { createServer } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createCoreServer, createStdioTransport, createStreamableHttpTransport } from "@ijoolaie/mcp-core";
 import { z } from "zod";
-import { registerAdvancedTools } from "./advanced-tools.mjs";
+import { registerAdvancedTools, shutdownManagedProcesses, resolveToolOwnerId, recordToolCall, closeManagedSessionsForOwner, closeSearchesForOwner } from "./advanced-tools.mjs";
+import { structuredToolError, classifyToolError } from "./tool-errors.mjs";
 import { registerFormatTools } from "./format-tools.mjs";
 import { registerUrlTools } from "./url-tools.mjs";
-import { brokerModeEnabled, MAX_BROKER_CHUNK_BYTES, readFileChunkViaBroker, readMultipleFilesViaBroker, listDirectoryViaBroker, closeReadSnapshotsForSession, writeFileViaBroker, writeFileBufferViaBroker } from "./broker-client.mjs";
+import { brokerModeEnabled, MAX_BROKER_CHUNK_BYTES, readFileChunkViaBroker, readMultipleFilesViaBroker, listDirectoryViaBroker, closeReadSnapshotsForSession, writeFileViaBroker } from "./broker-client.mjs";
+import { activeUploads, UPLOAD_TTL_MS, expireUploads, closeUploadsForSession, clearAllUploads, writeBrokerUploadChunk, abortUploadForSession } from "./broker-upload-manager.mjs";
+import { workspaceListViaBroker, listDirectoryLocal, inspectWorkspace } from "./workspace-tools.mjs";
 
 const HOME = process.env.USERPROFILE || os.homedir();
 const DEFAULT_ROOTS = [
@@ -27,8 +30,6 @@ const ROOTS = (process.env.MCP_ALLOWED_ROOTS
 const MAX_READ_BYTES = 256 * 1024;
 const MAX_WRITE_BYTES = 256 * 1024;
 const MAX_COMMAND_OUTPUT = 64 * 1024;
-const UPLOAD_TTL_MS = Math.max(1000, Math.min(60 * 60 * 1000, Number(process.env.RAYA_UPLOAD_TTL_MS) || 60 * 60 * 1000));
-const activeUploads = new Map();
 const httpRequestControllers = new Map();
 const MAX_HTTP_JSON_BODY_BYTES = 1024 * 1024;
 const MAX_HTTP_ACTIVE_REQUESTS = 128;
@@ -116,35 +117,15 @@ async function readHttpJsonRpcBody(req) {
   return parsed;
 }
 
-async function expireUploads() {
-  const now = Date.now();
-  for (const [id, upload] of activeUploads) {
-    if (!upload.busy && upload.expiresAt <= now) {
-      activeUploads.delete(id);
-      if (Buffer.isBuffer(upload.content)) upload.content.fill(0);
-      if (upload.temp) await fs.unlink(upload.temp).catch(() => {});
-    }
-  }
-}
-
-function closeUploadsForSession(sessionId) {
-  if (typeof sessionId !== "string" || sessionId.length === 0) return;
-  for (const [id, upload] of activeUploads) {
-    if (upload.sessionId !== sessionId) continue;
-    if (upload.busy) { upload.closePending = true; upload.controller?.abort(); continue; }
-    activeUploads.delete(id);
-    if (Buffer.isBuffer(upload.content)) upload.content.fill(0);
-    if (upload.temp) void fs.unlink(upload.temp).catch(() => {});
-  }
-}
-
-function clearAllUploads() {
-  for (const [id, upload] of activeUploads) {
-    activeUploads.delete(id);
-    upload.controller?.abort();
-    if (Buffer.isBuffer(upload.content)) upload.content.fill(0);
-    if (upload.temp) { try { fsSync.unlinkSync(upload.temp); } catch {} }
-  }
+function isInitializeRequest(message) {
+  const params = message?.params;
+  return message?.method === "initialize" &&
+    params && typeof params === "object" && !Array.isArray(params) &&
+    typeof params.protocolVersion === "string" &&
+    params.capabilities && typeof params.capabilities === "object" && !Array.isArray(params.capabilities) &&
+    params.clientInfo && typeof params.clientInfo === "object" && !Array.isArray(params.clientInfo) &&
+    typeof params.clientInfo.name === "string" &&
+    typeof params.clientInfo.version === "string";
 }
 
 const uploadReaper = setInterval(() => { void expireUploads(); }, Math.max(1000, Math.min(60_000, Number(process.env.RAYA_UPLOAD_REAPER_INTERVAL_MS) || 5000)));
@@ -280,18 +261,6 @@ function textResult(value) {
   return { content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }] };
 }
 
-function errorCategory(error) {
-  const message = String(error?.message || "");
-  if (/outside the configured workspace allowlist|outside the workspace allowlist/i.test(message)) return "path_not_allowed";
-  if (/larger than 256 KiB|maximum|too large/i.test(message)) return "size_limit";
-  if (/not a file|already exists/i.test(message)) return "file_state";
-  if (/ENOENT|not found/i.test(message)) return "not_found";
-  if (/EACCES|EPERM|permission/i.test(message)) return "permission";
-  if (/timed out|timeout/i.test(message)) return "timeout";
-  if (/spawn .* ENOENT/i.test(message)) return "runtime_unavailable";
-  if (/disabled/i.test(message)) return "feature_disabled";
-  return "other";
-}
 function resolveSnapshotCallerSessionId(extra) {
   if (typeof extra?.sessionId === "string" && extra.sessionId.length > 0) {
     return "mcp:" + extra.sessionId;
@@ -307,113 +276,6 @@ function resolveSnapshotCallerSessionId(extra) {
   return !httpMode ? "stdio:" + process.pid : null;
 }
 
-const MAX_ACTIVE_BROKER_UPLOADS = 2;
-const MAX_ACTIVE_BROKER_UPLOAD_BYTES = 64 * 1024 * 1024;
-
-async function writeBrokerUploadChunk({ target, uploadId, content, offsetBytes, totalBytes, sessionId, signal = null }) {
-  if (signal?.aborted) {
-    const error = new Error("MCP request was cancelled before the upload chunk started.");
-    error.name = "AbortError";
-    throw error;
-  }
-  const chunk = Buffer.from(content, "utf8");
-  if (chunk.length > 200 * 1024 || offsetBytes + chunk.length > totalBytes ||
-      (totalBytes > 0 && chunk.length === 0)) {
-    chunk.fill(0);
-    throw new Error("Chunk size or range is invalid.");
-  }
-  let upload = activeUploads.get(uploadId);
-  if (!upload) {
-    if (offsetBytes !== 0) {
-      chunk.fill(0);
-      throw new Error("Unknown or expired upload; restart from offset zero.");
-    }
-    const sessionCount = [...activeUploads.values()].filter(item => item.brokerMemory && item.sessionId === sessionId).length;
-    const activeBytes = [...activeUploads.values()].reduce(
-      (sum, item) => sum + (Buffer.isBuffer(item.content) ? item.content.length : 0), 0);
-    if (activeUploads.size >= MAX_ACTIVE_BROKER_UPLOADS ||
-        sessionCount >= MAX_ACTIVE_BROKER_UPLOADS ||
-        activeBytes + totalBytes > MAX_ACTIVE_BROKER_UPLOAD_BYTES) {
-      chunk.fill(0);
-      throw new Error("Broker upload concurrency or aggregate memory limit reached.");
-    }
-    upload = {
-      target, totalBytes, nextOffset: 0,
-      expiresAt: Date.now() + UPLOAD_TTL_MS,
-      busy: true, sessionId, brokerMemory: true,
-      content: Buffer.alloc(totalBytes)
-    };
-    activeUploads.set(uploadId, upload);
-  } else {
-    if (upload.sessionId !== sessionId || !upload.brokerMemory) {
-      chunk.fill(0);
-      throw new Error("Upload ID belongs to another MCP session or upload mode.");
-    }
-    if (upload.busy) {
-      chunk.fill(0);
-      throw new Error("An operation for this upload is already in progress.");
-    }
-    if (upload.target !== target || upload.totalBytes !== totalBytes) {
-      chunk.fill(0);
-      throw new Error("Upload ID is already bound to a different target or total size.");
-    }
-    if (offsetBytes !== upload.nextOffset) {
-      chunk.fill(0);
-      throw new Error("Upload offset mismatch; expected " + upload.nextOffset + ".");
-    }
-    upload.busy = true;
-  }
-
-  try {
-    if (chunk.length !== 0) chunk.copy(upload.content, offsetBytes);
-    upload.nextOffset = offsetBytes + chunk.length;
-    upload.expiresAt = Date.now() + UPLOAD_TTL_MS;
-    if (upload.nextOffset < totalBytes) {
-      upload.busy = false;
-      return {
-        uploadId, receivedBytes: upload.nextOffset, totalBytes,
-        complete: false, nextOffsetBytes: upload.nextOffset
-      };
-    }
-    if (upload.nextOffset !== totalBytes) {
-      throw new Error("Upload byte count did not match the declared total.");
-    }
-    if (signal?.aborted) {
-      const error = new Error("MCP request was cancelled before upload publication.");
-      error.name = "AbortError";
-      throw error;
-    }
-    upload.controller = new AbortController();
-    const publishSignals = [upload.controller.signal, signal].filter(Boolean);
-    const publishSignal = publishSignals.length > 1 ? AbortSignal.any(publishSignals) : publishSignals[0];
-    const published = await writeFileBufferViaBroker({
-      input: target, content: upload.content, allowedRoots: ROOTS,
-      signal: publishSignal
-    });
-    activeUploads.delete(uploadId);
-    upload.content.fill(0);
-    return {
-      written: published.written, uploadId, bytes: published.bytes,
-      complete: true, createdParentDirectories: published.createdParentDirectories
-    };
-  } catch (error) {
-    activeUploads.delete(uploadId);
-    upload.content.fill(0);
-    throw error;
-  } finally {
-    chunk.fill(0);
-    if (activeUploads.get(uploadId) === upload) {
-      upload.controller = null;
-      if (upload.closePending) {
-        activeUploads.delete(uploadId);
-        upload.content.fill(0);
-      } else {
-        upload.busy = false;
-      }
-    }
-  }
-}
-
 function registerAuditedTool(server, name, description, schema, handler) {
   server.tool(name, description, schema, async (args, extra) => {
     const started = Date.now();
@@ -425,13 +287,16 @@ function registerAuditedTool(server, name, description, schema, handler) {
       console.error(JSON.stringify({
         event: "mcp_tool_end", tool: name, ok: true, durationMs: Date.now() - started
       }));
+      recordToolCall(name, started, true, resolveToolOwnerId(extra));
       return result;
     } catch (error) {
       console.error(JSON.stringify({
         event: "mcp_tool_end", tool: name, ok: false,
-        durationMs: Date.now() - started, errorCategory: errorCategory(error)
+        durationMs: Date.now() - started, errorCode: classifyToolError(error)
       }));
-      throw error;
+      const structured = structuredToolError(error);
+      recordToolCall(name, started, false, resolveToolOwnerId(extra), structured.structuredContent.error.code);
+      return structured;
     } finally {
       releaseHttpRequestController(extra, requestEntry);
     }
@@ -448,27 +313,54 @@ function createMcpServer() {
   registerAuditedTool(server, "workspace_list", "List files and folders inside an allowed workspace path.", {
     path: z.string().optional().describe("Absolute path inside an allowed workspace; omit to list configured roots.")
   }, async ({ path: input }, extra) => {
-    if (brokerModeEnabled()) {
-      const targets = input ? [input] : ROOTS;
-      const listings = await Promise.all(targets.map(async root => {
-        try {
-          const page = await listDirectoryViaBroker({ input: root, maxEntries: 500, allowedRoots: ROOTS, signal: extra?.signal });
-          return { path: root, entries: page.entries.map(entry => ({ name: entry.name, type: entry.type })), truncated: page.truncated };
-        } catch (error) {
-          if (extra?.signal?.aborted || error?.name === "AbortError") throw error;
-          return { path: root, error: String(error?.message || error).slice(0, 240) };
-        }
-      }));
-      if (input && listings[0]?.error) throw new Error(listings[0].error);
-      return textResult(input ? listings[0] : listings);
-    }
+    if (brokerModeEnabled()) return textResult(await workspaceListViaBroker({ input, roots: ROOTS, signal: extra?.signal }));
     if (!input) return textResult(await Promise.all(ROOTS.map(async root => {
-      try { return { path: root, entries: (await fs.readdir(root, { withFileTypes: true })).map(e => ({ name: e.name, type: e.isDirectory() ? "directory" : "file" })) }; }
+      try {
+        const page = await listDirectoryLocal({ input: root, maxEntries: 500, signal: extra?.signal });
+        return { path: root, ...page };
+      }
       catch (e) { return { path: root, error: e.message }; }
     })));
     const target = checkedPath(input);
-    const entries = await fs.readdir(target, { withFileTypes: true });
-    return textResult(entries.map(e => ({ name: e.name, type: e.isDirectory() ? "directory" : "file" })));
+    const page = await listDirectoryLocal({ input: target, maxEntries: 500, signal: extra?.signal });
+    return textResult({ path: target, ...page });
+  });
+  registerAuditedTool(server, "workspace_info", "Identify project types and common project markers in an allowed workspace directory.", {
+    path: z.string().describe("Absolute directory path inside a configured workspace root.")
+  }, async ({ path: input }, extra) => {
+    const target = checkedPath(input);
+    const listEntries = async (directory, signal) => {
+      if (brokerModeEnabled()) {
+        const page = await listDirectoryViaBroker({
+          input: directory, maxEntries: 500, allowedRoots: ROOTS, signal
+        });
+        return {
+          entries: page.entries.map(entry => ({ name: entry.name, type: entry.type })),
+          truncated: page.truncated
+        };
+      }
+      return listDirectoryLocal({ input: directory, maxEntries: 500, signal });
+    };
+    const readPackageManifest = async (directory, signal) => {
+      const manifestPath = path.join(directory, "package.json");
+      if (brokerModeEnabled()) {
+        const batch = await readMultipleFilesViaBroker({
+          inputs: [manifestPath], allowedRoots: ROOTS, signal
+        });
+        const file = batch.files?.[0];
+        if (!file || file.error) throw new Error(file?.error || "package.json could not be read.");
+        if (file.sizeBytes > 64 * 1024) throw new Error("package.json exceeds the 64 KiB inspection limit.");
+        return file.content;
+      }
+      const manifestTarget = checkedPath(manifestPath);
+      const stat = await fs.stat(manifestTarget);
+      if (!stat.isFile()) throw new Error("package.json is not a regular file.");
+      if (stat.size > 64 * 1024) throw new Error("package.json exceeds the 64 KiB inspection limit.");
+      return fs.readFile(manifestTarget, "utf8");
+    };
+    return textResult(await inspectWorkspace({
+      input: target, roots: ROOTS, listEntries, readPackageManifest, signal: extra?.signal
+    }));
   });
   registerAuditedTool(server, "file_read", "Read a UTF-8 text file within an allowed workspace (maximum 256 KiB).", {
     path: z.string()
@@ -518,7 +410,7 @@ function createMcpServer() {
     if (Buffer.byteLength(content, "utf8") > MAX_WRITE_BYTES) throw new Error("UTF-8 content is larger than 256 KiB.");
     if (brokerModeEnabled()) {
       if (extra?.signal?.aborted) { const error = new Error("MCP request was cancelled before file_write dispatch."); error.name = "AbortError"; throw error; }
-      return textResult(await writeFileViaBroker({ input, content, overwrite, allowedRoots: ROOTS }));
+      return textResult(await writeFileViaBroker({ input, content, overwrite, allowedRoots: ROOTS, signal: extra?.signal }));
     }
     const target = checkedPath(input);
     if (!insideRoot(path.dirname(target))) throw new Error("Parent directory is outside the workspace allowlist.");
@@ -542,7 +434,7 @@ function createMcpServer() {
     if (brokerModeEnabled()) {
       const sessionId = resolveSnapshotCallerSessionId(extra);
       if (!sessionId) throw new Error("A stable MCP session is required for Broker chunk uploads.");
-      return textResult(await writeBrokerUploadChunk({ target, uploadId, content, offsetBytes, totalBytes, sessionId, signal: extra?.signal }));
+      return textResult(await writeBrokerUploadChunk({ target, uploadId, content, offsetBytes, totalBytes, sessionId, allowedRoots: ROOTS, signal: extra?.signal }));
     }
     if (extra?.signal?.aborted) {
     const error = new Error("MCP request was cancelled before the upload chunk started.");
@@ -608,24 +500,18 @@ function createMcpServer() {
     uploadId: z.string().uuid()
   }, async ({ uploadId }, extra) => {
     await expireUploads();
-    const upload = activeUploads.get(uploadId);
-    if (!upload) return textResult({ uploadId, removed: false });
     const sessionId = resolveSnapshotCallerSessionId(extra);
-    if (upload.sessionId && upload.sessionId !== sessionId) {
-      throw new Error("Upload ID belongs to another MCP session.");
-    }
-    if (upload.busy) {
-      upload.closePending = true;
-      upload.controller?.abort();
-      return textResult({ uploadId, removed: false, cleanupScheduled: true });
-    }
-    activeUploads.delete(uploadId);
-    if (Buffer.isBuffer(upload.content)) upload.content.fill(0);
-    if (upload.temp) await fs.unlink(upload.temp).catch(() => {});
-    return textResult({ uploadId, removed: true });
+    return textResult(abortUploadForSession(uploadId, sessionId));
   });
   const presets = {
     git_status: { exe: "git", args: ["status", "--short", "--branch"] },
+    git_branch: { exe: "git", args: ["branch", "--show-current"] },
+    git_diff_stat: { exe: "git", args: ["diff", "--stat"] },
+    git_changed_files: { exe: "git", args: ["diff", "--name-only"] },
+    git_untracked_files: { exe: "git", args: ["ls-files", "--others", "--exclude-standard"] },
+    npm_check: { exe: "npm", args: ["run", "check"] },
+    npm_test_packages: { exe: "npm", args: ["run", "test:packages"] },
+    verify_modular: { exe: "npm", args: ["run", "verify:modular"] },
     git_diff_check: { exe: "git", args: ["diff", "--check"] },
     git_recent_log: { exe: "git", args: ["log", "-5", "--oneline", "--decorate"] },
     npm_test: { exe: "npm", args: ["test"] },
@@ -635,7 +521,7 @@ function createMcpServer() {
     docker_compose_ps: { exe: "docker", args: ["compose", "ps"] }
   };
   registerAuditedTool(server, "run_check", "Run one predefined development check in an allowed workspace. This tool does not accept arbitrary shell commands.", {
-    check: z.enum(["git_status", "git_diff_check", "git_recent_log", "npm_test", "npm_lint", "pytest", "docker_ps", "docker_compose_ps"]),
+    check: z.enum(["git_status", "git_branch", "git_diff_check", "git_diff_stat", "git_changed_files", "git_untracked_files", "git_recent_log", "npm_test", "npm_lint", "npm_check", "npm_test_packages", "verify_modular", "pytest", "docker_ps", "docker_compose_ps"]),
     cwd: z.string().optional().describe("Working directory inside an allowed workspace; defaults to the first root.")
   }, async ({ check, cwd }) => {
     const workdir = checkedPath(cwd || ROOTS[0]);
@@ -643,11 +529,18 @@ function createMcpServer() {
     const result = await new Promise((resolve, reject) => {
       // Windows does not spawn .cmd shims directly. Route npm presets through cmd.exe,
       // which resolves npm.cmd from PATH; keep all other predefined commands shell-free.
-      const isNpmCheck = check === "npm_test" || check === "npm_lint";
-      const command = process.platform === "win32" && isNpmCheck
+      const npmScripts = {
+        npm_test: "test",
+        npm_lint: "lint",
+        npm_check: "check",
+        npm_test_packages: "test:packages",
+        verify_modular: "verify:modular"
+      };
+      const npmScript = npmScripts[check];
+      const command = process.platform === "win32" && npmScript
         ? {
             exe: process.env.ComSpec || path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe"),
-            args: ["/d", "/s", "/c", `npm.cmd run ${check === "npm_test" ? "test" : "lint"}`]
+            args: ["/d", "/s", "/c", `npm.cmd run ${npmScript}`]
           }
         : preset;
       const child = spawn(command.exe, command.args, { cwd: workdir, windowsHide: true, shell: false, env: safeChildEnv() });
@@ -720,7 +613,30 @@ function createMcpServer() {
 const httpMode = process.argv.includes("--http");
 if (!httpMode) {
   const server = createMcpServer();
-  await server.connect(createStdioTransport());
+  const transport = createStdioTransport();
+  await server.connect(transport);
+  let shutdownPromise = null;
+  const shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shutdownPromise = (async () => {
+      const hardDeadline = setTimeout(() => {
+        console.error("MCP stdio shutdown exceeded its hard deadline; forcing process exit.");
+        process.exit(1);
+      }, 12000);
+      let failed = false;
+      try { await transport.close(); }
+      catch (error) { failed = true; console.error("MCP stdio transport shutdown:", error.message); }
+      try { await server.close(); }
+      catch (error) { failed = true; console.error("MCP stdio server shutdown:", error.message); }
+      try { await shutdownManagedProcesses({ waitMs: 5000 }); }
+      catch (error) { failed = true; console.error("Managed process shutdown:", error.message); }
+      clearTimeout(hardDeadline);
+      process.exitCode = failed ? 1 : 0;
+    })();
+    return shutdownPromise;
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 } else {
   const host = process.env.MCP_HOST || "127.0.0.1";
   const port = Number(process.env.MCP_PORT || "8765");
@@ -742,6 +658,14 @@ if (!httpMode) {
         await Promise.all([closeReadSnapshotsForSession("mcp:" + sessionId), closeReadSnapshotsForSession("http:" + sessionId)]);
         closeUploadsForSession("mcp:" + sessionId);
         closeUploadsForSession("http:" + sessionId);
+        for (const ownerId of ["mcp:" + sessionId, "http:" + sessionId]) {
+          try {
+            await closeManagedSessionsForOwner(ownerId);
+          } catch (error) {
+            console.error(JSON.stringify({ event: "mcp_session_cleanup_failed", errorCode: classifyToolError(error) }));
+          }
+          closeSearchesForOwner(ownerId);
+        }
       }
     });
     mcp = createMcpServer();
@@ -769,8 +693,10 @@ if (!httpMode) {
     const requestControllers = new Map();
     try {
       const sessionId = req.headers["mcp-session-id"];
+      let parsedBody;
+      if (req.method === "POST") parsedBody = await readHttpJsonRpcBody(req);
       let session = typeof sessionId === "string" ? httpSessions.get(sessionId) : undefined;
-      if (!session && !sessionId && req.method === "POST") {
+      if (!session && !sessionId && req.method === "POST" && isInitializeRequest(parsedBody)) {
         session = await createHttpSession();
       }
       if (!session) {
@@ -778,9 +704,7 @@ if (!httpMode) {
         res.end(JSON.stringify({ error: "Unknown or closed MCP session" }));
         return;
       }
-      let parsedBody;
       if (req.method === "POST") {
-        parsedBody = await readHttpJsonRpcBody(req);
         if (parsedBody.method === "tools/call" && parsedBody.id !== undefined && parsedBody.id !== null) {
           const key = httpRequestKey(sessionId, parsedBody.id);
           if (httpRequestControllers.has(key)) {
@@ -882,6 +806,8 @@ if (!httpMode) {
         try { await withDeadline(session.mcp.close(), 2000, "MCP server close"); }
         catch (error) { failed = true; console.error("MCP server shutdown:", error.message); }
       }
+      try { await withDeadline(shutdownManagedProcesses({ waitMs: 5000 }), 7000, "managed process cleanup"); }
+      catch (error) { failed = true; console.error("Managed process shutdown:", error.message); }
       httpSessions.clear();
       if (!failed) clearTimeout(hardDeadline);
       process.exitCode = failed ? 1 : 0;

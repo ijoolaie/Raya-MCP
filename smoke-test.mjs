@@ -17,15 +17,30 @@ try{
  await client.connect(transport);
  const {tools}=await client.listTools();
  const names=new Set(tools.map(t=>t.name));
- const expected=["workspace_roots","workspace_list","file_read","file_write","run_check","powershell_execute","get_config","get_usage_stats","get_recent_tool_calls","create_directory","get_file_info","read_multiple_files","list_directory","move_file","edit_block","start_process","read_process_output","interact_with_process","list_sessions","force_terminate","list_processes","kill_process","start_search","get_more_search_results","list_searches","stop_search","get_prompts","read_file_tail"];
- check("tool inventory",expected.every(n=>names.has(n)),[...names]);
+ const expected=["workspace_roots","workspace_list","workspace_info","file_read","file_write","run_check","powershell_execute","get_config","get_usage_stats","get_recent_tool_calls","create_directory","get_file_info","read_multiple_files","list_directory","move_file","edit_block","start_process","read_process_output","interact_with_process","list_sessions","force_terminate","list_processes","kill_process","start_search","get_more_search_results","list_searches","stop_search","get_prompts","read_file_tail"];
+ check("tool inventory and schema catalog",tools.length===49&&expected.every(n=>names.has(n))&&tools.every(tool=>tool.inputSchema?.type==="object"),{toolCount:tools.length,names:[...names]});
  const roots=await call("workspace_roots");
  check("workspace roots",Array.isArray(roots)&&roots.length>0,roots);
+ const workspaceInfo=await call("workspace_info",{path:here});
+ check("workspace project discovery",workspaceInfo.projectTypes.includes("node")&&workspaceInfo.package?.name==="local-mcp-bridge",workspaceInfo);
+ check("workspace package scripts are names only",workspaceInfo.package?.scripts.includes("test"),workspaceInfo.package);
+ const rootListing=await call("workspace_list",{path:here});
+ check("workspace listing is bounded and structured",Array.isArray(rootListing.entries)&&rootListing.entries.length<=500&&typeof rootListing.truncated==="boolean",rootListing);
+ const gitBranch=await call("run_check",{check:"git_branch",cwd:here});
+ check("Git branch workflow",gitBranch.exitCode===0&&!gitBranch.timedOut&&typeof gitBranch.stdout==="string",gitBranch);
+ const gitStatus=await call("run_check",{check:"git_status",cwd:here});
+ check("Git status workflow",gitStatus.exitCode===0&&gitStatus.stdout.includes("## "),gitStatus);
+ const gitDiffCheck=await call("run_check",{check:"git_diff_check",cwd:here});
+ check("Git diff-check workflow",gitDiffCheck.exitCode===0&&!gitDiffCheck.timedOut,gitDiffCheck);
+ const npmCheck=await call("run_check",{check:"npm_check",cwd:here});
+ check("npm check workflow",npmCheck.exitCode===0&&!npmCheck.timedOut,npmCheck);
  dir=path.join(roots[0].path,".mcp-smoke-"+process.pid);
  const config=await call("get_config");
- check("config limits",config.settings?.maxSessions>=1&&config.security?.shellIsSandboxed===false,config);
+ check("config limits and security visibility",config.settings?.maxSessions>=1&&config.security?.shellIsSandboxed===false&&config.security?.secretsIncluded===false&&config.security?.sessionScopedProcessAndSearch===true&&Array.isArray(config.allowedRoots),config);
  let blocked=false;try{await call("file_read",{path:"C:\\Windows\\win.ini"})}catch{blocked=true}
  check("outside-root blocked",blocked);
+ const structuredDenied=await client.callTool({name:"file_read",arguments:{path:"C:\\\\Windows\\\\win.ini"}});
+ check("STDIO structured error contract",structuredDenied.isError===true&&structuredDenied.structuredContent?.error?.code==="PATH_NOT_ALLOWED"&&!JSON.stringify(structuredDenied).includes("C:\\\\Windows"));
  await call("create_directory",{path:dir,recursive:true});
  const nestedDir=path.join(dir,"nested","deep");
  await call("create_directory",{path:nestedDir,recursive:true});
@@ -133,15 +148,15 @@ try{
  check("feedback remains local",feedback.recordedLocally===true&&feedback.externalTransmission===false,feedback);
  let shellGateVerified=false;
  try{
-  const shell=await call("powershell_execute",{command:"Write-Output 'raya-shell-ok'",cwd:here,timeoutMs:10000});
-  shellGateVerified=shell.exitCode===0&&shell.stdout.includes("raya-shell-ok");
+  const shell=await client.callTool({name:"powershell_execute",arguments:{command:"Write-Output 'raya-shell-ok'",cwd:here,timeoutMs:10000}});
+  shellGateVerified=shell.isError ? shell.structuredContent?.error?.code==="FEATURE_DISABLED" : (shell.content?.some(item=>item.text?.includes("raya-shell-ok"))??false);
  }catch(e){
   shellGateVerified=String(e).includes("PowerShell execution is disabled");
  } check("PowerShell execution gate",shellGateVerified,{enabled:process.env.MCP_ENABLE_POWERSHELL==="true"});
  const stats=await call("get_usage_stats");
- check("usage stats",stats.calls>=1,stats);
+ check("usage stats",stats.calls>=1&&stats.errorsByCode?.PATH_NOT_ALLOWED>=1,stats);
  const recent=await call("get_recent_tool_calls",{limit:10});
- check("recent calls",Array.isArray(recent)&&recent.length>0,recent);
+ check("recent calls omit raw errors and arguments",Array.isArray(recent)&&recent.length>0&&!JSON.stringify(recent).includes("C:\\\\Windows")&&!recent.some(call=>Object.hasOwn(call,"error")),recent);
  const prompts=await call("get_prompts");
  check("workflow prompts",Array.isArray(prompts)&&prompts.length>=1,prompts);
  const tail=await call("read_file_tail",{path:moved,lines:2});

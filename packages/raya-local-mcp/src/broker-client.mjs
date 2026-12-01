@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TextDecoder } from "node:util";
 
 const MAX_BROKER_CHUNK_BYTES = 256 * 1024 - 16;
 const CLIENT_EXE = fileURLToPath(new URL("../native/broker-client/broker-client.exe", import.meta.url));
@@ -14,6 +15,13 @@ const MAX_LOCAL_SNAPSHOTS = 2;
 const activeReadSnapshots = new Map();
 const closedSnapshotSessions = new Set();
 
+export function decodeBrokerUtf8(value) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(value);
+  } catch {
+    throw new Error("Broker file content is not valid UTF-8.");
+  }
+}
 function brokerConfiguration(allowedRoots) {
   if (process.platform !== "win32") throw new Error("The Raya Broker transport is supported only on Windows.");
   const pipe = process.env.RAYA_BROKER_PIPE;
@@ -126,7 +134,7 @@ async function invokeClient(executable, args, pipe, input = null, maxOutputBytes
       stdout.push(chunk);
     });
     child.stderr.on("data", chunk => { stderr = (stderr + chunk.toString("utf8")).slice(-MAX_STDERR_BYTES); });
-    child.once("error", error => finish(new Error(`Raya Broker client could not start: ${error.message}`)));
+    child.once("error", error => finish(abortError || new Error(`Raya Broker client could not start: ${error.message}`)));
     if (input !== null) {
       child.stdin.on("error", error => finish(new Error(`Raya Broker client token input failed: ${error.message}`)));
       child.stdin.end(input);
@@ -263,6 +271,22 @@ async function readFileChunkRequestScoped({ input, offsetBytes, maxBytes, relati
   };
 }
 
+async function invokeMutationClient(executable, args, pipe, input, maxOutputBytes, timeoutMs = BROKER_TIMEOUT_MS, signal = null) {
+  if (signal?.aborted) {
+    const error = new Error("Raya Broker mutation was cancelled before dispatch.");
+    error.name = "AbortError";
+    error.commitState = "not_started";
+    throw error;
+  }
+  try {
+    return await invokeClient(executable, args, pipe, input, maxOutputBytes, timeoutMs, signal);
+  } catch (error) {
+    if (error?.name === "AbortError" || /deadline/i.test(String(error?.message || ""))) {
+      error.commitState = "unknown";
+    }
+    throw error;
+  }
+}
 export async function readFileChunkViaBroker({
   input, offsetBytes, maxBytes, allowedRoots, sessionId, snapshotId, signal = null
 }) {
@@ -331,10 +355,11 @@ export async function readFileChunkViaBroker({
       }
       return result;
     } catch (error) {
-      if (error && error.brokerCode === 4) {
+      if (error && (error.brokerCode === 4 || error.name === "AbortError")) {
         activeReadSnapshots.delete(key);
         await closeSnapshotEntry(entry).catch(() => {});
         entry.token.fill(0);
+        entry.closePending = false;
       }
       throw error;
     } finally {
@@ -544,8 +569,13 @@ export async function readMultipleFilesViaBroker({ inputs, allowedRoots, signal 
       if (status !== 0) {
         files.push({ path: inputs[i], error: errors[status] });
       } else {
-        const content = raw.subarray(position, position + length).toString("utf8");
-        files.push({ path: inputs[i], sizeBytes: length, content });
+        const contentBytes = raw.subarray(position, position + length);
+        try {
+          const content = decodeBrokerUtf8(contentBytes);
+          files.push({ path: inputs[i], sizeBytes: length, content });
+        } catch (error) {
+          files.push({ path: inputs[i], error: error.message });
+        }
         observedTotal += length;
       }
       position += length;
@@ -640,7 +670,7 @@ export async function readFileTailViaBroker({ input, lines, allowedRoots, signal
           (raw[start + skipped] & 0xc0) === 0x80) skipped++;
       start += skipped;
     }
-    const decoded = raw.subarray(start).toString("utf8");
+    const decoded = decodeBrokerUtf8(raw.subarray(start));
     const rows = decoded.split(/\r?\n/);
     if (rows.at(-1) === "") rows.pop();
     return {
@@ -658,7 +688,7 @@ function readU32LE(buffer, offset = 0) {
   return buffer.readUInt32LE(offset);
 }
 
-export async function writeFileViaBroker({ input, content, overwrite = false, allowedRoots }) {
+export async function writeFileViaBroker({ input, content, overwrite = false, allowedRoots, signal = null }) {
   if (overwrite) throw new Error("Broker mode supports atomic create-if-absent file writes only; overwrite is not supported.");
   if (typeof content !== "string") throw new Error("File content must be a UTF-8 string.");
   const data = Buffer.from(content, "utf8");
@@ -669,10 +699,10 @@ export async function writeFileViaBroker({ input, content, overwrite = false, al
   const { pipe, roots } = brokerConfiguration(allowedRoots);
   const relative = resolveRelativeBrokerPath(input, roots);
   try {
-    const raw = await invokeClient(CLIENT_EXE, [
+    const raw = await invokeMutationClient(CLIENT_EXE, [
       "--operation", "file_write", "--root", relative.rootId,
       "--path", relative.relativePath, "--length", String(data.length)
-    ], pipe, data, 64);
+    ], pipe, data, 64, BROKER_TIMEOUT_MS, signal);
     if (raw.length !== 12) throw new Error("Raya Broker returned an invalid file-write response.");
     const status = readU32LE(raw, 0);
     const bytesWritten = readU32LE(raw, 4);
@@ -708,7 +738,7 @@ export async function writeFileBufferViaBroker({ input, content, allowedRoots, s
   if (content.length > 32 * 1024 * 1024) throw new Error("UTF-8 content is larger than 32 MiB.");
   const { pipe, roots } = brokerConfiguration(allowedRoots);
   const relative = resolveRelativeBrokerPath(input, roots);
-  const raw = await invokeClient(CLIENT_EXE, [
+  const raw = await invokeMutationClient(CLIENT_EXE, [
     "--operation", "file_write", "--root", relative.rootId,
     "--path", relative.relativePath, "--length", String(content.length)
   ], pipe, content, 64, 120_000, signal);
@@ -739,13 +769,13 @@ export async function writeFileBufferViaBroker({ input, content, allowedRoots, s
   };
 }
 
-export async function createDirectoryViaBroker({ input, recursive = true, allowedRoots }) {
+export async function createDirectoryViaBroker({ input, recursive = true, allowedRoots, signal = null }) {
   const { pipe, roots } = brokerConfiguration(allowedRoots);
   const relative = resolveRelativeBrokerPath(input, roots);
-  const raw = await invokeClient(CLIENT_EXE, [
+  const raw = await invokeMutationClient(CLIENT_EXE, [
     "--operation", "create_directory", "--root", relative.rootId,
     "--path", relative.relativePath, "--recursive", recursive ? "true" : "false"
-  ], pipe, null, 64);
+  ], pipe, null, 64, BROKER_TIMEOUT_MS, signal);
   if (raw.length !== 12) throw new Error("Raya Broker returned an invalid directory-create response.");
   const status = readU32LE(raw, 0);
   const createdCount = readU32LE(raw, 4);
@@ -761,17 +791,17 @@ export async function createDirectoryViaBroker({ input, recursive = true, allowe
   return { created: path.resolve(input), recursive, createdCount, existingCount };
 }
 
-export async function moveFileViaBroker({ source, destination, allowedRoots }) {
+export async function moveFileViaBroker({ source, destination, allowedRoots, signal = null }) {
   const { pipe, roots } = brokerConfiguration(allowedRoots);
   const src = resolveRelativeBrokerPath(source, roots);
   const dst = resolveRelativeBrokerPath(destination, roots);
   if (src.rootId !== dst.rootId) {
     throw new Error("Move must remain within the same configured workspace root.");
   }
-  const raw = await invokeClient(CLIENT_EXE, [
+  const raw = await invokeMutationClient(CLIENT_EXE, [
     "--operation", "move_file", "--root", src.rootId,
     "--source", src.relativePath, "--destination", dst.relativePath
-  ], pipe, null, 64);
+  ], pipe, null, 64, BROKER_TIMEOUT_MS, signal);
   if (raw.length !== 4) throw new Error("Raya Broker returned an invalid move response.");
   const status = readU32LE(raw, 0);
   if (status === 1) {

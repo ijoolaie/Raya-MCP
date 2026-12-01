@@ -1,6 +1,7 @@
 #define UNICODE
 #define _UNICODE
 #include "snapshot-manager.h"
+#include "handle-chain.h"
 
 #include <sddl.h>
 #include <aclapi.h>
@@ -8,6 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef RAYA_SNAPSHOT_TEST_FAIL_AFTER_PRIVATE_CREATE
+#define RAYA_SNAPSHOT_TEST_FAIL_AFTER_PRIVATE_CREATE 1u
+#define RAYA_SNAPSHOT_TEST_FAIL_DURING_COPY 2u
+#define RAYA_SNAPSHOT_TEST_FAIL_READ_BEFORE_IO 3u
+#define RAYA_SNAPSHOT_TEST_FAIL_CLOSE_ENTRY 4u
+#endif
 
 typedef NTSTATUS (NTAPI *RayaNtCreateFileFn)(
     PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK,
@@ -23,7 +31,40 @@ struct RAYA_READ_SNAPSHOT_ENTRY {
     ULONGLONG total_size;
     ULONGLONG created_ms;
     ULONGLONG last_access_ms;
+    BOOL retired;
 };
+
+#ifdef RAYA_SNAPSHOT_TESTING
+static volatile LONG g_snapshot_test_failpoint;
+void raya_snapshot_test_fail_next(DWORD failpoint)
+{
+    InterlockedExchange(&g_snapshot_test_failpoint, (LONG)failpoint);
+}
+static BOOL snapshot_test_fail(DWORD failpoint)
+{
+    return InterlockedCompareExchange(&g_snapshot_test_failpoint, 0,
+        (LONG)failpoint) == (LONG)failpoint;
+}
+#else
+static BOOL snapshot_test_fail(DWORD failpoint)
+{
+    (void)failpoint;
+    return FALSE;
+}
+#endif
+
+#ifdef RAYA_SNAPSHOT_TESTING
+SIZE_T raya_snapshot_test_active_count(RAYA_READ_SNAPSHOT_MANAGER *m)
+{
+    SIZE_T count = 0;
+    if (m == NULL || !m->initialized) return 0;
+    AcquireSRWLockExclusive(&m->lock);
+    for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i)
+        if (m->entries[i] != NULL) ++count;
+    ReleaseSRWLockExclusive(&m->lock);
+    return count;
+}
+#endif
 
 static BOOL sid_copy(PSID sid, BYTE output[SECURITY_MAX_SID_SIZE], DWORD *length)
 {
@@ -135,7 +176,7 @@ static BOOL create_relative(
     handle = INVALID_HANDLE_VALUE;
     ok = TRUE;
 done:
-    if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+    if (handle != INVALID_HANDLE_VALUE) (void)raya_close_owned_handle(&handle);
     if (sd) LocalFree(sd);
     if (sid_text) LocalFree(sid_text);
     return ok;
@@ -231,16 +272,16 @@ static BOOL reap_one_orphan(HANDLE config, const wchar_t *dirname, PSID service_
                     !GetFileInformationByHandleEx(file, FileStandardInfo, &fs, sizeof(fs)) ||
                     (ft.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) || fs.Directory ||
                     fs.DeletePending || fs.NumberOfLinks != 1 || !validate_private_object_acl(file, service_sid) || !mark_delete_on_close(file)) {
-                    if (file != INVALID_HANDLE_VALUE) CloseHandle(file); goto done;
+                    if (file != INVALID_HANDLE_VALUE) (void)raya_close_owned_handle(&file); goto done;
                 }
-                CloseHandle(file);
+                (void)raya_close_owned_handle(&file);
             }
             if (!entry->NextEntryOffset) break; offset += entry->NextEntryOffset;
         } while (offset < sizeof(buffer));
     }
     if (!mark_delete_on_close(dir)) goto done; ok = TRUE;
 done:
-    if (dir != INVALID_HANDLE_VALUE) CloseHandle(dir);
+    if (dir != INVALID_HANDLE_VALUE) (void)raya_close_owned_handle(&dir);
     if (!ok && GetLastError() == ERROR_SUCCESS) SetLastError(ERROR_ACCESS_DENIED);
     return ok;
 }
@@ -264,12 +305,18 @@ static BOOL reap_orphaned_snapshot_directories(HANDLE config, PSID service_sid)
     }
     return TRUE;
 }
-static void destroy_entry(RAYA_READ_SNAPSHOT_ENTRY *entry)
+static BOOL destroy_entry(RAYA_READ_SNAPSHOT_ENTRY *entry)
 {
-    if (entry == NULL) return;
-    if (entry->file != INVALID_HANDLE_VALUE) CloseHandle(entry->file);
+    if (entry == NULL) return TRUE;
+    if (snapshot_test_fail(RAYA_SNAPSHOT_TEST_FAIL_CLOSE_ENTRY)) {
+        SetLastError(ERROR_BUSY);
+        return FALSE;
+    }
+    if (entry->file != INVALID_HANDLE_VALUE &&
+        !raya_close_owned_handle(&entry->file)) return FALSE;
     SecureZeroMemory(entry, sizeof(*entry));
     HeapFree(GetProcessHeap(), 0, entry);
+    return TRUE;
 }
 
 static void reap_locked(RAYA_READ_SNAPSHOT_MANAGER *m, ULONGLONG now)
@@ -277,10 +324,10 @@ static void reap_locked(RAYA_READ_SNAPSHOT_MANAGER *m, ULONGLONG now)
     for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
         RAYA_READ_SNAPSHOT_ENTRY *entry = m->entries[i];
         if (entry == NULL) continue;
-        if (now - entry->last_access_ms >= RAYA_SNAPSHOT_IDLE_TTL_MS ||
+        if (entry->retired || now - entry->last_access_ms >= RAYA_SNAPSHOT_IDLE_TTL_MS ||
             now - entry->created_ms >= RAYA_SNAPSHOT_ABSOLUTE_TTL_MS) {
-            m->entries[i] = NULL;
-            destroy_entry(entry);
+            if (destroy_entry(entry)) m->entries[i] = NULL;
+            else entry->retired = TRUE;
         }
     }
 }
@@ -342,10 +389,16 @@ BOOL raya_snapshot_manager_init(
 done:
     SecureZeroMemory(random, sizeof(random));
     if (!ok) {
-        if (m->private_directory != INVALID_HANDLE_VALUE) { (void)mark_delete_on_close(m->private_directory); CloseHandle(m->private_directory); }
-        m->private_directory = INVALID_HANDLE_VALUE;
-        if (m->sha256) BCryptCloseAlgorithmProvider(m->sha256, 0);
-        m->sha256 = NULL;
+        if (m->private_directory != INVALID_HANDLE_VALUE) {
+            if (!m->private_directory_delete_marked &&
+                mark_delete_on_close(m->private_directory))
+                m->private_directory_delete_marked = TRUE;
+            if (m->private_directory_delete_marked)
+                (void)raya_close_owned_handle(&m->private_directory);
+        }
+        if (m->sha256 != NULL &&
+            BCryptCloseAlgorithmProvider(m->sha256, 0) >= 0)
+            m->sha256 = NULL;
         SecureZeroMemory(m->service_sid, sizeof(m->service_sid));
         m->service_sid_length = 0;
     }
@@ -431,6 +484,10 @@ BOOL raya_snapshot_create(
         !create_relative(m->private_directory,
             (PSID)m->service_sid, leaf, FALSE, TRUE, &private_file) ||
         !validate_private_object_acl(private_file, (PSID)m->service_sid)) goto done;
+    if (snapshot_test_fail(RAYA_SNAPSHOT_TEST_FAIL_AFTER_PRIVATE_CREATE)) {
+        SetLastError(ERROR_WRITE_FAULT);
+        goto done;
+    }
 
     zero.QuadPart = 0;
     if (!SetFilePointerEx(source, zero, NULL, FILE_BEGIN)) goto done;
@@ -443,6 +500,10 @@ BOOL raya_snapshot_create(
             !WriteFile(private_file, buffer, got, &written, NULL) || written != got)
             goto done;
         copied += got;
+        if (snapshot_test_fail(RAYA_SNAPSHOT_TEST_FAIL_DURING_COPY)) {
+            SetLastError(ERROR_WRITE_FAULT);
+            goto done;
+        }
     }
     {
         BYTE extra;
@@ -486,7 +547,7 @@ BOOL raya_snapshot_create(
     *size_out = copied;
     ok = TRUE;
 done:
-    if (private_file != INVALID_HANDLE_VALUE) CloseHandle(private_file);
+    if (private_file != INVALID_HANDLE_VALUE) (void)raya_close_owned_handle(&private_file);
     if (entry != NULL) destroy_entry(entry);
     SecureZeroMemory(buffer, sizeof(buffer));
     SecureZeroMemory(token, sizeof(token));
@@ -534,6 +595,7 @@ BOOL raya_snapshot_read(
         goto done;
     }
     entry = *slot;
+    if (entry->retired) { SetLastError(ERROR_ACCESS_DENIED); goto done; }
     if (offset > entry->total_size) {
         SetLastError(ERROR_INVALID_PARAMETER);
         goto done;
@@ -548,6 +610,10 @@ BOOL raya_snapshot_read(
     if ((ULONGLONG)amount > entry->total_size - offset)
         amount = (DWORD)(entry->total_size - offset);
     if (capacity < amount) { SetLastError(ERROR_INSUFFICIENT_BUFFER); goto done; }
+    if (snapshot_test_fail(RAYA_SNAPSHOT_TEST_FAIL_READ_BEFORE_IO)) {
+        SetLastError(ERROR_READ_FAULT);
+        goto done;
+    }
     position.QuadPart = (LONGLONG)offset;
     if (!SetFilePointerEx(entry->file, position, NULL, FILE_BEGIN) ||
         !ReadFile(entry->file, output, amount, &got, NULL) || got != amount) {
@@ -579,13 +645,17 @@ BOOL raya_snapshot_close(
         return FALSE;
     }
     AcquireSRWLockExclusive(&m->lock);
+    if (m->closing) { SetLastError(ERROR_OPERATION_ABORTED); goto done; }
     if (!hash_token(m, token, digest)) goto done;
     slot = find_entry(m, digest);
     if (slot == NULL || !identity_matches(*slot, client_sid, session, root_id)) {
         SetLastError(ERROR_ACCESS_DENIED);
         goto done;
     }
-    destroy_entry(*slot);
+    if (!destroy_entry(*slot)) {
+        (*slot)->retired = TRUE;
+        goto done;
+    }
     *slot = NULL;
     ok = TRUE;
 done:
@@ -638,27 +708,36 @@ void raya_snapshot_reap(RAYA_READ_SNAPSHOT_MANAGER *m)
 BOOL raya_snapshot_manager_shutdown(RAYA_READ_SNAPSHOT_MANAGER *m)
 {
     BOOL ok = TRUE;
-    if (m == NULL || !m->initialized) return TRUE;
+    if (m == NULL) return TRUE;
+    if (!m->initialized &&
+        (m->private_directory == NULL || m->private_directory == INVALID_HANDLE_VALUE) &&
+        m->sha256 == NULL) return TRUE;
     AcquireSRWLockExclusive(&m->lock);
     m->closing = TRUE;
     for (SIZE_T i = 0; i < RAYA_SNAPSHOT_MAX_COUNT; ++i) {
         if (m->entries[i] != NULL) {
-            destroy_entry(m->entries[i]);
-            m->entries[i] = NULL;
+            if (destroy_entry(m->entries[i])) m->entries[i] = NULL;
+            else { m->entries[i]->retired = TRUE; ok = FALSE; }
         }
     }
-    if (m->private_directory != INVALID_HANDLE_VALUE) {
-        if (!mark_delete_on_close(m->private_directory)) ok = FALSE;
-        if (!CloseHandle(m->private_directory)) ok = FALSE;
-        m->private_directory = INVALID_HANDLE_VALUE;
+    if (ok && m->private_directory != INVALID_HANDLE_VALUE) {
+        if (!m->private_directory_delete_marked) {
+            if (!mark_delete_on_close(m->private_directory)) ok = FALSE;
+            else m->private_directory_delete_marked = TRUE;
+        }
+        if (ok && !raya_close_owned_handle(&m->private_directory)) ok = FALSE;
     }
     if (m->sha256 != NULL) {
-        if (BCryptCloseAlgorithmProvider(m->sha256, 0) < 0) ok = FALSE;
-        m->sha256 = NULL;
+        if (ok && m->private_directory == INVALID_HANDLE_VALUE) {
+            if (BCryptCloseAlgorithmProvider(m->sha256, 0) < 0) ok = FALSE;
+            else m->sha256 = NULL;
+        }
     }
-    SecureZeroMemory(m->service_sid, sizeof(m->service_sid));
-    m->service_sid_length = 0;
-    m->initialized = FALSE;
+    if (ok && m->private_directory == INVALID_HANDLE_VALUE && m->sha256 == NULL) {
+        SecureZeroMemory(m->service_sid, sizeof(m->service_sid));
+        m->service_sid_length = 0;
+        m->initialized = FALSE;
+    }
     ReleaseSRWLockExclusive(&m->lock);
     return ok;
 }

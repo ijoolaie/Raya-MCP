@@ -120,7 +120,7 @@ try {
   for (const profile of profiles) {
     const consumer = path.join(tempRoot, profile.name);
     await fs.mkdir(consumer);
-    run("npm", ["install", "--prefix", consumer, ...profile.packages.map(tarball), "--ignore-scripts", "--no-audit", "--no-fund"], root, { stdio: "ignore" });
+    run("npm", ["install", "--prefix", consumer, ...profile.packages.map(tarball), "--ignore-scripts", "--no-audit", "--no-fund"], root);
     for (const packageName of ["mcp-core", "local-mcp", "bridge", "stack"]) {
       const present = await exists(path.join(consumer, "node_modules", "@ijoolaie", packageName));
       assert.equal(present, profile.expected.includes(packageName), `${profile.name} package presence: ${packageName}`);

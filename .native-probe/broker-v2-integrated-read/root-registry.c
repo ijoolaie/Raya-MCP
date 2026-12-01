@@ -133,10 +133,18 @@ static HANDLE open_configured_root(const wchar_t *path)
         return INVALID_HANDLE_VALUE;
     }
 
+    /*
+     * This HANDLE is private to the service-owned Broker registry. The
+     * client never receives it; filesystem ACLs continue to deny client
+     * mutation. Include only the directory mutation rights required by the
+     * Broker's handle-relative create/publish operations so a duplicate of
+     * this already-pinned object retains the required access without a
+     * request-time path reopen.
+     */
     root = CreateFileW(path,
         FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES |
-            READ_CONTROL | SYNCHRONIZE,
-        FILE_SHARE_READ,
+            FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | READ_CONTROL | SYNCHRONIZE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         NULL,
         OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -146,7 +154,7 @@ static HANDLE open_configured_root(const wchar_t *path)
 
     if (GetFileType(root) != FILE_TYPE_DISK) {
         DWORD error = GetLastError();
-        CloseHandle(root);
+        (void)raya_close_owned_handle_deferred(&root);
         SetLastError(error == ERROR_SUCCESS ? ERROR_INVALID_DATA : error);
         return INVALID_HANDLE_VALUE;
     }
@@ -155,14 +163,14 @@ static HANDLE open_configured_root(const wchar_t *path)
         !GetFileInformationByHandleEx(root, FileStandardInfo,
             &standard_info, sizeof(standard_info))) {
         DWORD error = GetLastError();
-        CloseHandle(root);
+        (void)raya_close_owned_handle_deferred(&root);
         SetLastError(error);
         return INVALID_HANDLE_VALUE;
     }
     if ((tag_info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
         (tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
         !standard_info.Directory || standard_info.DeletePending) {
-        CloseHandle(root);
+        (void)raya_close_owned_handle_deferred(&root);
         SetLastError(ERROR_INVALID_DATA);
         return INVALID_HANDLE_VALUE;
     }
@@ -217,6 +225,99 @@ void raya_root_registry_release_root(RAYA_ROOT_REGISTRY *registry)
     if (registry != NULL) release_registry_reference(registry);
 }
 
+BOOL raya_root_registry_acquire_mutation_root(
+    RAYA_ROOT_REGISTRY *registry, const char *root_id, HANDLE *root_handle)
+{
+    HANDLE pinned = NULL, writable = INVALID_HANDLE_VALUE;
+    FILE_ID_INFO pinned_id, writable_id;
+    FILE_ATTRIBUTE_TAG_INFO tag;
+    FILE_STANDARD_INFO standard;
+    size_t length;
+    BOOL found = FALSE;
+
+    if (registry == NULL || root_id == NULL || root_handle == NULL ||
+        *root_handle != NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    length = bounded_root_id_length(root_id);
+    if (!root_id_is_valid(root_id, length)) {
+        SetLastError(ERROR_INVALID_NAME);
+        return FALSE;
+    }
+
+    AcquireSRWLockExclusive(&registry->lock);
+    if (!registry->initialized || registry->closing) {
+        ReleaseSRWLockExclusive(&registry->lock);
+        SetLastError(ERROR_SHUTDOWN_IN_PROGRESS);
+        return FALSE;
+    }
+    for (size_t i = 0; i < registry->count; ++i) {
+        if (strcmp(registry->entries[i].root_id, root_id) == 0) {
+            pinned = registry->entries[i].root_handle;
+            ++registry->active_contexts;
+            found = TRUE;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&registry->lock);
+    if (!found) {
+        SetLastError(ERROR_NOT_FOUND);
+        return FALSE;
+    }
+
+    if (!GetFileInformationByHandleEx(pinned, FileIdInfo, &pinned_id,
+            sizeof(pinned_id)))
+        goto fail;
+    /*
+     * The service integration pins each configured root with the exact
+     * mutation rights needed by the Broker (FILE_ADD_FILE and
+     * FILE_ADD_SUBDIRECTORY). Duplicate that already-authorized HANDLE:
+     * this does not reopen by path, change the granted access, or perform
+     * another share-mode access check against the pinned directory.
+     * The duplicate is still checked against the pinned volume/file ID.
+     */
+    if (!DuplicateHandle(GetCurrentProcess(), pinned, GetCurrentProcess(),
+            &writable, 0, FALSE, DUPLICATE_SAME_ACCESS))
+        goto fail;
+    if (GetFileType(writable) != FILE_TYPE_DISK ||
+        !GetFileInformationByHandleEx(writable, FileIdInfo, &writable_id,
+            sizeof(writable_id)) ||
+        !GetFileInformationByHandleEx(writable, FileAttributeTagInfo, &tag,
+            sizeof(tag)) ||
+        !GetFileInformationByHandleEx(writable, FileStandardInfo, &standard,
+            sizeof(standard)) ||
+        pinned_id.VolumeSerialNumber != writable_id.VolumeSerialNumber ||
+        memcmp(pinned_id.FileId.Identifier, writable_id.FileId.Identifier,
+            sizeof(pinned_id.FileId.Identifier)) != 0 ||
+        (tag.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY |
+            FILE_ATTRIBUTE_REPARSE_POINT)) != FILE_ATTRIBUTE_DIRECTORY ||
+        !standard.Directory || standard.DeletePending) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        goto fail;
+    }
+    *root_handle = writable;
+    return TRUE;
+
+fail:
+    {
+        DWORD error = GetLastError();
+        if (writable != INVALID_HANDLE_VALUE) (void)raya_close_owned_handle_deferred(&writable);
+        release_registry_reference(registry);
+        SetLastError(error == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error);
+        return FALSE;
+    }
+}
+
+void raya_root_registry_release_mutation_root(
+    RAYA_ROOT_REGISTRY *registry, HANDLE root_handle)
+{
+    if (root_handle != NULL && root_handle != INVALID_HANDLE_VALUE)
+        { HANDLE owned = root_handle; (void)raya_close_owned_handle_deferred(&owned); }
+    if (registry != NULL)
+        release_registry_reference(registry);
+}
+
 BOOL raya_root_registry_init(
     RAYA_ROOT_REGISTRY *registry,
     const RAYA_ROOT_CONFIG *configs,
@@ -230,6 +331,7 @@ BOOL raya_root_registry_init(
 
     memset(registry, 0, sizeof(*registry));
     InitializeSRWLock(&registry->lock);
+    InitializeSRWLock(&registry->deferred_context_lock);
 
     for (size_t i = 0; i < config_count; ++i) {
         size_t id_length;
@@ -271,7 +373,7 @@ fail:
     for (size_t i = 0; i < registry->count; ++i) {
         if (registry->entries[i].root_handle != NULL &&
             registry->entries[i].root_handle != INVALID_HANDLE_VALUE)
-            CloseHandle(registry->entries[i].root_handle);
+            (void)raya_close_owned_handle_deferred(&registry->entries[i].root_handle);
     }
     memset(registry->entries, 0, sizeof(registry->entries));
     registry->count = 0;
@@ -411,6 +513,7 @@ BOOL raya_root_registry_init_secure_handles(
 
     memset(registry, 0, sizeof(*registry));
     InitializeSRWLock(&registry->lock);
+    InitializeSRWLock(&registry->deferred_context_lock);
 
     for (size_t i = 0; i < config_count; ++i) {
         size_t id_length;
@@ -447,10 +550,39 @@ BOOL raya_root_registry_init_secure_handles(
             !standard_info.Directory || standard_info.DeletePending ||
             !raya_validate_root_security(duplicate, service_sid, client_sid)) {
             DWORD error = GetLastError();
-            CloseHandle(duplicate);
+            (void)raya_close_owned_handle_deferred(&duplicate);
             SetLastError(error == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error);
             goto fail;
         }
+
+        FILE_ID_INFO identity;
+        if (!GetFileInformationByHandleEx(duplicate, FileIdInfo,
+                &identity, sizeof(identity))) {
+            DWORD error = GetLastError();
+            (void)raya_close_owned_handle_deferred(&duplicate);
+            SetLastError(error);
+            goto fail;
+        }
+        for (size_t j = 0; j < registry->count; ++j) {
+            FILE_ID_INFO prior_identity;
+            if (!GetFileInformationByHandleEx(
+                    registry->entries[j].root_handle, FileIdInfo,
+                    &prior_identity, sizeof(prior_identity))) {
+                DWORD error = GetLastError();
+                (void)raya_close_owned_handle_deferred(&duplicate);
+                SetLastError(error);
+                goto fail;
+            }
+            if (identity.VolumeSerialNumber == prior_identity.VolumeSerialNumber &&
+                memcmp(identity.FileId.Identifier,
+                    prior_identity.FileId.Identifier,
+                    sizeof(identity.FileId.Identifier)) == 0) {
+                (void)raya_close_owned_handle_deferred(&duplicate);
+                SetLastError(ERROR_DUP_NAME);
+                goto fail;
+            }
+        }
+
         memcpy(registry->entries[registry->count].root_id,
             configs[i].root_id, id_length);
         registry->entries[registry->count].root_id[id_length] = '\0';
@@ -462,16 +594,20 @@ BOOL raya_root_registry_init_secure_handles(
     return TRUE;
 
 fail:
-    for (size_t i = 0; i < registry->count; ++i) {
-        HANDLE root = registry->entries[i].root_handle;
-        if (root != NULL && root != INVALID_HANDLE_VALUE)
-            (void)CloseHandle(root);
+    {
+        DWORD error = GetLastError();
+        for (size_t i = 0; i < registry->count; ++i) {
+            HANDLE root = registry->entries[i].root_handle;
+            if (root != NULL && root != INVALID_HANDLE_VALUE)
+                (void)(void)raya_close_owned_handle_deferred(&root);
+        }
+        memset(registry->entries, 0, sizeof(registry->entries));
+        registry->count = 0;
+        registry->active_contexts = 0;
+        registry->initialized = false;
+        registry->closing = false;
+        SetLastError(error == ERROR_SUCCESS ? ERROR_INVALID_DATA : error);
     }
-    memset(registry->entries, 0, sizeof(registry->entries));
-    registry->count = 0;
-    registry->active_contexts = 0;
-    registry->initialized = false;
-    registry->closing = false;
     return FALSE;
 }
 BOOL raya_root_registry_encode_root_ids(
@@ -529,6 +665,14 @@ BOOL raya_root_registry_encode_root_ids(
 }
 BOOL raya_root_registry_close(RAYA_ROOT_REGISTRY *registry)
 {
+    if (!raya_drain_deferred_handle_cleanup()) {
+        SetLastError(ERROR_BUSY);
+        return FALSE;
+    }
+    if (registry != NULL && !raya_root_registry_drain_deferred_contexts(registry)) {
+        SetLastError(ERROR_BUSY);
+        return FALSE;
+    }
     BOOL success = TRUE;
     DWORD first_error = ERROR_SUCCESS;
 
@@ -553,7 +697,7 @@ BOOL raya_root_registry_close(RAYA_ROOT_REGISTRY *registry)
     for (size_t i = 0; i < registry->count; ++i) {
         HANDLE root = registry->entries[i].root_handle;
         if (root != NULL && root != INVALID_HANDLE_VALUE) {
-            if (!CloseHandle(root)) {
+            if (!raya_close_owned_handle_deferred(&registry->entries[i].root_handle)) {
                 if (first_error == ERROR_SUCCESS)
                     first_error = GetLastError();
                 success = FALSE;
@@ -695,7 +839,7 @@ BOOL raya_root_registry_list_roots(
         if (!enumerated) {
             root_result->error_code = workspace_list_error_code(GetLastError());
             raya_free_directory_page(&page);
-            CloseHandle(root_view);
+            (void)raya_close_owned_handle_deferred(&root_view);
             continue;
         }
 
@@ -707,13 +851,13 @@ BOOL raya_root_registry_list_roots(
                     workspace_list_error_code(GetLastError());
                 raya_free_directory_page(&page);
                 raya_free_directory_page(&next_page);
-                CloseHandle(root_view);
+                (void)raya_close_owned_handle_deferred(&root_view);
                 continue;
             }
             root_result->truncated = next_page.count != 0 || !next_page.done;
             raya_free_directory_page(&next_page);
         }
-        CloseHandle(root_view);
+        (void)raya_close_owned_handle_deferred(&root_view);
 
         if (page.count > max_entries_per_root)
             page.count = max_entries_per_root;
@@ -811,20 +955,19 @@ BOOL raya_request_context_begin(
     context->offset = request->offset;
     context->length = request->length;
     InitializeSRWLock(&context->io_lock);
+    context->active = true;
 
     if (request->operation == RAYA_OPERATION_LIST_DIRECTORY) {
         if (path_length == 0) {
             HANDLE root_view = NULL;
-            if (!raya_reopen_pinned_directory(root, &root_view))
-                goto fail;
             context->directory_chain.handles =
                 (HANDLE *)calloc(1, sizeof(HANDLE));
             if (context->directory_chain.handles == NULL) {
-                DWORD error = ERROR_OUTOFMEMORY;
-                CloseHandle(root_view);
-                SetLastError(error);
+                SetLastError(ERROR_OUTOFMEMORY);
                 goto fail;
             }
+            if (!raya_reopen_pinned_directory(root, &root_view))
+                goto fail;
             context->directory_chain.handles[0] = root_view;
             context->directory_chain.count = 1;
         } else if (!raya_open_directory_chain(root, request->relative_path,
@@ -886,15 +1029,13 @@ BOOL raya_request_context_begin(
     return TRUE;
 
 fail:
-    if (context->file_handle != NULL &&
-        context->file_handle != INVALID_HANDLE_VALUE) {
-        CloseHandle(context->file_handle);
-        context->file_handle = NULL;
+    {
+        DWORD operation_error = GetLastError();
+        if (!raya_request_context_close(context))
+            return FALSE;
+        SetLastError(operation_error);
+        return FALSE;
     }
-    raya_close_handle_chain(&context->directory_chain);
-    release_registry_reference(registry);
-    memset(context, 0, sizeof(*context));
-    return FALSE;
 }
 
 BOOL raya_request_context_read(
@@ -1036,6 +1177,49 @@ BOOL raya_request_context_get_file_info(
     ReleaseSRWLockExclusive(&context->io_lock);
     return TRUE;
 }
+BOOL raya_request_context_defer_close(RAYA_REQUEST_CONTEXT *context)
+{
+    RAYA_ROOT_REGISTRY *registry;
+    if (context == NULL || !context->active || context->registry == NULL ||
+        context->deferred) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    registry = context->registry;
+    AcquireSRWLockExclusive(&registry->deferred_context_lock);
+    context->deferred = true;
+    context->deferred_next = registry->deferred_contexts;
+    registry->deferred_contexts = context;
+    ReleaseSRWLockExclusive(&registry->deferred_context_lock);
+    return TRUE;
+}
+
+BOOL raya_root_registry_drain_deferred_contexts(RAYA_ROOT_REGISTRY *registry)
+{
+    if (registry == NULL) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    for (;;) {
+        RAYA_REQUEST_CONTEXT *context;
+        AcquireSRWLockExclusive(&registry->deferred_context_lock);
+        context = registry->deferred_contexts;
+        if (context != NULL) {
+            registry->deferred_contexts = context->deferred_next;
+            context->deferred_next = NULL;
+            context->deferred = false;
+        }
+        ReleaseSRWLockExclusive(&registry->deferred_context_lock);
+        if (context == NULL) return TRUE;
+        if (!raya_request_context_close(context)) {
+            DWORD error = GetLastError();
+            (void)raya_request_context_defer_close(context);
+            SetLastError(error);
+            return FALSE;
+        }
+        free(context);
+    }
+}
 BOOL raya_request_context_close(RAYA_REQUEST_CONTEXT *context)
 {
     RAYA_ROOT_REGISTRY *registry;
@@ -1049,7 +1233,8 @@ BOOL raya_request_context_close(RAYA_REQUEST_CONTEXT *context)
     AcquireSRWLockExclusive(&context->io_lock);
     if (context->file_handle != NULL &&
         context->file_handle != INVALID_HANDLE_VALUE) {
-        if (!CloseHandle(context->file_handle)) {
+        if (!raya_close_owned_handle(&context->file_handle) &&
+            !raya_close_owned_handle(&context->file_handle)) {
             DWORD error = GetLastError();
             ReleaseSRWLockExclusive(&context->io_lock);
             SetLastError(error);
@@ -1059,7 +1244,12 @@ BOOL raya_request_context_close(RAYA_REQUEST_CONTEXT *context)
     context->file_handle = NULL;
     ReleaseSRWLockExclusive(&context->io_lock);
 
-    raya_close_handle_chain(&context->directory_chain);
+    if (!raya_close_handle_chain(&context->directory_chain) &&
+        !raya_close_handle_chain(&context->directory_chain)) {
+        DWORD error = GetLastError();
+        SetLastError(error);
+        return FALSE; /* Retain the active context and registry reference for retry. */
+    }
     context->file_handle = NULL;
     context->directory_handle = NULL;
     context->root_handle = NULL;

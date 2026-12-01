@@ -165,6 +165,62 @@ const limitedDirectoryPage = await listDirectoryViaBroker({ input: directoryFixt
 assert.equal(limitedDirectoryPage.entries.length, 1);
 assert.equal(limitedDirectoryPage.truncated, true);
 
+const liveDirectoryFixture = path.join(root, "live-enumeration-" + randomUUID());
+await fs.mkdir(liveDirectoryFixture);
+let liveMutationPromise;
+try {
+  for (let i = 0; i < 1100; i++) {
+    await fs.writeFile(path.join(liveDirectoryFixture, "item-" + String(i).padStart(4, "0") + ".txt"),
+      "live-enumeration-" + i, "utf8");
+  }
+  liveMutationPromise = (async () => {
+    for (let iteration = 0; iteration < 240; iteration++) {
+      const index = iteration % 1100;
+      const source = path.join(liveDirectoryFixture,
+        "item-" + String(index).padStart(4, "0") + ".txt");
+      const renamed = path.join(liveDirectoryFixture, "renamed-" + iteration + ".txt");
+      try {
+        await fs.rename(source, renamed);
+        if ((iteration & 1) === 0) await fs.rename(renamed, source);
+        else await fs.unlink(renamed);
+      } catch (error) {
+        if (error?.code !== "ENOENT" && error?.code !== "EEXIST") throw error;
+      }
+      const transient = path.join(liveDirectoryFixture, "transient-" + iteration + ".tmp");
+      await fs.writeFile(transient, "x", "utf8");
+      await fs.unlink(transient).catch(error => {
+        if (error?.code !== "ENOENT") throw error;
+      });
+      await new Promise(resolve => setTimeout(resolve, 1));
+    }
+  })();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  console.error("STAGE bounded live enumeration under concurrent create/delete/rename");
+  for (let iteration = 0; iteration < 12; iteration++) {
+    const started = Date.now();
+    const page = await listDirectoryViaBroker({
+      input: liveDirectoryFixture, maxEntries: 2000, allowedRoots: [root]
+    });
+    assert.ok(page.entries.length <= 2000);
+    assert.equal(page.count, page.entries.length);
+    assert.equal(typeof page.truncated, "boolean");
+    for (const entry of page.entries) {
+      assert.equal(typeof entry.name, "string");
+      assert.ok(entry.name.length > 0 && entry.name.length <= 255);
+      assert.notEqual(entry.name, ".");
+      assert.notEqual(entry.name, "..");
+      assert.equal(entry.name.includes("\\"), false);
+      assert.equal(entry.name.includes("/"), false);
+    }
+    assert.ok(Date.now() - started < 5000, "live enumeration must remain bounded");
+  }
+  await liveMutationPromise;
+  console.log("PASS bounded live enumeration under concurrent create/delete/rename; no snapshot consistency is promised");
+} finally {
+  if (liveMutationPromise) await liveMutationPromise.catch(() => {});
+  await fs.rm(liveDirectoryFixture, { recursive: true, force: true });
+}
+
 const batchSecondFile = path.join(root, "batch-second.txt");
 const batchMissingFile = path.join(root, "batch-missing.txt");
 const batchSecondContent = "second file: UTF-8 \u03b2eta \u{1F642}\n";

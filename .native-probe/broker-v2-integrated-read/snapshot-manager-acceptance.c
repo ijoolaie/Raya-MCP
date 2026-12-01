@@ -82,6 +82,13 @@ typedef struct RACE_CONTEXT {
     BYTE output[1024];
 } RACE_CONTEXT;
 
+typedef struct SHUTDOWN_CONTEXT {
+    RAYA_READ_SNAPSHOT_MANAGER *manager;
+    HANDLE gate;
+    BOOL result;
+    DWORD error;
+} SHUTDOWN_CONTEXT;
+
 static DWORD WINAPI race_read_thread(void *parameter) {
     RACE_CONTEXT *context = (RACE_CONTEXT *)parameter;
     ULONGLONG total = 0;
@@ -97,6 +104,14 @@ static DWORD WINAPI race_close_thread(void *parameter) {
     (void)WaitForSingleObject(context->gate, INFINITE);
     context->result = raya_snapshot_close(context->manager, context->token,
         context->sid, 55, "fixture");
+    context->error = context->result ? ERROR_SUCCESS : GetLastError();
+    return 0;
+}
+
+static DWORD WINAPI race_shutdown_thread(void *parameter) {
+    SHUTDOWN_CONTEXT *context = (SHUTDOWN_CONTEXT *)parameter;
+    (void)WaitForSingleObject(context->gate, INFINITE);
+    context->result = raya_snapshot_manager_shutdown(context->manager);
     context->error = context->result ? ERROR_SUCCESS : GetLastError();
     return 0;
 }
@@ -257,6 +272,100 @@ int wmain(void) {
     check(!raya_snapshot_read(&manager, token, client, 7, "fixture",
         0, 1024, received, 1024, &read_count, &sizes[0]),
         "closed token is no longer usable");
+
+    {
+        static const BYTE zero_token[32] = {0};
+        BYTE failed_token[32];
+        ULONGLONG failed_size = 999;
+        DWORD failure_error = ERROR_SUCCESS;
+        BOOL failed;
+        ZeroMemory(failed_token, sizeof(failed_token));
+        memset(failed_token, 0xa5, sizeof(failed_token));
+        source = open_source(source_path);
+        raya_snapshot_test_fail_next(RAYA_SNAPSHOT_TEST_FAIL_AFTER_PRIVATE_CREATE);
+        failed = source != INVALID_HANDLE_VALUE && !raya_snapshot_create(&manager,
+            source, client, 71, "fixture", failed_token, &failed_size);
+        failure_error = GetLastError();
+        if (source != INVALID_HANDLE_VALUE) { CloseHandle(source); source = INVALID_HANDLE_VALUE; }
+        check(failed && failure_error == ERROR_WRITE_FAULT && failed_size == 0 &&
+            memcmp(failed_token, zero_token, sizeof(failed_token)) == 0,
+            "injected failure after private-file acquisition publishes no token and clears outputs");
+        check(raya_snapshot_test_active_count(&manager) == 0,
+            "private-file acquisition failure leaves no active snapshot entry");
+
+        memset(failed_token, 0xa5, sizeof(failed_token));
+        failed_size = 999;
+        source = open_source(source_path);
+        raya_snapshot_test_fail_next(RAYA_SNAPSHOT_TEST_FAIL_DURING_COPY);
+        failed = source != INVALID_HANDLE_VALUE && !raya_snapshot_create(&manager,
+            source, client, 72, "fixture", failed_token, &failed_size);
+        failure_error = GetLastError();
+        if (source != INVALID_HANDLE_VALUE) { CloseHandle(source); source = INVALID_HANDLE_VALUE; }
+        check(failed && failure_error == ERROR_WRITE_FAULT && failed_size == 0 &&
+            memcmp(failed_token, zero_token, sizeof(failed_token)) == 0,
+            "injected mid-copy failure publishes no partial snapshot token");
+        check(raya_snapshot_test_active_count(&manager) == 0,
+            "mid-copy failure leaves no active partial snapshot entry");
+
+        BYTE recovery_token[32];
+        ULONGLONG recovery_size = 0;
+        check(create_one(&manager, source_path, client, 73, recovery_token, &recovery_size) &&
+            raya_snapshot_close(&manager, recovery_token, client, 73, "fixture"),
+            "failed snapshot creations release quota and permit a subsequent create/close");
+    }
+
+    {
+        BYTE read_token[32];
+        ULONGLONG read_size = 0;
+        BOOL injected_read_failed;
+        DWORD failure_error;
+        check(create_one(&manager, source_path, client, 74, read_token, &read_size),
+            "create snapshot for injected read failure");
+        raya_snapshot_test_fail_next(RAYA_SNAPSHOT_TEST_FAIL_READ_BEFORE_IO);
+        read_count = 999;
+        injected_read_failed = !raya_snapshot_read(&manager, read_token, client, 74,
+            "fixture", 0, 1024, received, 1024, &read_count, &sizes[0]);
+        failure_error = GetLastError();
+        check(injected_read_failed && failure_error == ERROR_READ_FAULT && read_count == 0,
+            "injected chunk-read failure reports no bytes and preserves snapshot ownership");
+        check(raya_snapshot_read(&manager, read_token, client, 74, "fixture",
+            0, 1024, received, 1024, &read_count, &sizes[0]) &&
+            read_count == 1024 && memcmp(received, mutated, 1024) == 0,
+            "snapshot remains readable after one failed chunk read");
+        check(raya_snapshot_close(&manager, read_token, client, 74, "fixture"),
+            "close snapshot after injected read failure");
+    }
+
+    {
+        BYTE close_retry_token[32];
+        ULONGLONG close_retry_size = 0;
+        DWORD close_error = ERROR_SUCCESS;
+        BOOL first_close_failed;
+        check(create_one(&manager, source_path, client, 75,
+            close_retry_token, &close_retry_size), "create snapshot for close-failure retry");
+        raya_snapshot_test_fail_next(RAYA_SNAPSHOT_TEST_FAIL_CLOSE_ENTRY);
+        first_close_failed = !raya_snapshot_close(&manager, close_retry_token,
+            client, 75, "fixture");
+        close_error = GetLastError();
+        check(first_close_failed && close_error == ERROR_BUSY &&
+            raya_snapshot_test_active_count(&manager) == 1,
+            "failed close retains retired snapshot entry and its resource slot");
+        check(raya_snapshot_close(&manager, close_retry_token, client, 75, "fixture") &&
+            raya_snapshot_test_active_count(&manager) == 0,
+            "authorized close retry releases the retained snapshot entry");
+
+        check(create_one(&manager, source_path, client, 76,
+            close_retry_token, &close_retry_size), "create snapshot for retired-read reaper check");
+        raya_snapshot_test_fail_next(RAYA_SNAPSHOT_TEST_FAIL_CLOSE_ENTRY);
+        check(!raya_snapshot_close(&manager, close_retry_token, client, 76, "fixture") &&
+            raya_snapshot_test_active_count(&manager) == 1,
+            "second injected close failure retains one retired entry");
+        check(!raya_snapshot_read(&manager, close_retry_token, client, 76,
+            "fixture", 0, 1024, received, 1024, &read_count, &sizes[0]) &&
+            GetLastError() == ERROR_ACCESS_DENIED &&
+            raya_snapshot_test_active_count(&manager) == 0,
+            "read of retired token is denied and opportunistic reaper retries cleanup");
+    }
     BYTE detached_token[32];
     ULONGLONG detached_size = 0;
     wchar_t renamed_path[MAX_PATH];
@@ -401,18 +510,103 @@ int wmain(void) {
                 (reader.result && reader.bytes_read != sizeof(reader.output)))
                 races_ok = FALSE;
         }
-        if (read_thread) { WaitForSingleObject(read_thread, 5000); CloseHandle(read_thread); }
-        if (close_thread) { WaitForSingleObject(close_thread, 5000); CloseHandle(close_thread); }
+        if (read_thread) { WaitForSingleObject(read_thread, INFINITE); CloseHandle(read_thread); }
+        if (close_thread) { WaitForSingleObject(close_thread, INFINITE); CloseHandle(close_thread); }
         if (gate) CloseHandle(gate);
         if (!races_ok) break;
     }
     check(races_ok, "25 concurrent read-versus-close races serialize without use-after-close");
 
-    check(raya_snapshot_manager_shutdown(&manager),
-        "service shutdown closes all snapshot handles and private directory");
-    manager_ready = FALSE;
+    {
+        RACE_CONTEXT reader, closer;
+        SHUTDOWN_CONTEXT shutdown;
+        HANDLE gate = NULL, read_thread = NULL, close_thread = NULL, shutdown_thread = NULL;
+        BYTE shutdown_token[32];
+        ULONGLONG shutdown_size = 0;
+        BOOL threads_joined = FALSE;
+        ZeroMemory(&reader, sizeof(reader));
+        ZeroMemory(&closer, sizeof(closer));
+        ZeroMemory(&shutdown, sizeof(shutdown));
+        if (!create_one(&manager, source_path, client, 55,
+                shutdown_token, &shutdown_size)) {
+            check(FALSE, "create snapshot for concurrent shutdown race");
+            races_ok = FALSE;
+        } else {
+            gate = CreateEventW(NULL, TRUE, FALSE, NULL);
+            if (gate == NULL) {
+                check(FALSE, "create concurrent shutdown race gate");
+                races_ok = FALSE;
+            } else {
+                reader.manager = &manager; reader.gate = gate; reader.sid = client;
+                closer.manager = &manager; closer.gate = gate; closer.sid = client;
+                shutdown.manager = &manager; shutdown.gate = gate;
+                memcpy(reader.token, shutdown_token, sizeof(shutdown_token));
+                memcpy(closer.token, shutdown_token, sizeof(shutdown_token));
+                read_thread = CreateThread(NULL, 0, race_read_thread, &reader, 0, NULL);
+                close_thread = CreateThread(NULL, 0, race_close_thread, &closer, 0, NULL);
+                shutdown_thread = CreateThread(NULL, 0, race_shutdown_thread, &shutdown, 0, NULL);
+                if (read_thread == NULL || close_thread == NULL || shutdown_thread == NULL) {
+                    races_ok = FALSE;
+                    SetEvent(gate);
+                } else {
+                    HANDLE threads[3] = { read_thread, close_thread, shutdown_thread };
+                    SetEvent(gate);
+                    threads_joined = WaitForMultipleObjects(3, threads, TRUE, 5000) == WAIT_OBJECT_0;
+                    if (!threads_joined) {
+                        races_ok = FALSE;
+                        (void)WaitForMultipleObjects(3, threads, TRUE, INFINITE);
+                        threads_joined = TRUE;
+                    }
+                    if (!threads_joined || !shutdown.result ||
+                        (!reader.result && reader.error != ERROR_ACCESS_DENIED &&
+                            reader.error != ERROR_OPERATION_ABORTED && reader.error != ERROR_INVALID_PARAMETER) ||
+                        (reader.result && reader.bytes_read != sizeof(reader.output)) ||
+                        (!closer.result && closer.error != ERROR_ACCESS_DENIED &&
+                            closer.error != ERROR_OPERATION_ABORTED && closer.error != ERROR_INVALID_PARAMETER))
+                        races_ok = FALSE;
+                }
+            }
+        }
+        if (gate != NULL) SetEvent(gate);
+        if (read_thread != NULL) { WaitForSingleObject(read_thread, INFINITE); CloseHandle(read_thread); }
+        if (close_thread != NULL) { WaitForSingleObject(close_thread, INFINITE); CloseHandle(close_thread); }
+        if (shutdown_thread != NULL) { WaitForSingleObject(shutdown_thread, INFINITE); CloseHandle(shutdown_thread); }
+        if (gate != NULL) CloseHandle(gate);
+        check(races_ok && shutdown.result,
+            "concurrent read/close/shutdown race completes without use-after-close");
+        manager_ready = !shutdown.result;
+    }
     check(count_extra_entries(parent, &extras) && extras == 0,
         "shutdown leaves no private snapshot directory or orphan files");
+
+    {
+        BYTE shutdown_retry_token[32];
+        ULONGLONG shutdown_retry_size = 0;
+        DWORD shutdown_error = ERROR_SUCCESS;
+        BOOL first_shutdown_failed;
+        check(raya_snapshot_manager_init(&manager, parent_handle, client),
+            "reinitialize manager for shutdown-close failure retry");
+        manager_ready = manager.initialized;
+        source = open_source(source_path);
+        check(manager_ready && source != INVALID_HANDLE_VALUE &&
+            raya_snapshot_create(&manager, source, client, 88, "fixture",
+                shutdown_retry_token, &shutdown_retry_size),
+            "create snapshot for shutdown-close failure retry");
+        if (source != INVALID_HANDLE_VALUE) { CloseHandle(source); source = INVALID_HANDLE_VALUE; }
+        raya_snapshot_test_fail_next(RAYA_SNAPSHOT_TEST_FAIL_CLOSE_ENTRY);
+        first_shutdown_failed = !raya_snapshot_manager_shutdown(&manager);
+        shutdown_error = GetLastError();
+        check(first_shutdown_failed && shutdown_error == ERROR_BUSY && manager.initialized &&
+            manager.private_directory != INVALID_HANDLE_VALUE && manager.sha256 != NULL &&
+            raya_snapshot_test_active_count(&manager) == 1,
+            "failed shutdown retains manager, provider, directory and entry for retry");
+        check(raya_snapshot_manager_shutdown(&manager) && !manager.initialized &&
+            manager.private_directory == INVALID_HANDLE_VALUE && manager.sha256 == NULL,
+            "shutdown retry closes retained snapshot and manager resources");
+        manager_ready = manager.initialized;
+        check(count_extra_entries(parent, &extras) && extras == 0,
+            "retried shutdown removes the private directory without orphan files");
+    }
 
 cleanup:
     if (source != INVALID_HANDLE_VALUE) CloseHandle(source);

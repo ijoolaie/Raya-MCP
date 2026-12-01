@@ -26,8 +26,11 @@ typedef struct RAYA_ROOT_ENTRY {
     HANDLE root_handle;
 } RAYA_ROOT_ENTRY;
 
+typedef struct RAYA_REQUEST_CONTEXT RAYA_REQUEST_CONTEXT;
 typedef struct RAYA_ROOT_REGISTRY {
     SRWLOCK lock;
+    SRWLOCK deferred_context_lock;
+    RAYA_REQUEST_CONTEXT *deferred_contexts;
     RAYA_ROOT_ENTRY entries[RAYA_ROOT_REGISTRY_MAX_ROOTS];
     size_t count;
     size_t active_contexts;
@@ -60,8 +63,10 @@ typedef struct RAYA_FILE_INFO {
     bool delete_pending;
 } RAYA_FILE_INFO;
 
-typedef struct RAYA_REQUEST_CONTEXT {
+struct RAYA_REQUEST_CONTEXT {
     RAYA_ROOT_REGISTRY *registry;
+    RAYA_REQUEST_CONTEXT *deferred_next;
+    bool deferred;
     HANDLE root_handle;       /* Borrowed from registry while active. */
     HANDLE directory_handle;  /* Borrowed root or last HANDLE in directory_chain. */
     HANDLE file_handle;       /* Owned by this context for file reads or metadata. */
@@ -72,7 +77,7 @@ typedef struct RAYA_REQUEST_CONTEXT {
     SRWLOCK io_lock;
     RAYA_HANDLE_CHAIN directory_chain;
     bool active;
-} RAYA_REQUEST_CONTEXT;
+};
 
 /* Configured paths are trusted service configuration, never request input.
    Registry and context objects must be zero-initialized before first use. */
@@ -109,6 +114,13 @@ BOOL raya_root_registry_close(RAYA_ROOT_REGISTRY *registry);
 /* Pins registry lifetime while returning a borrowed configured root HANDLE. */
 BOOL raya_root_registry_acquire_root(RAYA_ROOT_REGISTRY *registry, const char *root_id, HANDLE *root_handle);
 void raya_root_registry_release_root(RAYA_ROOT_REGISTRY *registry);
+/* Opens a mutation-capable view of the same pinned directory HANDLE without
+   reopening by path. The returned HANDLE is owned by the caller and must be
+   released with raya_root_registry_release_mutation_root. */
+BOOL raya_root_registry_acquire_mutation_root(
+    RAYA_ROOT_REGISTRY *registry, const char *root_id, HANDLE *root_handle);
+void raya_root_registry_release_mutation_root(
+    RAYA_ROOT_REGISTRY *registry, HANDLE root_handle);
 
 /* Encodes configured root IDs only: u16 count, then repeated u8 length + ASCII ID.
    Absolute filesystem paths are never returned by this protocol operation. */
@@ -157,5 +169,7 @@ BOOL raya_request_context_get_file_info(
    The caller must stop and join all users of this context before close; the
    per-context lock serializes read/metadata calls, not context destruction. */
 BOOL raya_request_context_close(RAYA_REQUEST_CONTEXT *context);
+BOOL raya_request_context_defer_close(RAYA_REQUEST_CONTEXT *context);
+BOOL raya_root_registry_drain_deferred_contexts(RAYA_ROOT_REGISTRY *registry);
 
 #endif
