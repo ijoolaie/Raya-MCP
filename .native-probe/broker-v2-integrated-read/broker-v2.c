@@ -3506,6 +3506,7 @@ done:
 #if RAYA_BROKER_TEST_REQUEST_CONTEXT_STOP_DELAY_MS > 0
 #define RAYA_CONTEXT_TEST_READY_EVENT L"Global\\RayaBrokerRequestContextReadyV2"
 #define RAYA_CONTEXT_TEST_DONE_EVENT L"Global\\RayaBrokerRequestContextDoneV2"
+#define RAYA_CONTEXT_TEST_STOP_EVENT L"Global\\RayaBrokerRequestContextStopObservedV2"
 static BOOL request_context_test_stop_matches(const raya_request *request)
 {
     const wchar_t *path;
@@ -3537,7 +3538,15 @@ static BOOL request_context_test_stop_wait(const raya_request *request)
         return TRUE;
     }
     wait_result = WaitForSingleObject(g_stop_event, RAYA_BROKER_TEST_REQUEST_CONTEXT_STOP_DELAY_MS);
-    if (wait_result == WAIT_OBJECT_0) return FALSE;
+    if (wait_result == WAIT_OBJECT_0) {
+        HANDLE observed = OpenEventW(EVENT_MODIFY_STATE, FALSE,
+            RAYA_CONTEXT_TEST_STOP_EVENT);
+        if (observed != NULL) {
+            (void)SetEvent(observed);
+            (void)raya_close_owned_handle_deferred(&observed);
+        }
+        return FALSE;
+    }
     if (wait_result != WAIT_TIMEOUT) return FALSE;
     return TRUE;
 }
@@ -3552,7 +3561,7 @@ static int client_request_context_stop_event_watcher(void)
 {
     SECURITY_ATTRIBUTES attributes;
     PSECURITY_DESCRIPTOR descriptor = NULL;
-    HANDLE ready = NULL, done = NULL;
+    HANDLE ready = NULL, done = NULL, stop_observed = NULL;
     int result = 2;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
             L"D:P(A;;GA;;;SY)(A;;GA;;;AU)", SDDL_REVISION_1, &descriptor, NULL)) goto cleanup;
@@ -3561,16 +3570,22 @@ static int client_request_context_stop_event_watcher(void)
     attributes.bInheritHandle = FALSE;
     ready = CreateEventW(&attributes, TRUE, FALSE, RAYA_CONTEXT_TEST_READY_EVENT);
     done = CreateEventW(&attributes, TRUE, FALSE, RAYA_CONTEXT_TEST_DONE_EVENT);
-    if (ready == NULL || done == NULL || !ResetEvent(ready) || !ResetEvent(done)) goto cleanup;
+    stop_observed = CreateEventW(&attributes, TRUE, FALSE, RAYA_CONTEXT_TEST_STOP_EVENT);
+    if (ready == NULL || done == NULL || stop_observed == NULL ||
+            !ResetEvent(ready) || !ResetEvent(done) || !ResetEvent(stop_observed)) goto cleanup;
     wprintf(L"REQUEST_CONTEXT_TEST_EVENTS_READY%c", (wchar_t)10); fflush(stdout);
     if (WaitForSingleObject(ready, 15000) != WAIT_OBJECT_0) goto cleanup;
     wprintf(L"REQUEST_CONTEXT_STOP_READY%c", (wchar_t)10); fflush(stdout);
     if (WaitForSingleObject(done, 15000) != WAIT_OBJECT_0) goto cleanup;
     wprintf(L"REQUEST_CONTEXT_STOP_DONE%c", (wchar_t)10); fflush(stdout);
+    wprintf(L"%ls%c", WaitForSingleObject(stop_observed, 0) == WAIT_OBJECT_0
+        ? L"REQUEST_CONTEXT_STOP_EVENT_OBSERVED"
+        : L"REQUEST_CONTEXT_STOP_EVENT_TIMEOUT", (wchar_t)10); fflush(stdout);
     result = 0;
 cleanup:
     if (ready != NULL) (void)raya_close_owned_handle_deferred(&ready);
     if (done != NULL) (void)raya_close_owned_handle_deferred(&done);
+    if (stop_observed != NULL) (void)raya_close_owned_handle_deferred(&stop_observed);
     if (descriptor != NULL) LocalFree(descriptor);
     return result;
 }

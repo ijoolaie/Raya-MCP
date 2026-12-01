@@ -55,6 +55,7 @@ function Invoke-BrokerServiceStopAcceptance {
     if (!$watcherText -or !$watcherText.Contains($responseDoneToken)) { throw "Broker $Mode in-flight request did not complete its cancellation path." }
     $watcher.WaitForExit(5000) | Out-Null
     if (!$watcher.HasExited) { throw "Broker $Mode event watcher did not exit after observing cleanup completion." }
+    if ($Mode -in @('search_filename','search_content','workspace_list','read_tail','get_file_info','list_directory','read_multiple_files','create_snapshot')) { Write-Output $watcherText.Trim() }
     $node.WaitForExit(10000) | Out-Null
     if (!$node.HasExited) { throw "Broker $Mode client did not settle after SCM stop." }
 
