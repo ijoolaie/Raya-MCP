@@ -111,7 +111,10 @@ if (mode === "workspace_list") {
   }
 }
 const elapsedMs = Date.now() - started;
-assert.ok(outcome.error, "the in-flight request must not receive a successful response after SCM stop");
+const structuredError = outcome.value?.isError === true &&
+  typeof outcome.value?.structuredContent?.error?.code === "string";
+assert.ok(outcome.error || structuredError,
+  "the in-flight request must return a rejected promise or an MCP structured error after SCM stop");
 assert.ok(elapsedMs < (mode === "snapshot" ? 1500 : 3000),
   "request must settle promptly from the service stop event; elapsedMs=" + elapsedMs + "; error=" + outcome.error);
 if (mode === "file_write" || mode === "file_write_chunk") {
