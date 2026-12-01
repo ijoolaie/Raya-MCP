@@ -1,4 +1,4 @@
-﻿# Desktop Commander MCP â€” Detailed Parity Specification
+# Desktop Commander MCP â€” Detailed Parity Specification
 
 Reviewed for planning on 2026-10-23. References: https://github.com/wonderwhy-er/DesktopCommanderMCP ; https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/main/FAQ.md ; https://desktopcommander.app/mcp/ . Upstream changes; recheck schemas before implementation.
 
@@ -186,3 +186,31 @@ This section supersedes older status statements above where dates/results differ
 - Fresh `npm_lint` on 2026-10-29 08:16 UTC exited 0; `lint` delegates to `node --check` syntax validation only, not comprehensive static analysis.
 - Scope limit: this confirms rejection when the junction exists before path validation, not concurrent replacement (TOCTOU). Source review found separate path-based validation and later filesystem calls; another path check alone cannot make that sequence atomic. A robust Windows fix needs handle/reparse-point-aware operations. No filesystem implementation changed.
 - Native prototype review on 2026-10-29: prior isolated synchronized swap runs are documented in the design note, but the harness is not ready for unattended CI. On 2026-10-29, cleanup was hardened to track/terminate/await both worker processes, explicitly record each worker's `close` event instead of relying on `proc.closed`, verify junction targets before removal, restore renamed fixture directories, and report cleanup failures. `package.json` syntax checks now include both native probe scripts; `npm_lint` passed after the change. On 2026-10-29, the native harness passed normal synchronized descendant and root-chain swaps. Controlled failure-path tests also passed their cleanup expectations: injected assertion failure (expected exit 1), suppressed synchronization signal with 250 ms timeout (expected exit 1), and simulated junction-creation denial (swap skipped after restoring the renamed directory, then root-chain race passed). No new fixture directories remained after these runs; three older fixtures were left untouched because provenance/targets were not fully verified. A subsequent normal harness run exited 0. Fresh `npm_lint` and `npm_test` exited 0 (42 core, 34 format/config, HTTP auth, 36 URL-security checks). This is scoped harness evidence only; production filesystem handlers are unchanged and TOCTOU remains open. Do not promote the harness to unattended CI until broader operation-family tests pass.
+
+## Phase 3 process lifecycle acceptance — 2026-12-01
+
+The earlier process/session status and gap notes above are historical. The current isolated staging implementation now has a dedicated reproducible Windows acceptance command: npm run test:process-lifecycle.
+
+- Managed process launch uses an executable plus argument array with shell:false; working directories outside the configured roots are rejected.
+- Child environment inheritance is restricted; secret-like override keys are rejected and session listing no longer returns raw argument values or environment maps.
+- Session-cap reservation is atomic across concurrent starts; output is bounded to 128 KiB per stream, split UTF-8 sequences are decoded correctly, and output offsets beyond the retained end are clamped.
+- Initial-wait cancellation reaps the process before returning AbortError; timeout reports timed_out; managed termination is idempotent and confirms child close.
+- kill_process protects Raya-managed PIDs, rejects process-name mismatches, and performs the name check and termination through the same .NET Process object. A disposable external Node process was successfully terminated.
+- Process-tree termination passed a disposable parent/descendant test.
+- Both STDIO and authenticated HTTP server SIGTERM shutdown passed a real child-process cleanup test.
+- Shutdown sets a process-manager closing gate, rejects new launches, waits for in-flight asynchronous start_process operations to drain, and only then enumerates and terminates active sessions; the in-flight-start/shutdown race has a dedicated regression assertion.
+
+Latest dedicated result: PROCESS_LIFECYCLE_ACCEPTANCE_PASS checks=21 (repeated twice after the shutdown-barrier fix), PROCESS_SERVER_SHUTDOWN_ACCEPTANCE_PASS checks=2, and PROCESS_HTTP_SHUTDOWN_ACCEPTANCE_PASS checks=2. npm run check and git diff --check also passed.
+
+Scope limits: this is Windows staging evidence. Process execution remains under the server user's permissions and is not a sandbox. The implementation does not assign children to a Windows Job Object; Windows tree termination currently uses taskkill /T. Cross-session/standard-vs-elevated ACL testing and a Job Object-backed hard containment guarantee are not claimed. Full npm test was not run in this pass because the repository's documented aggregate test mutates raya-config.json; the dedicated process acceptance and syntax suite were run instead.
+
+## Phase 4 developer/workspace acceptance — 2026-12-01
+
+The Local MCP catalog now exposes 49 tools in the isolated staging server. Phase 4 adds:
+- `workspace_info`: marker-based Node/Python/Rust/Go/Ruby/PHP/.NET/container/Git discovery and bounded Node package metadata.
+- `workspace_list`: first-page listing capped at 500 entries with explicit truncation; non-Broker enumeration streams the first page.
+- `run_check`: allowlisted Git branch/status/diff inspection and npm/pytest/Docker test/diagnostic presets.
+
+Acceptance evidence: `WORKSPACE_ACCEPTANCE_PASS checks=32`; Local MCP STDIO smoke `49/49`; `npm run check`; Core/Bridge/Stack package tests 20/20; Phase 3 process lifecycle 21 plus STDIO/HTTP shutdown 2+2; `npm run verify:modular` passed all four consumer profiles; `git diff --check` passed. Full details and limitations are in `docs/PHASE4-DEVELOPER-WORKSPACE-PLAN-2026-12-01.md`.
+
+Parity boundary: this is not full Desktop Commander parity. Project classification is marker-based, listing is first-page only, Git commands are read-only presets, arbitrary commands and Git mutations are not exposed through run_check, and run_check lacks the managed-session cancellation contract. Phase 5 MCP management/observability is ACCEPTED / CLOSED. Phase 6 Integrated Security and Reliability is IN PROGRESS; Phase 7 is explicitly excluded. Production remains NO-GO.

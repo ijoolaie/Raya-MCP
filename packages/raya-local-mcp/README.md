@@ -18,9 +18,52 @@ For the normal CLI-style entry point, run `node src/server.mjs` from this packag
 - Does not depend on Raya Bridge.
 - The current package extraction preserves the existing tool handlers and root application wrapper for compatibility.
 
+## Process and command lifecycle
+
+The process/session tools launch an executable with an argument array (shell:false) and require the working directory to resolve under MCP_ALLOWED_ROOTS. Child environments are constructed from a restricted inherited-variable allowlist; secret-like override names are rejected and environment values are never returned by session listing. Managed sessions are capped (default 64, configurable up to 64), finished-session metadata expires after one hour, and stdout/stderr retention is bounded to 128 KiB per stream.
+
+start_process supports a bounded initial wait and an optional 1-second to 24-hour timeout. If the initiating MCP request is cancelled during the initial wait, the newly launched child is terminated before the cancellation is returned. read_process_output uses character offsets, preserves split UTF-8 sequences, and reports dropped-prefix offsets when the retention cap is reached. interact_with_process accepts bounded stdin. force_terminate waits for the managed child to close and uses Windows process-tree termination; kill_process validates and terminates through the same opened .NET Process object to avoid a second PID lookup. Raya-managed PIDs must be terminated by session ID.
+
+Both STDIO and authenticated HTTP server shutdown reject new process launches, drain in-flight start operations, and then terminate and reap active managed sessions. Process execution is not a security sandbox: the child runs with the Local MCP server user's permissions, workspace cwd validation does not confine executable behavior, and the current implementation does not assign children to a Windows Job Object. Windows process-tree termination uses taskkill /T; it is best-effort OS process management, not a hard isolation boundary.
+
+Run the dedicated disposable Windows acceptance suite from the repository root:
+
+```powershell
+npm run test:process-lifecycle
+```
+
+This suite exercises argument-safe launch, output pagination/limits/UTF-8, stdin, invalid working directories, spawn failure, environment redaction, timeout, concurrent session capacity, cancellation cleanup, descendant termination, managed-PID protection, positive kill_process, and STDIO/HTTP shutdown cleanup.
+
 ## Maturity
 
 Version 0.1.0 is the first extracted package boundary. Independent consumer install and full clean-room acceptance are still required before publication.
+
+## Developer and workspace workflows
+
+- `workspace_roots` lists configured roots; `workspace_list` returns a bounded first page of up to 500 entries and a `truncated` flag.
+- `workspace_info` detects common project markers (Node, pnpm workspace, Python, Rust, Go, Ruby, PHP, .NET and container files), reports Git metadata presence, and summarizes Node `package.json` metadata when present.
+- Package inspection is limited to 64 KiB. It returns package identity, workspace/package-manager flags, dependency counts and script names only; script command values are not exposed.
+- Non-Broker directory enumeration uses a streaming iterator and stops after the 500-entry page plus one extra entry to determine truncation. Broker mode uses bounded Broker enumeration and Broker-backed manifest reads.
+- `run_check` accepts only predefined checks. Git inspection presets include status, current branch, diff check/stat, changed and untracked files, and recent log. Test/diagnostic presets include npm test/lint/check, package tests, modular verification, pytest and Docker process/Compose status.
+- Each `run_check` stdout/stderr stream retains at most 64 KiB and each check has a 120-second timeout. Windows npm presets invoke only fixed npm script names through cmd.exe; arbitrary shell commands or arbitrary Git arguments are not accepted by `run_check`.
+- Project-defined npm scripts can have side effects. Review scripts before running them in an unfamiliar workspace. `run_check` is not a managed process session and does not provide the Phase 3 MCP cancellation/session lifecycle contract; timeout process-tree termination is best-effort.
+- Dedicated tests: `npm run test:workspace`. End-to-end Local MCP STDIO smoke includes workspace discovery and Git/npm check workflows.
+
+The feature is accepted only within this bounded local staging scope. It does not imply full IDE/project parsing, unbounded recursive inventory, production readiness, or arbitrary command execution safety.
+
+## MCP management, diagnostics and structured errors
+
+- The connected Local MCP server exposes 49 tools with object input schemas; process and search lifecycle identifiers are UUID-shaped and validated by their advertised schemas.
+- workspace_roots lists configured workspace roots. get_config exposes runtime limits, allowed roots, capabilities and explicit security flags; it does not return secrets.
+- set_config_value can persist only four bounded numeric settings (session/search caps and search limits). It cannot modify roots, authentication, secrets or shell policy. Concurrent settings writes are serialized.
+- get_usage_stats provides bounded in-memory counts, per-tool/error-code totals, average sampled duration and active resources for the current MCP session. Aggregate call/error totals are server-wide; active counts are session-scoped.
+- get_recent_tool_calls is session-scoped and returns metadata only. It does not retain arguments, command text, paths or raw exception messages.
+- Tool-handler errors return isError=true with a structuredContent.error object containing a stable code and safe generic message. SDK input-schema validation remains an SDK/protocol response outside this handler envelope.
+- Process and progressive-search records are scoped to the owning MCP session. Foreign or expired IDs are indistinguishable and return NOT_FOUND. Closing an authenticated HTTP MCP session aborts active requests, drains in-flight process starts/searches, terminates managed children and clears that session's resource records.
+- Dedicated acceptance: npm run test:phase5. Evidence and limits: docs/PHASE5-MCP-MANAGEMENT-OBSERVABILITY-PLAN-2026-12-01.md.
+
+Metrics are memory-only and reset on restart. Session ownership is not a role/tenant authorization system. STDIO uses one process-scoped owner. Process execution remains non-sandboxed and Windows tree termination uses taskkill /T rather than a Job Object. Phases 1–6 are ACCEPTED / CLOSED within their documented isolated staging scopes; Phase 7 remains NOT STARTED and explicitly prohibited; Production remains NO-GO. See docs/PROJECT-HANDOFF-2026-12-01.md, docs/PHASE6-INTEGRATED-SECURITY-RELIABILITY-PLAN-2026-12-01.md and docs/HANDOFF-PHASE6-2026-12-01.md.
+
 
 ## Authenticated Broker-backed file chunk reads (Windows)
 

@@ -8,13 +8,16 @@ The current executable is the **Raya Local MCP** implementation: a Windows-first
 
 The current curated staging state and phase-by-phase evidence are maintained in [PROJECT-STATUS.md](PROJECT-STATUS.md), [docs/IMPORT-REVIEW.md](docs/IMPORT-REVIEW.md), and [docs/ACCEPTANCE-RESULTS.md](docs/ACCEPTANCE-RESULTS.md). Historical dated audit notes elsewhere in this repository describe the source tree at their stated snapshot dates; do not treat them as a current release declaration.
 
+The consolidated project state, phase acceptance boundaries, validation evidence, residual risks and GitHub repository baseline are recorded in [the project handoff](docs/PROJECT-HANDOFF-2026-12-01.md). Phases 1–6 are accepted/closed within their documented isolated staging scopes. Phase 6 closeout records zero open GitHub Dependabot alerts based on the owner-supplied Security UI evidence; alert #1 is not individually claimed as fixed/closed. Phase 7 remains NOT STARTED and explicitly prohibited. See docs/PHASE6-INTEGRATED-SECURITY-RELIABILITY-PLAN-2026-12-01.md and docs/HANDOFF-PHASE6-2026-12-01.md for evidence and residual limits. Production remains NO-GO.
+
 The Stack meta-package pins all three components at compatible versions and exposes Core-only, Local-MCP-only, Bridge-only and Full-Stack profiles through its manifest. See [the Stack package guide](packages/raya-stack/README.md).
 
 The approved target product architecture is documented in [Modular Product Architecture](docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md). Raya MCP Core, Raya Local MCP and Raya Bridge are separate independently installable workspace packages with explicit package boundaries. Their GitHub Packages publishing configuration and release workflow are integrated in this working tree; hosted validation and actual publication remain pending. Root-level entry points remain compatibility wrappers for existing launchers and tests. Bridge's programmatic connector and Admin Panel workflow for preconfigured endpoints are implemented; endpoint-profile editing remains pending; the Stack publishing workflow is configured but awaits hosted validation and an intentional release.
 
 ## Implemented tool families
 
-- Workspace: workspace_roots, workspace_list
+- Workspace: workspace_roots, workspace_list (500-entry streaming cap), workspace_info (project markers and bounded package metadata)
+- Developer workflows: allowlisted run_check presets for Git inspection, npm checks/tests, pytest and Docker diagnostics
 - Files: file_read, file_read_chunk, file_write, file_write_chunk, get_file_info, read_multiple_files, create_directory, list_directory, move_file, edit_block, read_file_tail
 - Process/session: start_process, read_process_output, interact_with_process, list_sessions, force_terminate, list_processes, kill_process
 - Search: start_search, get_more_search_results, list_searches, stop_search
@@ -23,6 +26,14 @@ The approved target product architecture is documented in [Modular Product Archi
 - XLSX: excel_read_workbook, excel_read_range, excel_search_workbook, excel_write_cells, excel_set_formula
 - DOCX: docx_read, docx_search, docx_create, docx_replace_text
 - PDF: pdf_extract_text, pdf_info, pdf_create, pdf_add_text, pdf_merge
+
+## Developer and workspace workflows
+
+The Local MCP workspace surface includes `workspace_info` for marker-based project identification and safe Node package metadata. Directory enumeration is bounded to 500 entries and reports truncation; the non-Broker implementation streams the first page rather than loading the full directory. Broker mode uses the authenticated Broker listing and read paths.
+
+`run_check` exposes fixed, non-user-parameterized presets: Git status/branch/diff inspection, npm test/lint/check/package tests/modular verification, pytest, and Docker process/Compose diagnostics. Output is capped at 64 KiB per stream with a 120-second timeout. It is not arbitrary command execution; however, npm presets execute project-defined scripts and may have project-defined side effects. Inspect scripts before running them in unfamiliar workspaces. The check runner is not a managed process session and does not provide Phase 3 cancellation/session semantics.
+
+Dedicated workspace acceptance: `npm run test:workspace`. Current staging Phase 4 evidence: `docs/PHASE4-DEVELOPER-WORKSPACE-PLAN-2026-12-01.md`.
 
 ## Format limitations
 
@@ -35,7 +46,7 @@ The approved target product architecture is documented in [Modular Product Archi
 
 - File operations validate configured-root boundaries and reject tested traversal/static symlink or reparse-point escapes; race-free TOCTOU confinement is not proven. Keep workspace roots and their parent chain writable only by trusted principals; see [docs/WINDOWS-FILESYSTEM-TOCTOU-DESIGN.md](docs/WINDOWS-FILESYSTEM-TOCTOU-DESIGN.md).
 - Shell and PowerShell execution are privileged, not sandboxed.
-- Managed processes have bounded sessions/output and process-tree termination, but this does not create a Windows Job Object or a security sandbox.
+- Managed processes have bounded sessions/output, cancellation-aware startup, confirmed process-tree termination and STDIO/HTTP shutdown cleanup. Termination currently uses Windows taskkill /T; it does not create a Windows Job Object or a security sandbox.
 - Never log or persist API keys, bearer tokens, cookies, or environment secrets.
 - HTTP mode binds to localhost by default and requires a bearer token of at least 32 characters. Do not expose it directly to the internet.
 - Do not touch or stop unrelated tunnels or services.
@@ -47,6 +58,7 @@ From the repository root in a fresh clone:
 ```powershell
 npm ci
 npm run check
+npm run test:process-lifecycle
 npm run verify:modular
 npm start
 ```
@@ -57,6 +69,8 @@ The Admin Panel supports preconfigured external MCP endpoints through `raya-admi
 
 ## Development
 
+- [Phase 4 developer/workspace acceptance](docs/PHASE4-DEVELOPER-WORKSPACE-PLAN-2026-12-01.md)
+- [Phase 4 handoff](docs/HANDOFF-PHASE4-2026-12-01.md)
 - [Architecture](ARCHITECTURE.md)
 - [Development guide](DEVELOPMENT.md)
 - [Security](SECURITY.md)

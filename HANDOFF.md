@@ -5,8 +5,8 @@ Updated: 2026-11-01
 Build a reliable local-computer/software-development MCP with capability coverage comparable to Desktop Commander MCP, without overstating implementation or weakening safety.
 
 ## Environment
-- Windows host: DESKTOP-E4LST2S
-- Directory: C:\Users\Ali\local-mcp-bridge
+- Windows host: Windows staging host
+- Directory: %USERPROFILE%\local-mcp-bridge
 - Node: C:\Program Files\nodejs\node.exe (Node 22)
 - Entry: server.mjs; stdio launcher: start-mcp-stdio.cmd
 - Tunnel client: downloads\tunnel-client-v0.0.17\tunnel-client.exe
@@ -17,18 +17,18 @@ Build a reliable local-computer/software-development MCP with capability coverag
 - Do not touch the separate IranPriceScout tunnel on port 8765. HTTP mode also defaults to 8765; check conflicts before starting it.
 
 ## Configured roots
-C:\Users\Ali\AI-Employee
-C:\Users\Ali\IranPriceScout
-C:\Users\Ali\Nova-Audit-pr2-clean-check
-C:\Users\Ali\imoxy-net-review-worktree
-C:\Users\Ali\local-mcp-bridge
+%USERPROFILE%\AI-Employee
+%USERPROFILE%\IranPriceScout
+%USERPROFILE%\Nova-Audit-pr2-clean-check
+%USERPROFILE%\imoxy-net-review-worktree
+%USERPROFILE%\local-mcp-bridge
 
 ## Implemented tools
 workspace_roots; workspace_list; file_read (UTF-8, 256 KiB); file_write (UTF-8, 256 KiB, overwrite opt-in); run_check (git_status, git_diff_check, git_recent_log, npm_test, npm_lint, pytest, docker_ps, docker_compose_ps); powershell_execute (Windows-only, command max 16 KiB, timeout 1â€“120 s, cwd in configured root, MCP_ENABLE_POWERSHELL=true required).
 
 ## Verified evidence (2026-10-23)
 - node --check server.mjs: exit 0.
-- Live powershell_execute returned hostname DESKTOP-E4LST2S, PowerShell 5.1.26100.9711, cwd C:\Users\Ali\local-mcp-bridge, exit 0, no timeout, empty stderr.
+- Live powershell_execute returned hostname Windows staging host, PowerShell 5.1.26100.9711, cwd %USERPROFILE%\local-mcp-bridge, exit 0, no timeout, empty stderr.
 - Roots tool returned the five paths above.
 - Existing smoke test does not cover all tools, security cases, sessions, or parity.
 - Historical baseline note (2026-10-23): the initial `git status` attempt failed because Git had not yet been initialized. This was superseded by the private GitHub repository bootstrap on 2026-11-01.
@@ -94,7 +94,7 @@ Read AGENTS.md and docs/DESKTOP_COMMANDER_PARITY.md. Inspect current state and r
 
 ## Tunnel reload required
 The code and tests are updated, but the already-running tunnel client may still have an older stdio server child loaded. Restart only the raya-local tunnel from the same original PowerShell window that already has CONTROL_PLANE_API_KEY in its process environment: press Ctrl+C in that tunnel window, then run:
-& "C:\Users\Ali\local-mcp-bridge\downloads\tunnel-client-v0.0.17\tunnel-client.exe" run --profile raya-local --log.level debug
+& "%USERPROFILE%\local-mcp-bridge\downloads\tunnel-client-v0.0.17\tunnel-client.exe" run --profile raya-local --log.level debug
 Do not restart it from a new shell unless the runtime key has been securely provided in that process. Do not touch the separate IranPriceScout tunnel on port 8765. After reconnecting in ChatGPT, refresh the MCP connector and confirm the updated tool list.
 
 
@@ -210,7 +210,7 @@ Do not restart it from a new shell unless the runtime key has been securely prov
 ## Cloudflare Quick Tunnel follow-up — 2026-10-28
 
 ### Scope and safety
-- Investigation is limited to `C:\Users\Ali\local-mcp-bridge` and the separate Cloudflare Quick Tunnel diagnostic path. The original Raya MCP tunnel/client must remain running; do not stop or restart it without explicit authorization.
+- Investigation is limited to `%USERPROFILE%\local-mcp-bridge` and the separate Cloudflare Quick Tunnel diagnostic path. The original Raya MCP tunnel/client must remain running; do not stop or restart it without explicit authorization.
 - Historical checkpoint note (2026-10-23): the local bridge directory was not a Git repository and had no branch, remote, commit, or PR. Superseded on 2026-11-01 when the private repository https://github.com/ijoolaie/Raya-MCP was created.
 - Do not change DNS, system proxy, VPN, routing, or the unrelated IranPriceScout tunnel on port 8765 without explicit authorization. The user restored DNS after a temporary test; do not alter it again.
 
@@ -241,7 +241,7 @@ Do not restart it from a new shell unless the runtime key has been securely prov
 - Separate issue: one tool call returned `MCP server is not initialized` during concurrent connector calls. The older handoff notes this can be transient and recommends sequential calls; this patch does not claim to fix transport/client initialization. No tunnel restart or network setting changes were made.
 
 ## Search patch reload follow-up — 2026-10-28 10:26 local
-- Re-ran `run_check(npm_lint)` and `run_check(npm_test)` against `C:\Users\Ali\local-mcp-bridge`: both exited 0. Test output: 45-tool inventory, 33 core assertions, 34 format/config checks, authenticated HTTP initialize 200 / unauthorized 401, and 3 URL security checks. The search-expiry metadata, bounded capacity, and oldest-session eviction assertions all passed against a fresh local test process.
+- Re-ran `run_check(npm_lint)` and `run_check(npm_test)` against `%USERPROFILE%\local-mcp-bridge`: both exited 0. Test output: 45-tool inventory, 33 core assertions, 34 format/config checks, authenticated HTTP initialize 200 / unauthorized 401, and 3 URL security checks. The search-expiry metadata, bounded capacity, and oldest-session eviction assertions all passed against a fresh local test process.
 - Live `list_searches` still returned eight legacy sessions created on 2026-10-26/27, with no `expiresAt`. This is direct confirmation that the connected runtime is still serving the pre-patch implementation; do not mark the live fix accepted. No sessions were deleted because they may belong to other active work. A disposable live `start_search` probe was rejected with `Maximum active search sessions reached`; no new session was created. This confirms the full 8-session map currently blocks new live searches.
 - Read-only process inventory still shows `tunnel-client` PID 75644 and `cloudflared` PID 51920. The stdio launcher `start-mcp-stdio.cmd` starts `node server.mjs`; there is no hot-reload path in that launcher. A safe reload therefore requires a controlled restart of the Raya MCP tunnel/client from its original owning terminal or an equivalent documented runtime control. Do not kill either process through the generic process tool, do not start a duplicate tunnel with the same profile, and do not restart while the current Cloudflare edge timeouts remain unresolved.
 - The local patch is verified; activation is blocked on a safe runtime reload. Next step: use the original tunnel owner's terminal/control plane to reload only the Raya MCP stdio child when the operator can observe/recover the connection, then verify `list_searches` includes `expiresAt` and perform a disposable live search/pagination/cleanup test. Keep the separate IranPriceScout tunnel untouched. No network settings, processes, search sessions, or user project files were changed in this follow-up.
@@ -1104,9 +1104,9 @@ Phase 1 filesystem confinement remains IN PROGRESS / NOT ACCEPTED. The native HA
 ## 2026-11-27 latest continuation handoff — Phase 1 / PR #19 and #20
 
 ### Current PRs and worktrees
-- PR #19: Draft, separate test-only pinned-root Broker v2 slice; worktree C:\Users\Ali\Raya-Local-MCP-staging-20261126\broker-v2-ipc-acceptance-20261127.
-- PR #20: Draft, not merged; branch research/broker-v2-read-ops-foundation-20261127; worktree C:\Users\Ali\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127; latest head ae0ea46126b4daee5d62e8ea2d5fafb94acabae5.
-- Original dirty checkout C:\Users\Ali\local-mcp-bridge remains untouched. No production service, production ACL migration or workspace deployment was performed.
+- PR #19: Draft, separate test-only pinned-root Broker v2 slice; worktree %USERPROFILE%\Raya-Local-MCP-staging-20261126\broker-v2-ipc-acceptance-20261127.
+- PR #20: Draft, not merged; branch research/broker-v2-read-ops-foundation-20261127; worktree %USERPROFILE%\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127; latest head ae0ea46126b4daee5d62e8ea2d5fafb94acabae5.
+- Original dirty checkout %USERPROFILE%\local-mcp-bridge remains untouched. No production service, production ACL migration or workspace deployment was performed.
 
 ### PR #20 current research components
 1. UTF-16 relative-path lexical gate (25 tests).
@@ -1152,7 +1152,7 @@ All 15 registered production filesystem operations/modes remain unaccepted again
 - Root registry remains test-only: no owner/DACL validation, caller authentication, production ROOTS loading or Node handler integration.
 - Remaining Phase 1 blockers: hard-link mutation policy, directory enumeration snapshot limitations, asynchronous framed deadlines and disconnect tests at each phase, root owner/DACL and identity, write/edit/move/rename/delete operation families and their race/transaction matrices.
 - Phase 1 remains IN PROGRESS / NOT ACCEPTED; all 15 registered production filesystem operations/modes remain unaccepted. PR #19 and #20 remain Draft; do not merge or connect to Production before the full acceptance gate passes.
-- Worktree: C:\Users\Ali\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127. Original dirty checkout C:\Users\Ali\local-mcp-bridge remains untouched.
+- Worktree: %USERPROFILE%\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127. Original dirty checkout %USERPROFILE%\local-mcp-bridge remains untouched.
 
 \n\n## 2026-11-27 current handoff — Phase 1 / PR #19 and #20\n\n### PR and worktrees\n- PR #19: Draft, separate test-only pinned-root Broker v2 slice; not merged.\n- PR #20: Draft, not merged; branch research/broker-v2-read-ops-foundation-20261127.\n- Current pushed PR #20 head before this increment: d74c23c4213c518db768a84771a1d48f290c74da.\n- Current worktree: C:\\Users\\Ali\\Raya-Local-MCP-staging-20261126\\broker-v2-read-ops-research-20261127.\n- Original dirty checkout C:\\Users\\Ali\\local-mcp-bridge remains untouched.\n\n### Test-only native work\n- UTF-16 relative-path lexical gate; HANDLE-relative directory chain and final-file open; bounded directory enumeration.\n- Configured root registry and request-scoped HANDLE context.\n- Five read-only operation contracts: READ_FILE, LIST_DIRECTORY, GET_FILE_INFO, READ_FILE_CHUNK, READ_FILE_TAIL. REQUEST fixed header is 20 bytes with 64-bit offset and 32-bit length. Reads and metadata use the same validated final-file HANDLE. Root-level LIST_DIRECTORY obtains an independent root HANDLE view via GetFinalPathNameByHandleW plus CreateFileW and accepts it only after exact volume serial and 128-bit file ID comparison; this prevents shared enumeration cursors.\n- RYA2 frame codec, REQUEST/ERROR payload validation, bounded response TX/RX state machine, message-mode transport and end-to-end READ_FILE slice.\n- Synthetic I/O lifecycle, monotonic deadline arithmetic, actual overlapped pipe cancellation, heap-owned reaper experiment.\n- The latest overlapped message-mode ACK-read experiment applies one request deadline plus per-frame cap. On timeout it transfers heap-owned OVERLAPPED/event/buffer/pipe HANDLE to a per-operation reaper thread and returns with a caller-owned completion ticket. The reaper frees resources only after terminal completion; a four-operation cap rejects the fifth. This is one thread per timed-out operation, not a shared persistent reaper or final IOCP design, and is not integrated into the full framed transport.\n\n### Local validation\n- Twelve native build/test commands pass locally on Windows x64/MSVC.\n- Counts: lexical path 25; directory enumeration 39; root registry/request contexts 67; I/O lifecycle 34; deadline arithmetic 20; overlapped cancellation 23; heap reaper 42; frame codec 57; REQUEST/ERROR 62; message-mode transport 109; overlapped message-mode ACK read 58. HANDLE-chain suite passed.\n- The new overlapped message-mode test passed four consecutive runs.\n- Some symbolic-link fixtures are explicitly SKIP locally because Windows returned ERROR_PRIVILEGE_NOT_HELD (1314); these are not counted as passes.\n- GitHub Actions run #63 (45973916065) is fully green for d74c23c, including all native steps, npm audit, syntax, modular verification and MCP tests. The current uncommitted increment must be committed/pushed and its own CI observed.\n\n### Unresolved Phase 1 gates\n- Hard-link count is an admission-time observation; Windows allows a new link after the check while the same HANDLE remains open. Security policy decision remains open.\n- Directory enumeration is not snapshot-consistent under concurrent child mutation.\n- Test root registry does not validate owner/DACL, authenticate callers or load production ROOTS.\n- Full framed transport remains synchronous. The overlapped message-mode helper is not integrated into all TX/RX/ACK paths and does not use a persistent reaper.\n- workspace_roots/workspace_list, read_multiple_files, filename/content search, write/edit/create/move/rename/delete operations remain unimplemented or unaccepted in this native slice.\n- All 15 production filesystem operations/modes remain unaccepted. Phase 1 is IN PROGRESS / NOT ACCEPTED; Production confinement is NO-GO.\n\n### Next actions\n1. Commit/push the overlapped message-mode experiment and observe its complete CI run.\n2. Integrate the tested per-operation reaper into every framed ACK wait, then compare shared reaper queue and IOCP alternatives.\n3. Wire deadlines/cancellation/reaper into every framed REQUEST/RESPONSE/ACK/ERROR operation and add async disconnect/race tests.\n4. Design and test remaining read/list/search operation families, then write/edit/create/move/rename/delete with transaction/race/failure matrices.\n5. Resolve hard-link policy and production root owner/DACL/client identity before any Production integration.\n\nNo Production service installation, production ACL migration, real workspace deployment or Node handler integration was performed.\n
 
@@ -1162,8 +1162,8 @@ All 15 registered production filesystem operations/modes remain unaccepted again
 - PR #19: Draft, separate test-only pinned-root Broker v2 slice; not merged.
 - PR #20: Draft, not merged; branch research/broker-v2-read-ops-foundation-20261127.
 - Current pushed PR #20 head before this increment: d74c23c4213c518db768a84771a1d48f290c74da.
-- Current worktree: C:\Users\Ali\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127.
-- Original dirty checkout C:\Users\Ali\local-mcp-bridge remains untouched.
+- Current worktree: %USERPROFILE%\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127.
+- Original dirty checkout %USERPROFILE%\local-mcp-bridge remains untouched.
 
 ### Test-only native work
 - UTF-16 relative-path lexical gate; HANDLE-relative directory chain and final-file open; bounded directory enumeration.
@@ -1203,7 +1203,7 @@ No Production service installation, production ACL migration, real workspace dep
 - New rootless operation WORKSPACE_ROOTS (code 6): REQUEST must carry empty rootId/path and zero offset/length. The configured root registry returns only stable root IDs, encoded as u16 count + repeated u8 length and ASCII ID. Absolute paths are never returned. This metadata operation is separate from request-scoped filesystem HANDLE contexts.
 - Added actual message-mode named-pipe harness path for WORKSPACE_ROOTS: sends rootless REQUEST, decodes schema, gets IDs from registry, transfers bounded response through RESPONSE_HEADER/DATA/END with per-frame ACKs, and byte-compares the received IDs.
 - Current local test counts after all eleven native commands: lexical 25; HANDLE chain passes; directory enumeration 39 (symbolic-link case skipped locally due ERROR_PRIVILEGE_NOT_HELD 1314); root registry/request contexts 72 (configured-root symbolic-link case skipped for same reason); lifecycle model 34; deadline arithmetic 20; overlapped pipe cancellation 23; heap reaper 42; frame codec 57; REQUEST/ERROR 69; message-pipe transport 123. All passed locally on Windows x64/MSVC.
-- All changes are isolated in C:\Users\Ali\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127. The dirty original checkout remains untouched.
+- All changes are isolated in %USERPROFILE%\Raya-Local-MCP-staging-20261126\broker-v2-read-ops-research-20261127. The dirty original checkout remains untouched.
 - Next: review and commit the local WORKSPACE_ROOTS changes; push PR #20 Draft; poll CI for the new head. Then connect the monotonic deadline budget to actual asynchronous frame/ACK transport and add cancellation/disconnect tests. Do not claim Production acceptance.
 - Important residuals remain: hard-link count is point-in-time only; enumeration is not a snapshot; root registry lacks owner/DACL and client identity validation; metadata operation has test harness only, no production dispatch/UI; async message transport deadline wiring is not implemented; all 15 production filesystem operations/modes remain unaccepted.
 - Phase 1: IN PROGRESS / NOT ACCEPTED. Production filesystem confinement: NO-GO.
@@ -1224,7 +1224,7 @@ No Production service installation, production ACL migration, real workspace dep
 
 - User approved ADR-0001: dedicated service identity owns protected workspace roots; client direct access is read-only; all mutations are Broker-mediated; client/root policy comes from an independent service-owned config directory; named-pipe identity is derived from the OS token/session; reads are returned from service-private snapshots; unsupported operations fail closed.
 - ADR: `docs/ADR-0001-service-owned-workspace-roots.md`.
-- Active isolated clone: `C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128`.
+- Active isolated clone: `%USERPROFILE%\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128`.
 - Active branch: `phase1/filesystem-confinement-completion-20261128`.
 - PR #20 read-operation foundation is merged into this local branch. PR #19 pinned-read/service probe files are imported selectively; the PR #19 HANDOFF conflict was intentionally not merged. The imported probe is still test-only.
 - The current service probe has actual service identity checks, independent config directory, client SID/session policy, named-pipe peer authentication and private read snapshots, but it still serves a legacy one-root text request. The read-operations harness has a multi-root registry and framed transport but is not connected to that service. This integration gap is the next implementation target.
@@ -1239,7 +1239,7 @@ No Production service installation, production ACL migration, real workspace dep
 - New integrated service copy: `.native-probe/broker-v2-integrated-read`. It is based on the prior isolated service probe but uses unique service/fixture names. The service passes its pinned root HANDLE into the registry; `READ fixture` now reads via a request-scoped registry context and returns bytes from the service-private snapshot.
 - `build.cmd` succeeded under MSVC `/W4 /WX`. Elevated end-to-end acceptance has NOT run because this execution context is not elevated. The exact runner is `.native-probe/broker-v2-integrated-read/run-elevated-acceptance.ps1`; run it from an elevated PowerShell session. It skips unchanged standalone peer-auth and I/O-cancel suites and exercises actual peer authentication through the integrated request path.
 - This is not the final binary framed protocol integration, does not yet load a multi-root config file, and supports only one read request/root fixture. Other 14 operation modes remain unaccepted. No Production integration or real workspace migration.
-- No test was run against the original checkout. Original `C:\Users\Ali\local-mcp-bridge` remains untouched. Production remains NO-GO.
+- No test was run against the original checkout. Original `%USERPROFILE%\local-mcp-bridge` remains untouched. Production remains NO-GO.
 
 ## 2026-11-28 — integrated Broker read Elevated acceptance PASS
 
@@ -1391,9 +1391,9 @@ This closes the Elevated end-to-end runtime gate for the isolated `file_read_chu
 The user explicitly authorized only items 1–4 of the eight-item filesystem completion worklist. Do not start item 5 until the user says so. Items 5–8 are not started. Do not interpret worklist item numbers as PROJECT-ROADMAP phase numbers.
 
 ### Active isolated workspace
-C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
+%USERPROFILE%\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
 
-Original repository C:\Users\Ali\local-mcp-bridge remains untouched. No commit/push/merge or PR state change.
+Original repository %USERPROFILE%\local-mcp-bridge remains untouched. No commit/push/merge or PR state change.
 
 ### Current implementation
 - Snapshot: independent absolute expiry and 24 repeated expiry/quota-release component checks pass. Updated Elevated runner includes exact service-account DACL inspection and forced Broker termination/delete-on-close verification. HTTP harness includes two sessions and cross-session token rejection plus session DELETE close path. These new end-to-end cases await a fresh elevated run. Other provider coverage and stable production service lifecycle remain open.
@@ -1426,7 +1426,7 @@ Removed only that obsolete negative assertion; did not add a new operation or an
 
 ## 2026-11-29 — latest handoff after authorization of worklist items 5-8
 
-Current isolated repo: C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
+Current isolated repo: %USERPROFILE%\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
 Branch: phase1/filesystem-confinement-completion-20261128
 
 Items 5-8 have local implementation. Write/Create/Move dispatch through the authenticated Broker in Broker mode; file_write_chunk uses session-bound bounded memory staging and final Broker atomic publication; filename search uses Broker traversal and continuation; edit_block explicitly fails closed in Broker mode. Broker root-level temporary publication files are hidden, service-owned, atomically renamed and reaped on startup/shutdown. The expanded acceptance runner now includes the new STDIO/HTTP cases.
@@ -1435,7 +1435,7 @@ Local gates all PASS on 2026-11-29: Broker build, native mutation acceptance, pa
 
 Next action required from the user: in an elevated PowerShell window, run:
 
-    cd "C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128\.native-probe\broker-v2-integrated-read"
+    cd "%USERPROFILE%\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128\.native-probe\broker-v2-integrated-read"
     .\run-framed-acceptance.ps1
 
 Do not mark Phase 1 closed until the complete runner reports PASS and verified cleanup. Production remains NO-GO. No commit/push, PR state change, merge, or Production change was made; PR #19/#20 remain Draft/open/unmerged.
@@ -1462,10 +1462,10 @@ No commit, push, PR state update, merge, production deployment, production handl
 
 ## 2026-11-29 - Phase 1 remaining-gate execution continuation
 
-Current isolated repo: C:\Users\Ali\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
+Current isolated repo: %USERPROFILE%\Raya-Local-MCP-staging-20261126\phase1-implementation-20261128
 Branch: phase1/filesystem-confinement-completion-20261128
 
-The user authorized continuing the remaining Phase 1 work. Preserve all existing uncommitted implementation changes. Do not modify the original C:\Users\Ali\local-mcp-bridge repository. No commits, pushes, PR state changes, merges, Production deployments, service installs outside disposable acceptance, or real workspace ACL/owner migration are authorized.
+The user authorized continuing the remaining Phase 1 work. Preserve all existing uncommitted implementation changes. Do not modify the original %USERPROFILE%\local-mcp-bridge repository. No commits, pushes, PR state changes, merges, Production deployments, service installs outside disposable acceptance, or real workspace ACL/owner migration are authorized.
 
 Completed in this continuation:
 - Corrected matrix row 14 so it no longer claims filename-search acceptance is pending; row 13 contains the 2026-11-29 Elevated STDIO filename-search acceptance.
@@ -1589,7 +1589,7 @@ Scope authorization: execute only priorities 1-4 of the eight-step Phase 1 remai
 
 ## 2026-11-29 — user authorized priorities 5-8 (staging-only)
 
-Authorization: execute priorities 5-8 only, then stop. Exact scope and acceptance boundaries: `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`. No Production deployment, real workspace ACL/owner migration, mandatory Broker rollout, PR state change, merge, or push was performed. Original `C:\Users\Ali\local-mcp-bridge` remains untouched.
+Authorization: execute priorities 5-8 only, then stop. Exact scope and acceptance boundaries: `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`. No Production deployment, real workspace ACL/owner migration, mandatory Broker rollout, PR state change, merge, or push was performed. Original `%USERPROFILE%\local-mcp-bridge` remains untouched.
 
 Changes in the current uncommitted staging worktree:
 - `.native-probe/broker-v2-integrated-read/broker-client-config-test.mjs`: tests partial Broker env settings, malformed/empty/array/invalid/duplicate/excessive root maps, remote pipe rejection, and confirms executable override alone does not activate Broker mode.
@@ -1615,3 +1615,90 @@ Blocked/pending:
 - `edit_block` remains fail-closed. All 15 production operation rows remain Partial or Blocked. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
 
 Stop after priority 8. Do not start priority 9, Production rollout, mandatory dispatcher migration, PR updates or merge without a new explicit instruction.
+
+## 2026-12-01 — Phase 3 explicitly authorized; process lifecycle implementation slice
+
+Owner instruction: start Phase 3 and continue until it is complete. Do not start Phase 4 without a separate explicit owner instruction. Work is restricted to this staging worktree. No commit, push, merge, PR update, release, deployment or Production change is authorized.
+
+Phase 2 remains ACCEPTED / CLOSED within the documented isolated Windows NTFS staging boundary. Phase 3 is now IN PROGRESS.
+
+Implementation in this slice:
+- Added per-stream UTF-8 StringDecoder handling to preserve multibyte output split across OS pipe chunks.
+- Clamped incremental output offsets to actual stream end; added correct retained byte/character accounting.
+- Removed raw process argument arrays from session views; session metadata does not return environment values.
+- Added atomic pending-start reservations so concurrent process launches cannot exceed the configured session cap.
+- Added cancellation-aware initial wait; a cancelled start_process request terminates the child before returning AbortError.
+- Changed kill_process to verify and terminate through the same .NET Process object, avoiding a second PID-based Stop-Process lookup. Raya-managed PIDs remain protected.
+- Added shutdownManagedProcesses and wired cleanup into both STDIO and authenticated HTTP SIGINT/SIGTERM shutdown.
+- Added three focused Windows acceptance runners and npm run test:process-lifecycle.
+
+Acceptance:
+- PROCESS_LIFECYCLE_ACCEPTANCE_PASS checks=19.
+- PROCESS_SERVER_SHUTDOWN_ACCEPTANCE_PASS checks=2.
+- PROCESS_HTTP_SHUTDOWN_ACCEPTANCE_PASS checks=2.
+- npm run check PASS.
+- git diff --check PASS (only expected/pre-existing LF-to-CRLF warnings).
+
+Important limitation/open gate: Windows process-tree termination still uses taskkill /T and the implementation does not assign children to a Windows Job Object. It is not a security sandbox or hard containment boundary. Complete the process-tree ownership/PID-reuse review and termination failure-path acceptance before closing Phase 3. Full npm test was not run because the documented aggregate test mutates raya-config.json; focused isolated process acceptance was run instead.
+
+Detailed current record: docs/PHASE3-PROCESS-LIFECYCLE-PLAN-2026-12-01.md. CURRENT-STATUS.md and PROJECT-ROADMAP.md now show Phase 3 IN PROGRESS. Phase 4 remains NOT STARTED. Production remains NO-GO. Original checkout C:UsersAlilocal-mcp-bridge remains untouched.
+
+## 2026-12-01 — Phase 3 additional integrated regression
+
+After the focused process suite, the live Local MCP STDIO smoke test was run separately (not the aggregate npm test). It passed all 42 core checks, including actual MCP tool registration/invocation, start_process, read_process_output, interact_with_process, list_sessions, force_terminate, list_processes and kill_process PID-name mismatch protection. It also confirmed the tool catalog count (48), workspace-root handling and filesystem safety checks. The disposable smoke fixtures were handled by the test's cleanup path.
+
+The safe package regression also passed: Core 6/6, Bridge 11/11, Stack 3/3. Together with PROCESS_LIFECYCLE_ACCEPTANCE_PASS (19), STDIO shutdown (2), HTTP shutdown (2), npm run check and git diff --check, these are the current local Phase 3 evidence. The aggregate npm test remains intentionally skipped because format-smoke-test.mjs mutates raya-config.json.
+
+## 2026-12-01 — Phase 3 failure-path acceptance update
+
+The process acceptance runner was extended with two further negative cases: PowerShell process-name argument injection is safely quoted, and a nonexistent OS PID is rejected without false success. The refreshed run passed PROCESS_LIFECYCLE_ACCEPTANCE_PASS checks=21, plus the 2 STDIO and 2 HTTP shutdown checks. npm run check, node smoke-test.mjs (42), npm run test:packages (20), and git diff --check all passed.
+
+## 2026-12-01 — Phase 3 accepted / closed
+
+The owner authorized Phase 3 and directed that Phase 4 must not start without a separate explicit instruction. Phase 3 is now ACCEPTED / CLOSED within the documented privileged Windows process-management scope.
+
+Final evidence:
+- PROCESS_LIFECYCLE_ACCEPTANCE_PASS checks=21.
+- PROCESS_SERVER_SHUTDOWN_ACCEPTANCE_PASS checks=2.
+- PROCESS_HTTP_SHUTDOWN_ACCEPTANCE_PASS checks=2.
+- node smoke-test.mjs: 42/42 core checks.
+- npm run check: PASS.
+- npm run test:packages: PASS (Core 6/6, Bridge 11/11, Stack 3/3).
+- git diff --check: PASS.
+
+Implementation covers UTF-8-safe bounded process output, offset pagination, atomic concurrent session reservation, cancellation-aware initial wait, timeout, stdin, process identity checks, managed-PID protection, concurrent/idempotent termination, descendant termination for an active managed tree, and STDIO/HTTP server-shutdown cleanup.
+
+Accepted limits are explicit: Local MCP process execution is privileged and not a sandbox; no Windows Job Object is used; taskkill /T is best-effort process-tree termination; deliberately detached/escaped descendants are not guaranteed to be reaped. OS-level access-denied and forced taskkill-helper-timeout injection were not directly exercised. Do not claim hard process containment.
+
+Phase 4 remains NOT STARTED and is blocked pending a separate explicit owner authorization. Production remains NO-GO. No commit, push, merge, PR update, release, deployment or original-checkout modification occurred.
+
+## 2026-12-01 — Phase 3 final continuation and shutdown-race closure
+
+The follow-up review found a real shutdown race: start_process could be waiting for asynchronous workspace-path validation while shutdown enumerated active sessions, allowing a child to be spawned after the shutdown cleanup snapshot. Fixed in packages/raya-local-mcp/src/advanced-tools.mjs:
+- process manager enters a permanent shutdown gate;
+- new start_process calls are rejected once shutdown begins;
+- in-flight start reservations are drained within the shutdown deadline;
+- a start operation rechecks the shutdown gate after asynchronous path validation and before spawn;
+- only after pending starts reach zero are active sessions enumerated and terminated.
+
+The dedicated acceptance suite now includes an in-flight start/shutdown race assertion. Results after the fix:
+- PROCESS_LIFECYCLE_ACCEPTANCE_PASS checks=21, passed twice consecutively.
+- PROCESS_SERVER_SHUTDOWN_ACCEPTANCE_PASS checks=2.
+- PROCESS_HTTP_SHUTDOWN_ACCEPTANCE_PASS checks=2.
+- npm run check PASS.
+- npm run test:packages PASS (Core 6/6, Bridge 11/11, Stack 3/3).
+- node smoke-test.mjs PASS (42/42 core checks).
+- npm run verify:modular PASS (core-only, local-mcp-only, bridge-only, full-stack).
+- git diff --check PASS (only Git LF-to-CRLF working-copy warnings on existing files).
+
+Phase 3 is ACCEPTED / CLOSED within the documented privileged trusted-local process-management scope. Accepted limits remain explicit: no Windows Job Object, no security sandbox, taskkill /T process-tree cleanup is best-effort and not a hard descendant-ownership guarantee; detached/escaped descendants are not guaranteed; OS access-denied and forced helper-timeout injection were not directly tested. Untrusted arbitrary command execution is not an accepted security use case. If that threat model is later required, Job Object containment is a new mandatory gate.
+
+Phase 4 remains NOT STARTED and prohibited until a separate explicit owner instruction. Production remains NO-GO. All work remains in this staging worktree. No commit, push, merge, PR update, release, deployment, or original-checkout modification occurred.
+
+## 2026-12-01 — Consolidated closeout and repository publication
+
+The owner subsequently authorized Phases 4–6 through completion, then explicitly authorized consolidating all work to this point, committing the reviewed staging state and updating GitHub. This current instruction supersedes earlier chronological handoff statements that prohibited later phases or repository publication.
+
+Current phase decision: Phases 1–6 ACCEPTED / CLOSED within their bounded isolated staging scopes. Phase 7 remains NOT STARTED and explicitly prohibited. Phase 8 is out of scope. Production remains NO-GO.
+
+The authoritative consolidated record is docs/PROJECT-HANDOFF-2026-12-01.md. Phase-specific evidence is in the Phase 1 MVP closeout and Phase 2–6 plans/handoffs. The GitHub baseline was verified read-only: the existing feature branch phase1/filesystem-confinement-completion-20261128 already existed on origin at bd2705505002b3824dbad77fde41783bcf30208d, 62 commits ahead of main and zero behind. Those 62 commits were already on GitHub; the additional local changes were uncommitted worktree changes. Publication is limited to this feature branch; no main merge, PR merge, release, deployment or Production operation is authorized.

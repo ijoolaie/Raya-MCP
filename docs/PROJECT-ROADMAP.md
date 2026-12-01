@@ -1,8 +1,101 @@
 # Project Roadmap â€” Raya Local MCP Bridge
 
-Last updated: 2026-11-29
+Last updated: 2026-12-01
+
+## Live phase decision — 2026-12-01
+
+| Phase | Current status |
+|---|---|
+| 1 — Filesystem confinement | ACCEPTED / CLOSED — bounded Windows NTFS staging MVP |
+| 2 — Safe filesystem hardening | ACCEPTED / CLOSED — P2-A through P2-G bounded staging scope |
+| 3 — Process lifecycle | ACCEPTED / CLOSED — privileged, non-sandboxed process scope |
+| 4 — Developer/workspace | ACCEPTED / CLOSED — bounded workspace and fixed check presets |
+| 5 — MCP management/observability | ACCEPTED / CLOSED — session-scoped diagnostics and structured errors |
+| 6 — Integrated security/reliability | ACCEPTED / CLOSED — bounded isolated staging scope |
+| 7 — Setup/UX/compatibility | NOT STARTED — explicitly prohibited by owner |
+| 8 — Release/maintenance | OUT OF SCOPE |
+
+Production remains NO-GO. See docs/PROJECT-HANDOFF-2026-12-01.md for the consolidated acceptance evidence, residual limits and repository baseline.
+Historical dated notes below are retained as chronology. The latest status and closeout entries supersede earlier phase-state statements.
+
+## Phase 1 practical exit boundary — decision for closeout
+
+**Closeout record:** `docs/PHASE1-MVP-CLOSEOUT-2026-12-01.md` records the accepted 2026-12-01 staging MVP, exact evidence and limits. `docs/HANDOFF-PHASE2-2026-12-01.md` is the next-phase transfer record.
+
+**Phase 1 deliverable:** a secure, opt-in, local Windows NTFS filesystem MVP in isolated staging. Phase 1 closeout is not Production acceptance, installer readiness, a claim of race-freedom for every possible schedule, or authorization to make Broker mandatory.
+
+The Phase 1 MVP may expose the existing 14 filesystem modes other than edit_block, but only under the limits recorded in the acceptance matrix: bounded first-page listing/search, UTF-8 and documented byte caps, create-only/no-overwrite writes, same-root no-replace move, single-root batch reads, and explicitly indeterminate mutation outcome after a post-dispatch disconnect. Broker-backed edit_block remains disabled and fail-closed. No operation may use an unsafe path-based fallback.
+
+**Phase 1 blockers (must close):**
+1. The real Broker service must admit only the configured client identity/session and the pinned, service-owned roots after strict v2 policy, NTFS, volume/File ID, non-reparse and protected-DACL validation; malformed policy, wrong identity/session, token-query failure and root identity mismatch must fail closed.
+2. Service lifecycle and startup/maintenance exclusion must pass the focused Elevated disposable acceptance, including clean stop/restart and verified cleanup.
+3. Every MVP-enabled operation must have its positive/negative contract test and bounded-resource evidence. Race/failure testing is required for each distinct primitive family and known high-risk boundary, not every combinatorial interleaving for every wrapper.
+4. Real-service mutation disconnect semantics must remain explicit (commitState=unknown after dispatch); no automatic retry or rollback claim. The tested mutation types must leave no orphaned fixture/service/process.
+5. The current staging source must pass its relevant native build/tests plus local lint, npm tests, modular verification and diff checks; no unresolved Critical/High security or data-integrity defect may remain.
+6. Documentation must state the supported NTFS/Windows scope, operation limits, disabled operations and residual risks.
+
+**Accepted Phase 1 constraints (not blockers):** NTFS-only; one configured client identity/session per service instance; non-snapshot directory enumeration and bounded first-page results; no stable continuation token; no overwrite; UTF-8-only content contract; single-root batch reads; caller-visible indeterminate outcome for a mutation already dispatched when the client disconnects. These limits must be enforced and documented, not merely assumed.
+
+**Move to Phase 2 / hardening:** exhaustive per-operation cancellation/reaper fault schedules; stable pagination/snapshot listings; binary content semantics; broader cross-root batch behavior; overwrite and identity-conditional edit_block; non-NTFS providers; exhaustive fault injection for every ReplaceFileW outcome; automated 1177 promotion; OS crash/reboot and power-loss durability. The roots.policy updater transaction is not part of the MVP: for Phase 1, provision policy once using the verified no-replace path and treat it as immutable while the service is installed. The shared gate and read-only inventory remain; no in-place policy update is exposed.
+
+**Move to setup/release work (Phase 7/8):** production-approved ACL/trust policy, user-facing elevated provisioner/installer, clean-machine setup, mandatory production dispatcher migration, signing, release/upgrade/rollback and production deployment. Production remains NO-GO until those separate gates pass.
+
+This boundary supersedes older roadmap wording that implicitly made all 15 registered modes, every operation-specific race schedule, a full roots.policy updater, or production dispatcher integration prerequisites for the isolated Phase 1 MVP. The 15-row matrix continues to report Production status independently; no Partial row is promoted to Production Accepted by this decision.
+
+## P9-C current implementation slice — 2026-11-30
+
+- The read-only roots.policy inventory/startup path is accepted in disposable staging based on the user's focused Elevated run and verified cleanup.
+- The next prerequisite is startup/update serialization. Staging Broker now acquires a protected named global mutex before trusted config reads and holds it for the service lifetime. Its DACL is verified on the opened object and contains only non-inheriting full-access ACEs for SYSTEM, BUILTIN Administrators, and the Broker service SID.
+- The gate wait is bounded to 30 seconds; service START_PENDING checkpoints are refreshed during waits. An abandoned mutex is surfaced, after which existing strict inventory governs startup; 1177 is not auto-promoted.
+- `--roots-policy-gate-test` passes protected-DACL validation, cross-thread exclusion, and abandoned-mutex observation/reacquisition. MSVC `/W4 /WX` build and focused PowerShell syntax validation pass.
+- The user-run focused Elevated acceptance passed after service gate integration, including DACL/exclusion/abandonment tests, service startup, negative File ID rejection, restored-policy restart, and verified cleanup.
+- Added a read-only updater preflight that acquires the shared gate, verifies SCM STOPPED/PID 0 while holding it, pins ProgramData/config directory handles, and requires a valid ACTIVE_ONLY inventory. It is wired into the focused Elevated runner before service start and does not mutate policy files.
+- The read-only updater preflight has passed the user's Elevated disposable run while holding the shared gate and requiring SCM STOPPED/PID 0; it reported ACTIVE_ONLY and completed cleanup.
+- The candidate fixture exercises candidate-only publication without changing active policy. After correcting the parser input mutation (Win32 13) and enabling SeRestorePrivilege only in the dedicated Elevated fixture process (Win32 1307), the user's latest full Elevated run passed candidate publication as a newer pending generation, inventory recognition, service startup positive/negative checks, and cleanup. Markers: `ROOTS_POLICY_CANDIDATE_FIXTURE_TEST: PASS`, `ROOTS_POLICY_V2_ELEVATED_ACCEPTANCE_PASS`, `CLEANUP_VERIFIED`. Production Broker runtime does not enable SeRestorePrivilege. The candidate fixture does not perform active-policy replacement.
+- Scope decision: the Phase 1 MVP does not expose a mutating roots.policy updater. Initial no-replace provisioning, strict read-only inventory and startup gate remain; policy is immutable while installed. ReplaceFileW transaction, backup/rollback, 1177 recovery and crash/power-loss durability are deferred to Phase 2 hardening. P9-C updater work is therefore not a Phase 1 blocker. Production remains NO-GO.
+
 Authority: this file is the phase sequence; CURRENT-STATUS.md is the live snapshot; HANDOFF.md is the chronological transfer record.
 
+## Phase 4 closeout — 2026-12-01
+
+**PHASE 4 ACCEPTED / CLOSED** within the bounded isolated staging scope. Phase 4 added bounded workspace/project discovery, safe package metadata, read-only Git inspection presets, predefined npm/pytest/Docker checks, and diagnostics. See `docs/PHASE4-DEVELOPER-WORKSPACE-PLAN-2026-12-01.md` for the complete implementation record, exact commands, test evidence and residual limits.
+
+Acceptance evidence:
+- `WORKSPACE_ACCEPTANCE_PASS checks=32` (includes a disposable 501-entry directory test proving streaming 500-entry truncation).
+- `node smoke-test.mjs`: 49/49 checks, including end-to-end STDIO workspace_info, workspace_list, Git branch/status/diff-check and npm_check.
+- `npm run check`: PASS.
+- `npm run test:packages`: PASS (Core 6/6, Bridge 11/11, Stack 3/3).
+- `npm run test:process-lifecycle`: PASS (21 + 2 + 2).
+- `npm run verify:modular`: PASS across core-only, local-mcp-only, bridge-only and full-stack consumer profiles.
+- `git diff --check`: PASS.
+
+Accepted limitations: marker-based project identification only; first-page listing only; read-only Git presets; project-defined npm scripts may have side effects; run_check is not a managed process session and has no Phase 3 cancellation/session contract; non-Broker path validation is not equivalent to handle-pinned Broker confinement. Production remains NO-GO.
+
+## Phase 5 closeout — 2026-12-01
+
+**PHASE 5 ACCEPTED / CLOSED** within the documented tool-schema, roots/config visibility, diagnostics, process/search lifecycle and structured-error scope. Final evidence and limitations are recorded in docs/PHASE5-MCP-MANAGEMENT-OBSERVABILITY-PLAN-2026-12-01.md and docs/HANDOFF-PHASE5-2026-12-01.md.
+
+Acceptance: TOOL_ERRORS_ACCEPTANCE_PASS 19; PHASE5_HTTP_ACCEPTANCE_PASS 18; Local MCP STDIO smoke 49 tools / 50 checks; process lifecycle 21 + STDIO/HTTP shutdown 2+2; workspace acceptance 32; syntax check, package tests 20/20, all four modular profiles, HTTP auth and Local MCP/Bridge STDIO/HTTP consumer smoke tests passed.
+
+Accepted limits include in-memory diagnostics, SDK-level input validation outside the structured handler-error envelope, MCP-session rather than role/tenant isolation, single-owner STDIO, and non-sandboxed process execution with taskkill /T rather than Job Object containment. Production remains NO-GO.
+
+**Phase 6 — Integrated Security and Reliability — is IN PROGRESS (2026-12-01)** under the owner's explicit authorization. Phase 7 is explicitly excluded and must remain NOT STARTED. HTTP admission hardening and the 13-case boundary acceptance pass. Owner-run elevated native rename (15 checks) and reparse-parity (junction plus file/directory/relative/Unicode symlink) acceptance also passed. The remaining gate is external verification of GitHub Dependabot alert #1 status/severity; npm audit is clean for the current registry snapshot but does not query that alert. Current evidence and limits are in docs/HANDOFF-PHASE6-2026-12-01.md. No commit, push, merge, PR update, release, deployment or original-checkout modification occurred.
+
+
+## Phase 6 final closeout — 2026-12-01
+
+PHASE 6 ACCEPTED / CLOSED for the bounded isolated staging scope. The owner supplied GitHub Security > Dependabot alerts evidence showing “No open alerts” in the is:open view; the closed-alert view showed seven closed alerts. This establishes zero currently open Dependabot alerts and no unresolved open Critical/High Dependabot advisory. Alert #1 is not individually described as fixed/closed because its exact resolution state was not established. npm audit --json also reported zero vulnerabilities for the current lockfile/registry snapshot.
+
+The implementation, test evidence, exit-gate reconciliation and residual limitations are recorded in docs/PHASE6-INTEGRATED-SECURITY-RELIABILITY-PLAN-2026-12-01.md and docs/HANDOFF-PHASE6-2026-12-01.md. All six exit criteria are met through passing tests or explicitly accepted/documented limitations. Phase 7 remains NOT STARTED and explicitly prohibited. Production remains NO-GO.
+## Historical Phase 6 execution checkpoint (superseded by final closeout) — 2026-12-01
+
+Phase 6 is authorized and IN PROGRESS. The detailed bounded scope and exit gate are in docs/PHASE6-INTEGRATED-SECURITY-RELIABILITY-PLAN-2026-12-01.md; the live evidence, known failures and remaining acceptance gates are in docs/HANDOFF-PHASE6-2026-12-01.md.
+
+Implemented: HTTP request bodies are parsed/validated before allocating MCP session state; a session is created only for a complete initialize request including protocolVersion, capabilities and clientInfo. This prevents malformed, oversized, batch and non-initialize requests from allocating sessions. New regression suite: npm run test:phase6 (13 checks).
+
+Verified so far: npm audit --json reports 0 vulnerabilities in the current registry snapshot; npm run check; Phase 5, process lifecycle, workspace and package suites; all four modular profiles; 49-tool/50-check Local MCP smoke; HTTP auth and consumer smoke; 36 URL-security checks; focused native HANDLE/race/allocation/ACL/namespace and publication stress tests. Native concurrency evidence includes 9,000 rename attempts against pinned directory handles and 5 rounds of four-worker atomic publication/rename races.
+
+The earlier symlink privilege blocker is resolved by owner-run elevated acceptance. Raw HTTP socket loss remains an explicitly bounded limitation and is not treated as MCP cancellation. GitHub Dependabot alert #1 status/severity remains unverified because the available connector has no security-alert read operation; npm audit does not establish GitHub alert state. Since an unresolved Critical/High advisory blocks closure, Phase 6 remains IN PROGRESS pending that external verification. Phase 7 and Phase 8 remain out of scope and must not start.
 ## Mission
 Deliver a reliable, secure, useful Windows local MCP bridge with practical Desktop Commander-like outcomes. Preserve least privilege, compatibility, bounded operations, lifecycle cleanup, and truthful security claims.
 
@@ -23,14 +116,32 @@ Deliver a reliable, secure, useful Windows local MCP bridge with practical Deskt
 | Phase | Scope | Exit deliverable / gate | Current status |
 |---|---|---|---|
 | 0. Baseline and architecture | Inventory, threat model, allowed roots, tool map, docs and acceptance policy | Reproducible baseline and approved roadmap | Implemented; ongoing doc maintenance |
-| 1. Filesystem confinement | Windows handle-relative primitives; parent-handle ownership; race-resistant operation semantics | Comprehensive operation-family race/escape/cleanup evidence; production claims only for accepted operations | In progress; NOT ACCEPTED as race-free |
-| 2. Safe filesystem operations | Read/write/edit/create/list/search/metadata/move and multi-file operations | Per-operation security and regression acceptance; no path-based unsafe fallback | Planned |
-| 3. Process and command lifecycle | Launch, sessions, output, timeout, cancellation, safe termination, working directory | Controlled process lifecycle, permission and leak tests | Planned |
-| 4. Developer/workspace capabilities | Workspace discovery, project operations, Git and test workflows, diagnostics | End-to-end workflows with bounded outputs and compatibility tests | Planned |
-| 5. MCP management and observability | Tool schemas, roots/config visibility, diagnostics, session/search lifecycle, structured errors | Protocol/schema and connected-client acceptance | Planned |
-| 6. Integrated security and reliability | Cross-tool threat tests, load/concurrency, resource exhaustion, recovery, dependency review | Full security/reliability acceptance report and resolved critical/high findings | Planned |
-| 7. Setup, UX and compatibility | Installation, configuration, client compatibility, troubleshooting and user docs | Clean-machine setup and supported-client acceptance | Planned |
+| 1. Filesystem confinement | Opt-in Windows NTFS staging MVP; pinned roots; authenticated single-client/session; bounded filesystem operations | Focused positive/negative acceptance for enabled MVP operations, primitive-family race coverage, lifecycle/cleanup and explicit limits; no Production claim | **Accepted — scoped staging MVP (2026-12-01); Production NO-GO** |
+| 2. Safe filesystem hardening | Broker lifecycle/cancellation, same-HANDLE races, mutation outcomes, enumeration/content contracts, edit/provider limits and roots.policy recovery | P2-A through P2-G closeout with operation-specific acceptance; Phase 3 explicitly gated | **Accepted / Closed within scoped NTFS staging MVP (2026-12-01); Production NO-GO** |
+| 3. Process and command lifecycle | Launch, sessions, output, timeout, cancellation, safe termination, working directory | Controlled process lifecycle, permission and leak tests | **ACCEPTED / CLOSED (2026-12-01)** |
+| 4. Developer/workspace capabilities | Workspace discovery, project metadata, Git and predefined test/check workflows | Bounded outputs, path confinement, STDIO tool integration, modular compatibility | **ACCEPTED / CLOSED (2026-12-01)** |
+| 5. MCP management and observability | Tool schemas, roots/config visibility, diagnostics, session/search lifecycle, structured errors | Protocol/schema and connected-client acceptance | **ACCEPTED / CLOSED (2026-12-01)** |
+| 6. Integrated security and reliability | Cross-tool threat tests, load/concurrency, resource exhaustion, recovery, dependency review | Full security/reliability acceptance report and resolved critical/high findings | **ACCEPTED / CLOSED - bounded staging scope (2026-12-01)** |
+| 7. Setup, UX and compatibility | Installation, configuration, client compatibility, troubleshooting, user docs, and least-privilege administrative operations | Clean-machine setup, supported-client acceptance, and audited elevation workflow acceptance | **NOT STARTED — explicitly prohibited by owner** |
 | 8. Release and maintenance | Versioning, release checklist, known limitations, upgrade/rollback and maintenance process | Release candidate accepted with evidence and residual-risk disclosure | Planned |
+
+## Phase 2 historical execution notes — superseded by final closeout below (2026-12-01)
+
+The Phase 2 work is active under `docs/PHASE2-EXECUTION-PLAN-2026-12-01.md`. The first additional P2-A shared HANDLE-chain slice now has local native evidence for allocation failure, partial component-acquisition cleanup, and retained ownership across a failed close/retry. Broker and mutation-test builds passed MSVC `/W4 /WX`; focused mutation, snapshot-manager and source-sharing tests passed. This does not close P2-A: Broker service-side cancellation/cleanup for all enabled operations and the remaining P2-A/P2-B gates are still open.
+- P2-B local race slice: parent directory relocation while its HANDLE remains open, replacement at the original path, and access to the original child relative to the retained parent HANDLE passed; distinct file identities and fixture cleanup were verified. This is one shared-primitive race case only. P2-D's bounded live-enumeration v1 contract is frozen; P2-G transaction/recovery code is present in staging but its latest Elevated end-to-end acceptance remains pending. Phase 3 is NOT STARTED and cannot begin without explicit owner authorization after Phase 2 closeout.
+
+## Administrative operations and controlled elevation (planned; Phase 7)
+
+Raya Local MCP should expose a dedicated **Administrative Operations** area for the small set of tasks that genuinely require Windows elevation. This is a product capability and setup/UX work item; it is not a prerequisite for continuing the isolated Phase 1 Broker work.
+
+- Keep the main Raya Local MCP panel and ordinary MCP/runtime processes at the normal user integrity level (`asInvoker`). Do not add a global “Run the whole panel as administrator” mode or require elevation for ordinary filesystem/process tools.
+- Implement a separate, narrowly scoped elevated helper (or an equivalently constrained service-owned provisioning path) for explicit administrative tasks. Request elevation only at the point of need through the standard Windows UAC consent flow; the helper must exit after the operation.
+- Initial supported actions should be limited to **Install Service**, **Repair Service**, and **Provision Workspace Roots**. Service status and non-mutating security diagnostics should remain available without elevation where possible.
+- The helper must expose a fixed allowlist of typed operations and validated parameters. It must not accept arbitrary shell commands, PowerShell, executable paths, scripts, or unrestricted filesystem paths from the panel. It must independently validate caller, target paths, service identity, policy schema, ACLs, root identity, and operation state.
+- Use authenticated, bounded IPC between the standard panel and helper; do not pass or retain an administrator password/token in the panel, and do not keep a permanently elevated UI process alive. Log the requested operation, consent/result, target identity, and failure outcome without recording secrets.
+- Provisioning must create only approved new roots, refuse to adopt or take ownership of existing user directories, apply explicit security descriptors at creation, read back and verify owner/DACL and filesystem identity, and publish policy atomically with rollback. This helper is the future user-facing entry point for P9-C; it does not relax P9-C acceptance criteria or approve the current fixture ACL for production.
+- Acceptance must cover UAC cancellation/denial, standard-user operation, unauthorized IPC and parameter tampering, path traversal/reparse/alias attempts, duplicate physical roots, ACL and identity mismatch, interrupted publication/rollback, helper crash/cleanup, and successful install/repair/provision flows on disposable fixtures.
+- Delivery order: complete and accept P9-C's trusted provisioner and atomic policy publication in isolated staging first; then integrate the helper and Administrative Operations UI during Phase 7. This feature improves safe installation and provisioning, but it does not close the Phase 1 operation matrix, authorize production rollout, or block unrelated development before Phase 7.
 
 ## Phase operating rules
 - Work one phase at a time unless tasks are demonstrably independent and do not undermine the current phase gate.
@@ -50,11 +161,15 @@ Local CI-equivalent verification passed: YAML structure, `npm run lint`, `npm te
 The 15-operation acceptance matrix remains authoritative: all rows are Partial or Blocked. Operation-specific and cross-cutting gaps are enumerated in `docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md`. Broker-internal cancellation/cleanup remains unproven for every operation; listings are not snapshots; some atomic mutation results are indeterminate after disconnect; `edit_block` remains fail-closed; provider coverage is currently NTFS-only. PR #19/#20 remain open Draft research PRs; their historical green CI runs do not validate the current staging worktree.
 
 Phase 1 remains IN PROGRESS / NOT ACCEPTED. Production remains NO-GO. The user has authorized priorities 5-8 under `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`, restricted to disposable staging fixtures and tests; Production deployment, real workspace ACL/owner migration, mandatory Broker rollout, PR state changes and merge remain excluded.
+## 2026-11-30 — P9-C provisioner implementation slice
+
+The fixture roots-policy builder validates service-owned protected root ACL and NTFS/non-reparse directory identity on the same HANDLE used to capture volume serial and 128-bit File ID. The native Broker /W4 /WX build, strict roots.policy parser suite, temporary-filesystem identity test, eight-case read-only inventory planner, and five-case ReplaceFileW outcome classifier pass. Read-only inventory of active/candidate/backup is integrated into startup using the pinned config-directory HANDLE; each valid policy file remains exclusively open through planning, and the active HANDLE is reused for strict parsing. Fresh focused Elevated acceptance of the integrated read-only startup path passed on 2026-11-30; see the superseding acceptance addendum below. P9-C remains incomplete: actual ReplaceFileW update/known-good backup/rollback, interruption fault-injection, recovery/promotion proof, refuse-existing-target provisioning behavior and product trust policy remain open. Microsoft documents REPLACEFILE_WRITE_THROUGH as unsupported, so update design must distinguish namespace replacement from crash/power-loss durability. The 1177-shaped state remains explicit-recovery-only and no filenames are mutated by inventory. The staging ACL includes an Administrators full-control ACE and is not product-approved. P9-C remains NOT ACCEPTED; Production remains NO-GO.
+
 ## Current focus
 
-Phase 1 remains IN PROGRESS / NOT ACCEPTED. The eight-item isolated implementation/acceptance worklist is complete for the tested Windows NTFS scope; the latest Elevated run passed the 10,000-entry filename scan cap and eight-second content-search deadline. The 15-operation matrix and cross-cutting disposition in `docs/PHASE1-FILESYSTEM-OPERATION-ACCEPTANCE-MATRIX.md` are the current source of remaining work.
+Phase 1 is **ACCEPTED** for the scoped opt-in 14-mode Windows NTFS MVP in disposable/local staging. The final same-SID/different-Windows-logon-session isolation test, malformed client.policy service-start rejection, TokenSessionId query-failure injection, roots.policy startup checks, enabled-operation acceptance, cleanup, and final local verification have passed. See `docs/PHASE1-MVP-CLOSEOUT-2026-12-01.md`.
 
-Priorities 1-4 are complete. Priorities 5-8 are in staging-only execution; see `docs/PHASE1-PRIORITIES-5-8-EXECUTION-PLAN.md`. Run #82 / `46272378587` passed on the prior committed HEAD `76a8d7b...`; it predates the current local changes. Production remains NO-GO.
+The 15-operation Production matrix remains Partial/Blocked where stronger production semantics are not proven. `edit_block` remains disabled/fail-closed. Production remains **NO-GO**. Phase 2 is now **IN PROGRESS** under `docs/PHASE2-EXECUTION-PLAN-2026-12-01.md`, using `docs/HANDOFF-PHASE2-2026-12-01.md` as the starting transfer record. Phase 3 is not authorized and must not start until explicit owner approval after Phase 2 closeout. No commit, push, merge, PR update or production change has been performed.
 ## Document responsibilities
 - `CURRENT-STATUS.md`: concise authoritative snapshot, active phase, recent checks, blockers, next action.
 - `PROJECT-ROADMAP.md`: phase definitions, sequence, dependencies, binding execution policy.
@@ -490,3 +605,218 @@ The current priority 5-8 scope is staging-only and governed by `docs/PHASE1-PRIO
 - P8 adds `windows-2022` and `windows-latest` hosted CI legs and reconciles exact run/commit evidence. Local lint, tests, modular verification, audit and YAML parse passed. Run #82 is green only for the previous committed SHA; the new local diff still requires an authorized publication and fresh hosted run.
 
 Stop after priority 8. Formal Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. No PR state change, merge, Production deployment, or real workspace ACL/owner migration is authorized by this plan.
+
+
+## 2026-11-30 — priorities 5-8 closeout and superseding acceptance evidence
+
+- The latest user-provided Elevated run of `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` completed successfully. The terminal marker `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` followed all runner stages; final cleanup confirmed `service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`. The run includes the real-service mutation-disconnect acceptance for `file_write`, `create_directory`, and `move_file`; post-dispatch disconnect correctly reports `commitState=unknown`, while independent probes verify the mutation commit. The earlier `PIPE_UNAVAILABLE Win32=121` did not recur.
+- Search stress remains PASS: filename traversal cap `scanned=10000 elapsedMs=308 truncated=true`; content-search deadline `scanned=85 elapsedMs=8080 truncated=true`. Snapshot immutability/session binding, chunk continuation, concurrent HTTP-session isolation, forced Broker termination, orphan recovery and graceful cleanup also passed in that run.
+- Hosted CI was checked against the exact pushed branch HEAD `bd2705505002b3824dbad77fde41783bcf30208d`. GitHub Actions run #84 / `46276798998` completed SUCCESS. Both matrix jobs passed: `windows-2022` and `windows-latest`. Each completed all native build/test steps, integrated Broker service/Local MCP acceptance, `roots.policy` startup fail-closed acceptance, dependency audit, syntax checks, modular clean-install verification, and MCP/format tests. This validates the committed HEAD and CI workflow; it does not validate subsequent uncommitted working-tree modifications.
+- Current local staging worktree remains dirty with the previously listed 14 modified paths and two new acceptance scripts. `git diff --check` was rerun and exited 0 (only Git LF/CRLF normalization warnings). No successful test suite was rerun unnecessarily.
+- Formal Phase 1 remains **IN PROGRESS / NOT ACCEPTED**. All 15 production operation rows remain Partial or Blocked; `edit_block` remains fail-closed; NTFS-only provider coverage, Broker-internal cancellation/cleanup for every operation, broader operation-specific same-HANDLE/race/failure/resource proofs, production service/root-policy provisioning and production dispatcher integration remain open. Production remains **NO-GO**.
+- Priorities 5-8 are complete for their authorized staging scope. Priority 9 was separately authorized on 2026-11-30. P9-A lifecycle changes passed focused tests and the user's Elevated SCM acceptance. ADR-0002's SID-only v2 `client.policy` and runtime Session ID capture are implemented in staging. `roots.policy v2` strict parsing, generation, root bounds, canonical IDs, duplicate ID/leaf/physical-identity rejection, NTFS-only admission, live volume serial + 128-bit File ID verification, and duplicate-HANDLE defense are implemented. The focused Elevated `run-roots-policy-v2-acceptance.ps1` passed on 2026-11-30: duplicate-HANDLE rejection, positive startup, fail-closed File ID mismatch startup (Stopped; Win32 error 5 / `ERROR_ACCESS_DENIED`), restored-policy startup, and cleanup. P9-B is ACCEPTED IN DISPOSABLE STAGING. Trusted provisioner, atomic policy publication/rollback, two-real-session isolation, service-startup `client.policy` negative tests, and token-query failure injection remain pending. This does not authorize production rollout, real ACL/root changes, mandatory dispatcher migration, PR updates, commit/push/merge, or release. The original `%USERPROFILE%\local-mcp-bridge` remains untouched; Production remains NO-GO.
+
+- 2026-11-30 P9-C inventory slice: read-only HANDLE-based inventory of active/candidate/backup is implemented and integrated into service startup. It holds the opened file HANDLEs through planning and consumes the same active HANDLE for strict parsing. Only two explicit NT name-not-found statuses mean ABSENT; other failures fail closed. Eight planner cases pass. The 1177 state remains explicit-recovery-only; no automatic mutation/promotion. Fresh focused Elevated acceptance passed on 2026-11-30; see the superseding acceptance addendum below.
+
+- 2026-11-30 inventory startup acceptance finding: the first fresh focused Elevated run failed at service startup with SCM 7023 / ERROR_INVALID_DATA, after planner/parser/classifier and fixture setup passed. Cleanup was verified. A read-only fixture diagnostic using the same production inventory routine is now added before service start to isolate inventory/planner from later startup. P9-C is not accepted until the diagnostic and a clean focused Elevated service run pass.
+
+## 2026-11-30 — P9-C integrated inventory startup accepted in disposable staging
+
+The user supplied the complete successful output from the focused Elevated `run-roots-policy-v2-acceptance.ps1` after the active-HANDLE file-pointer correction. The 8-case inventory planner, 5-case ReplaceFileW outcome classifier, 19-case strict parser, filesystem identity test and fixture inventory diagnostic passed. The diagnostic observed active generation `01dd80f6d0831ccc`, with candidate and backup absent. The actual disposable service started after v2 policy, NTFS, volume/file identity and protected-DACL validation; a tampered root File ID was rejected at startup (Win32 exit 5); restoring the original policy allowed startup. The run ended with `ROOTS_POLICY_V2_ELEVATED_ACCEPTANCE_PASS` and verified removal of service, Broker process, fixtures, image and build outputs.
+
+Superseded by the later 2026-11-30 Elevated run recorded above: the tested P9-C Phase 1 slice now includes read-only inventory, shared gate, candidate-only publication/inventory/deletion fixture, and service startup positive/negative validation. This does **not** accept a live update/backup/rollback transaction, 1177 recovery/promotion, crash/reboot or power-loss durability, trusted product provisioning, or P9 as a whole. By the agreed Phase 1 boundary, a mutating roots.policy updater is not required for the MVP; those transaction and recovery capabilities are Phase 2 hardening. The remaining Phase 1 identity blockers are real-second-session isolation, malformed client.policy service-start rejection, and token-query failure injection. Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. No commit, push, merge, PR update or production change was performed.
+## P9-C next slice — candidate publication fixture (2026-11-30)
+
+- Read-only updater preflight is now accepted by user-run Elevated acceptance, including gate ownership, SCM STOPPED/PID 0, pinned config inventory and complete cleanup.
+- Added a fixture-only candidate publisher that creates a newer candidate relative to the pinned config HANDLE, validates its protected DACL and exact flushed/read-back bytes, proves inventory reports KEEP_ACTIVE_CANDIDATE_PENDING with the old active unchanged, then deletes the candidate by HANDLE and proves ACTIVE_ONLY is restored.
+- MSVC `/W4 /WX`, planner/gate/ReplaceFileW-classifier unit tests, runner syntax and `git diff --check` pass. The candidate publication fixture still awaits user-run Elevated acceptance.
+- Next after that test: design and implement the ReplaceFileW transaction using mandatory backup, strict preconditions and post-call inventory. No automatic 1177 promotion and no durability claims beyond tested process-level behavior. P9-C remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO.
+
+## 2026-11-30 — client identity negative-path tests added
+
+The user subsequently ran both updated PowerShell acceptance runners elevated. The focused roots.policy runner passed malformed `client.policy` service-start rejection (`win32Exit=13`), exact restoration, valid restart, root File ID mismatch rejection (`win32Exit=5`), restored-policy startup, candidate/preflight tests and verified cleanup. The full framed runner passed the TokenSessionId query-failure injection in the real Named Pipe peer-auth integration, the enabled Broker operation suites, bounded search stress, two-session HTTP snapshot isolation, forced termination/orphan recovery and graceful shutdown; it ended with `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` and verified cleanup. Local `npm test`, `npm run lint`, `npm run verify:modular` (four profiles), `npm audit --omit=dev` (0 vulnerabilities), MSVC `/W4 /WX` build, focused native tests and `git diff --check` also pass. The only mandatory identity test still awaiting real execution is same-SID isolation across distinct Windows logon sessions. A dedicated optional runner path now launches a Task Scheduler S4U batch logon for the same account, checks the second process's actual SID/Session ID, proves it authenticates, rejects read/close of session A's snapshot token, and verifies session A remains intact. This is a real non-interactive S4U logon, not a fabricated Session ID. The helper/launcher syntax checks and npm lint pass, but the S4U task has not run: registration from the non-elevated connected context returned Access Denied. The user must run `run-roots-policy-v2-acceptance.ps1 -RunSameSidSessionIsolation` from Elevated PowerShell; if S4U is blocked by local policy, use a Windows Server/VDI test host. The 14 enabled MVP modes have a row-by-row evidence reconciliation; production semantics remain Partial/Blocked, `edit_block` stays fail-closed, and Phase 1 remains IN PROGRESS / NOT ACCEPTED. Production remains NO-GO.
+- P2-B metadata leaf-replacement slice: a retained metadata HANDLE was verified to preserve the original file ID after rename and replacement at the old leaf path; a newly opened HANDLE observed the replacement's distinct ID. Mutation suite and fixture cleanup passed.
+
+## 2026-12-01 — P2-G roots.policy transaction/recovery Elevated acceptance
+
+The user's latest Elevated run of .native-probe/broker-v2-integrated-read/run-roots-policy-v2-acceptance.ps1 completed with ROOTS_POLICY_V2_ELEVATED_ACCEPTANCE_PASS and verified cleanup (CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent).
+
+The run passed the real disposable-service transaction sequence:
+- Candidate publication and active-generation preservation.
+- Forced updater-process termination immediately after ReplaceFileW; the next owner observed the abandoned mutex and validated the active-plus-backup state.
+- Service start/stop with active plus valid backup.
+- Explicit rollback to the prior active generation while retaining the newer candidate.
+- Service start/stop with a newer pending candidate.
+- Forced termination in the 1177-shaped intermediate state; no automatic candidate promotion.
+- Separate explicit recovery promotion, followed by rollback.
+- Re-application of the candidate and explicit backup discard, leaving a validated active-only state.
+- Malformed client.policy and root File ID mismatch fail-closed startup checks, with valid-policy restoration and successful restart.
+
+The initial post-crash inventory rejection exposed an overly strict ACE inheritance-flag check. The validator now accepts only the two observed safe forms for file ACE flags (0x00 and 0x03) while retaining the exact three-principal ACE set, exact FILE_ALL_ACCESS masks, protected DACL requirement, service-SID owner check, and fail-closed rejection of all other flags/ACE types/principals/masks. The user's Elevated run proves this corrected contract across the ReplaceFileW crash/recovery sequence.
+
+P2-G's tested process-crash/recovery transaction slice is now accepted for the isolated NTFS staging fixture. This does NOT prove actual Windows error 1177 behavior, reboot recovery, power-loss durability, or production installer/update lifecycle. Power-loss/reboot durability remains explicitly unproven and must not be claimed. P2-G may be considered closed only if the owner accepts those durability limits as a non-goal for this phase; otherwise that portion remains open. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED; Production remains NO-GO. No commit, push, merge, PR update, release, or original-checkout modification occurred.
+
+## 2026-12-01 — P2-A overlapped pipe cancellation/stop-event slice
+
+Extended the isolated Broker io-cancel acceptance from timeout-only behavior to three explicit kernel-backed schedules: (1) timeout cancellation drains a pending pipe read before the OVERLAPPED/event can be released; (2) a signaled service-stop event cancels and drains a pending pipe read and returns ERROR_OPERATION_ABORTED; and (3) an I/O completion that wins before the cancellation wait is observed as successful with the exact transferred byte. The test restores the prior global stop-event pointer and closes all test handles after each schedule.
+
+Local result: MSVC /W4 /WX Broker and companion test builds PASS; broker-v2.exe --io-cancel-test reports IO_CANCEL_ACCEPTANCE PASS failures=0; git diff --check PASS. The focused runner run-framed-acceptance.ps1 now invokes this test immediately after peer-auth tests, and its PowerShell syntax check passes. This is a shared pipe-I/O cancellation primitive slice only; it does not prove SCM stop during synchronous filesystem work, Broker-internal cancellation for every operation, or complete P2-A resource lifecycle closure. The updated full Elevated framed runner has not yet been rerun. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED; Production remains NO-GO.
+
+## 2026-12-01 — P2-B intermediate reparse substitution race slice
+
+Added a deterministic Windows/NTFS mutation primitive test for an intermediate directory-junction substitution: create and pin the original parent directory HANDLE; rename the original parent; place a directory junction at the old parent path pointing to a separate outside tree; then open/publish a child relative to the retained original parent HANDLE. The test verifies the sentinel exists only under the relocated original parent and that a fresh path-based handle-chain open through the substituted junction is rejected. Cleanup removes the junction itself and all original/outside fixture directories.
+
+Local result: MSVC /W4 /WX Broker and mutation-test builds PASS; full MUTATION_OPS_ACCEPTANCE_PASS includes the new reparse-substitution assertion, existing parent relocation and metadata leaf replacement, HANDLE-chain allocation/partial-acquisition/close-retry failpoints, and pre-/post-commit publication fault cases. No RayaMutationOps-* fixture directories remain; git diff --check PASS. This is one deterministic race schedule, not full P2-B closure; hard-link, delete-pending, concurrent-writer and operation-specific same-HANDLE coverage still require reconciliation across the enabled operation set.
+
+## 2026-12-01 — P2-B delete-pending leaf race slice
+
+Added a deterministic NTFS mutation primitive test that publishes a single-link leaf, opens that exact leaf with DELETE access and compatible sharing, marks it delete-pending through FileDispositionInfo, and then attempts a fresh authorized-parent-relative regular-file open. The fresh open is required to fail; after the owning delete HANDLE closes, the leaf must be absent. The test verifies no reopened HANDLE is retained and cleans the fixture on failure.
+
+Local result: MSVC /W4 /WX Broker and mutation-test builds PASS; full MUTATION_OPS_ACCEPTANCE_PASS includes the new delete-pending assertion plus the intermediate junction substitution, pinned-parent relocation, metadata leaf replacement, HANDLE-chain failure/close retry and publication commit-point fault tests. No RayaMutationOps-* fixture directories remain; git diff --check PASS. This is one race primitive slice, not full P2-B closure or all-14-operation coverage.
+
+## 2026-12-01 — Framed acceptance result and cleanup allowlist correction
+
+The user's elevated run of run-framed-acceptance.ps1 passed the substantive protocol/integration suites, including SNAPSHOT_PROTOCOL_CODEC_ACCEPTANCE, CLIENT_POLICY_PARSER_TESTS, PEER_AUTH_INTEGRATION_TESTS, IO_CANCEL_ACCEPTANCE, MUTATION_OPS_ACCEPTANCE, real-service mutation disconnect (file_write, file_write_chunk, create_directory, move_file), MCP cancellation/disconnect checks, bounded live enumeration under concurrent create/delete/rename, mutation concurrency/reparse tests, chunk-write lifecycle/32 MiB cap, search scan/deadline caps, immutable snapshot/session isolation, forced-termination startup reaping, and BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS.
+
+The run did NOT achieve final acceptance because cleanup.ps1 invoked Broker --cleanup and cleanup_disconnect_acceptance_artifacts rejected the test-created file `disconnect-chunk-<UUID>.txt`. Inspection confirmed the cleanup allowlist already accepted exact UUID-shaped disconnect-write, disconnect-create, disconnect-move-source and disconnect-move-destination entries, but omitted the equally intentional file_write_chunk publication artifact. This is a test cleanup allowlist omission, not evidence of an unexpected production filesystem entry.
+
+Corrected broker-v2.c cleanup allowlist to additionally accept only the exact `disconnect-chunk-<UUID>.txt` shape via the existing strict cleanup_guid_name validator; reparse/type checks and fail-closed behavior remain unchanged. MSVC /W4 /WX build and git diff --check pass. Because the elevated fixture currently remains after the failed cleanup, the user must first run `.cleanup.ps1` from this staging directory in an elevated PowerShell session (the rebuilt Broker executable now contains the corrected allowlist), then rerun `.
+un-framed-acceptance.ps1`. Only a successful rerun ending in CLEANUP_VERIFIED can be recorded as full framed acceptance. Do not claim final acceptance yet.
+## 2026-12-01 — Final Elevated framed acceptance PASS
+
+The user's subsequent Elevated run of `.native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1` completed successfully. The supplied final output includes `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS` followed by `[SC] DeleteService SUCCESS`, `CLEANUP_COMPLETE`, and `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`. This closes the previously failed final acceptance gate for this exact staging tree and run.
+
+The supplied output also confirms the Broker `file_write_chunk` ordering/session-cleanup/expiry/abort/32 MiB-cap acceptance; filename-search filters, hidden handling, regex and pagination; the 10,000-entry scan cap (`scanned=10000`, `truncated=true`); the content-search eight-second deadline under snapshot-read load (`scanned=88`, `elapsedMs=8090`, `truncated=true`); immutable snapshot preservation across source mutation; snapshot binding to MCP session and exact path; cross-chunk snapshot continuity and EOF closure; bounded chunk/EOF/offset semantics; HTTP session snapshot isolation and DELETE cleanup; forced-termination orphan snapshot recovery at Broker startup; and graceful shutdown cleanup.
+
+The cleanup allowlist was corrected in the staging Broker to accept only the exact `disconnect-chunk-<UUID>.txt`, `disconnect-read-<UUID>.bin`, and fixed `disconnect-snapshot` test artifacts, in addition to the previously accepted exact mutation-disconnect artifacts. Snapshot directory acceptance still requires a real directory, rejects reparse points, and uses the existing bounded recursive cleanup. The Node snapshot-abort acceptance now attaches fulfillment/rejection handlers immediately so the intentionally aborted request is observed without an unhandled-rejection race. The preceding MSVC `/W4 /WX` build, Node syntax check and `git diff --check` passed.
+
+This records the full framed acceptance runner PASS and verified cleanup only. It does not by itself close all Phase 2 workstreams: P2-A through P2-G still require their remaining operation-specific evidence or explicit owner-approved non-goals and reconciled documentation. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED pending explicit owner authorization; Production remains NO-GO. No commit, push, merge, PR update, release, or original-checkout modification occurred.
+## 2026-12-01 — P2-A live Broker SCM-stop lifecycle schedules
+
+Added a real-service SCM-stop acceptance slice to .native-probe/broker-v2-integrated-read/run-framed-acceptance.ps1 with four deterministic in-flight schedules:
+
+1. file_write: pause after publication while the request still owns its parent HANDLE chain and mutation-root registry reference; issue a real SCM STOP; verify the request does not receive a successful response, the committed file remains, no .raya-<32 hex>.tmp staging file remains, and the Broker exits cleanly.
+2. create_directory: pause after the directory tree is committed while the mutation-root reference remains held; issue SCM STOP and verify the committed directory remains and service shutdown succeeds.
+3. move_file: pause after rename publication while source/destination parent HANDLE chains and the mutation-root reference remain owned by the request; issue SCM STOP and verify source absence, destination content, and clean service shutdown.
+4. read_file_chunk snapshot path: stop while a snapshot token is active and its chunk response is held; verify the client settles, Broker shutdown removes the active private snapshot directory, and restart creates exactly one fresh directory.
+
+The response holds are acceptance-build-only and require their named event watcher. They wait on the actual Broker g_stop_event rather than sleeping unconditionally. Mutation and snapshot response paths now suppress response delivery once STOP is observed, then follow their normal request cleanup; CREATE snapshot failure closes the undisclosed token, and service shutdown closes remaining snapshot-manager entries. The PowerShell runner verifies the watcher completion event, client settlement, SCM Stopped, service PID zero, zero Win32/service-specific exit codes, no remaining read-snapshots-* directory, and a clean restart with one new private directory after each schedule.
+
+Local evidence on this staging host: MSVC /W4 /WX Broker/test builds PASS; IO_CANCEL_ACCEPTANCE PASS failures=0; MUTATION_OPS_ACCEPTANCE_PASS; SNAPSHOT_MANAGER_ACCEPTANCE_PASS failures=0; Node syntax check PASS; PowerShell parser check PASS; both mutation/snapshot event-watcher self-tests PASS; and git diff --check PASS.
+
+**Elevated live-service execution ACCEPTED for these four representative schedules.** The user's 2026-12-01 Elevated run reported:
+- BROKER_SERVICE_STOP_FILE_WRITE_ACCEPTANCE_PASS — request settled in 71 ms.
+- BROKER_SERVICE_STOP_CREATE_DIRECTORY_ACCEPTANCE_PASS — request settled in 79 ms.
+- BROKER_SERVICE_STOP_MOVE_FILE_ACCEPTANCE_PASS — request settled in 83 ms.
+- BROKER_SERVICE_STOP_SNAPSHOT_ACCEPTANCE_PASS — request settled in 115 ms.
+- The runner additionally verified each request's cancellation/settlement, private snapshot-directory cleanup, clean service restart, and final process/service exit conditions.
+- Overall markers: BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS, CLEANUP_COMPLETE, and CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent.
+
+This closes the Elevated execution gate for the four implemented SCM-stop schedules only. **P2-A remains OPEN** because this is representative operation coverage, not exhaustive cancellation/reaper/resource-lifecycle evidence across all 14 enabled operations; it also does not prove interruption of a synchronous filesystem syscall already executing in the kernel. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED pending explicit owner authorization; Production remains NO-GO. No commit, push, merge, PR update, release, or original-checkout modification occurred.
+## 2026-12-01 - P2-A request-context SCM-stop coverage
+
+Extended the live Broker SCM-stop acceptance beyond the four previously Elevated-accepted schedules. The isolated acceptance Broker now has compile-time-only request-context stop barriers around the cleanup boundary for the shared native request-context families. The barriers are activated only for the exact disconnect-context-* test path prefix and require the dedicated event watcher; ordinary requests without that watcher follow the normal path.
+
+Five additional real-service stop modes are now included in the full Elevated runner:
+
+1. read_tail — READ_FILE_TAIL holds a live RAYA_REQUEST_CONTEXT (file HANDLE, pinned parent chain and registry active-context reference) after native read and before context close.
+2. get_file_info — metadata request holds the same request-context ownership through its close boundary.
+3. list_directory — directory enumeration holds the pinned directory context through its close boundary; each enumeration page has already been freed before the barrier.
+4. read_multiple_files — batch read pauses inside the shared READ_FILE request-context path, then must stop iteration and free its batch paths, response buffer and file-data buffer without sending a response after STOP.
+5. create_snapshot — snapshot creation pauses after capture while the source request context is still active; after SCM STOP the context closes, the undisclosed snapshot token is closed, and no successful response is delivered.
+
+The Broker now suppresses generic response delivery after STOP for these request paths and prevents the batch response from being sent once STOP is observed. The request-context completion event is signaled only after the context-close attempt, so the watcher does not mistake barrier entry for resource cleanup. The runner requires the watcher completion event, client settlement, SCM Stopped, zero service PID/exit codes, no private snapshot directory left behind, and a clean restart.
+
+Local evidence: MSVC /W4 /WX Broker/test build PASS; Node syntax PASS; PowerShell parser PASS; request-context event-watcher self-test PASS; IO_CANCEL_ACCEPTANCE PASS failures=0; MUTATION_OPS_ACCEPTANCE_PASS; SNAPSHOT_MANAGER_ACCEPTANCE_PASS failures=0; git diff --check PASS.
+
+**Elevated live-service execution for these five new modes is pending.** The previous four SCM-stop schedules remain accepted from the user's 2026-12-01 Elevated run; this new slice must be accepted by rerunning the full run-framed-acceptance.ps1 Elevated and observing the five additional BROKER_SERVICE_STOP_*_ACCEPTANCE_PASS markers together with the overall framed acceptance and CLEANUP_VERIFIED markers. P2-A remains OPEN until the full 14-mode operation/resource map and remaining cancellation/reaper/fault boundaries are reconciled. This does not claim that a synchronous filesystem syscall already executing in the kernel can be interrupted. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED; Production remains NO-GO. No commit, push, merge, PR update, release, or original-checkout modification occurred.
+### 2026-12-01 cleanup-classifier follow-up
+
+The elevated framed acceptance run passed all five new request-context SCM-stop schedules and the overall BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS gate, but final cleanup correctly failed closed on the first newly introduced disconnect-context-create_snapshot-<UUID> directory. Inspection confirmed that the five request-context fixture trees each contain only their expected payload.txt; the cleanup classifier had not yet admitted this new, operation-specific directory naming scheme.
+
+Staging fix: cleanup now recognizes only the five exact operation prefixes (read_tail, get_file_info, list_directory, read_multiple_files, create_snapshot) followed by a syntactically valid UUID. These are treated as known test trees and removed through the existing bounded, no-reparse recursive cleanup. Unknown disconnect-* names and reparse points remain fail-closed. MSVC /W4 /WX, Node syntax, PowerShell parser, and git diff --check passed after the change.
+
+Elevated end-to-end rerun is still required. Do not mark cleanup or the five schedules fully accepted until the rerun emits all five request-context PASS markers, BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS, and CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent.
+### 2026-12-01 elevated request-context stop acceptance
+
+**Supersedes the earlier pending-rerun status and the cleanup-failure follow-up above.** The user reran the full run-framed-acceptance.ps1 in Elevated PowerShell after the staging cleanup-classifier fix. All five request-context SCM-stop schedules passed:
+- BROKER_SERVICE_STOP_READ_TAIL_ACCEPTANCE_PASS
+- BROKER_SERVICE_STOP_GET_FILE_INFO_ACCEPTANCE_PASS
+- BROKER_SERVICE_STOP_LIST_DIRECTORY_ACCEPTANCE_PASS
+- BROKER_SERVICE_STOP_READ_MULTIPLE_FILES_ACCEPTANCE_PASS
+- BROKER_SERVICE_STOP_CREATE_SNAPSHOT_ACCEPTANCE_PASS
+
+The four previously accepted schedules also passed (file_write, create_directory, move_file, snapshot), along with the framed protocol acceptance marker BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS. Final cleanup completed and verified: CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent. Thus the five added request-context schedules and end-to-end cleanup are now Elevated-accepted.
+
+P2-A remains OPEN: this evidence does not yet reconcile the complete 14-mode operation/resource map or all remaining cancellation, reaper, and fault boundaries, and does not claim that synchronous kernel filesystem calls can be interrupted. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED; Production remains NO-GO. No commit, push, merge, PR update, release, or original-checkout modification occurred.
+
+## 2026-12-01 — P2-A 14-mode resource ownership reconciliation (working map)
+
+Created `docs/P2-A-14-MODE-RESOURCE-LIFECYCLE-MATRIX-2026-12-01.md` to reconcile all 14 enabled public modes (the 15-row Phase 1 operation matrix excluding disabled/fail-closed `edit_block`). It distinguishes public modes from shared Broker wire operations and records resource owners, existing acceptance, and per-mode gaps. The map explicitly avoids treating shared sub-operation coverage as end-to-end coverage for workspace_list, file_write_chunk, or search orchestration.
+
+Source inspection identified two concrete P2-A ownership blockers requiring implementation, not just more one-shot tests:
+1. `raya_request_context_close` preserves an active context and registry reference after both close attempts fail, but current Broker callers keep the context in a stack local. On persistent close failure the helper can return and lose the only reachable owner while the registry reference/HANDLE ownership remains retained.
+2. Mutation handlers and recursive directory creation keep HANDLE chains/current/child handles in stack locals and make two immediate close attempts. The HANDLE-chain primitive intentionally preserves ownership records on failure, but there is no durable owner after the handler/function returns if both attempts fail. Mutation-root view release also does not propagate CloseHandle failure before decrementing the registry reference.
+
+Existing failpoints are one-shot and prove successful retry; they do not prove persistent-failure retention at these Broker call boundaries. The matrix therefore marks these as blockers and sets the next implementation order: durable deferred cleanup ownership, persistent close-failure tests, then missing orchestration schedules for workspace_list, file_write_chunk, and filename/content search. Snapshot Manager''s retained-owner behavior is a useful existing pattern and must not be weakened.
+
+This is a source-trace finding and documented worklist, not a claim that a persistent CloseHandle failure was observed in the Elevated run. P2-A remains OPEN; Phase 2 IN PROGRESS; Phase 3 NOT STARTED; Production NO-GO. No commit/push/merge/PR update/release or original-checkout modification occurred.
+
+## 2026-12-01 — deferred-cleanup ownership and expanded P2-A service-stop coverage
+
+Implemented in the isolated staging tree:
+- Broker request contexts are heap-owned. Failed close transfers the exact context and active registry reference to the Root Registry deferred-context list; partial begin-failure ownership follows the same path. Registry close drains and retains failed contexts for a later retry.
+- Added a bounded 4,096-slot process-owned deferred-HANDLE queue for standalone handles and HANDLE chains. Broker mutation handlers, recursive directory creation, root-registry temporary views and mutation-root release use deferred-close wrappers. The service loop opportunistically drains deferred handles and request contexts after each request; Root Registry and service shutdown also drain both queues.
+- Added deterministic persistent-close-failure tests for request contexts, HANDLE chains and standalone HANDLEs. Tests force repeated close failure, verify ownership transfer, force a failed drain pass and then verify successful retry.
+- Added real-service SCM-stop schedules for file_write_chunk, workspace_list, filename search and content search. The request-context stop barrier now matches the exact operation family. These new schedules are locally built and syntax-checked; Elevated execution is still pending.
+- Local PASS: MSVC /W4 /WX, MUTATION_OPS_ACCEPTANCE_PASS, REQUEST_CONTEXT_DEFERRED_CLEANUP_ACCEPTANCE_PASS, IO_CANCEL_ACCEPTANCE PASS failures=0, SNAPSHOT_MANAGER_ACCEPTANCE_PASS failures=0, Node/PowerShell syntax and git diff --check.
+
+P2-A remains OPEN pending the updated Elevated framed run and final 14-mode reconciliation. Phase 2 remains IN PROGRESS; Phase 3 remains NOT STARTED; Production remains NO-GO. No commit, push, merge, PR update, release or original-checkout modification occurred.
+
+## Phase 2 closeout checkpoint — 2026-12-01
+
+- P2-A: deferred request-context and HANDLE ownership/reaper implementation is in staging; persistent-close tests pass locally. The updated full framed Elevated run is still required for the new service-stop schedules and cleanup verification.
+- P2-B: shared HANDLE primitive/race evidence is reconciled in the 14-mode matrix. Parent relocation, junction substitution, leaf replacement, delete-pending, hard-link rejection and concurrent publisher integrity tests pass locally.
+- P2-C: closed for the bounded mutation outcome contract (`not_started` before native dispatch, `unknown` after dispatch unless a definitive commit/partial result is returned); no durable operation ID or blind retry.
+- P2-D: closed as bounded live enumeration v1; no stable continuation cursor or point-in-time directory snapshot.
+- P2-E: closed for strict UTF-8 text and single-root sequential batch; invalid UTF-8 is rejected; binary file_read/write and cross-root batch are not promised.
+- P2-F: closed for enforced restrictions: edit_block disabled/fail-closed, existing-file overwrite unsupported, NTFS only.
+- P2-G: process-crash transaction/recovery semantics have prior Elevated acceptance; actual Win32 1177 and reboot/power-loss durability were not demonstrated. Those remain explicitly unproven non-goals and require owner sign-off before Phase 2 can be declared closed.
+
+Phase 2 is not yet declared complete. Remaining gates: updated Elevated full framed acceptance, updated Elevated roots.policy v2 acceptance, and owner confirmation that reboot/power-loss durability plus the frozen UTF-8/single-root/NTFS/no-overwrite restrictions are acceptable Phase 2 non-goals. Phase 3 is NOT STARTED and must not begin without the user''s explicit instruction. Production remains NO-GO.
+
+## Final Phase 2 closeout — 2026-12-01
+
+**PHASE 2 ACCEPTED / CLOSED** for the isolated opt-in Windows NTFS MVP only.
+
+Owner-supplied Elevated acceptance:
+- `run-framed-acceptance.ps1`: `BROKER_V2_BINARY_FRAMED_PROTOCOL_ACCEPTANCE_PASS`; all 13 real-service SCM-stop operation schedules passed; request-context deferred cleanup, cancellation, mutation disconnect, upload lifecycle/cap, bounded enumeration/search, snapshot/session cleanup and forced-termination orphan cleanup passed; final `CLEANUP_VERIFIED service=absent brokerProcesses=0 fixture=absent renamedFixture=absent image=absent buildOutputs=absent`.
+- `run-roots-policy-v2-acceptance.ps1`: `ROOTS_POLICY_V2_ELEVATED_ACCEPTANCE_PASS`; inventory, protected gate, ReplaceFileW classification, strict policy parser, root identity, pending candidate, process-crash recovery, explicit rollback/promotion, backup discard and fail-closed startup tests passed; final cleanup verified.
+- Win32 1177 was represented by a simulated 1177-shaped inventory, not returned by Windows. Reboot and sudden power-loss durability were not tested.
+
+P2-A through P2-G are closed only within their documented bounded contracts. The frozen limits remain: NTFS only; strict UTF-8 text; sequential single-root batch; bounded live listing without snapshot/cursor guarantees; create-if-absent writes and no overwrite; no-replace move; edit_block disabled; no durable operation ID/status reconciliation; post-dispatch lost response may be `unknown`, with no blind retry.
+
+**Owner decision:** on 2026-12-01 the owner explicitly accepted reboot and sudden-power-loss durability as unproven non-goals for this Phase 2 scope. No claim of roots.policy durability across reboot or sudden power loss is permitted until separately tested.
+
+This is not Production acceptance or release authorization. Production remains **NO-GO**. Work remains in the isolated staging branch; the original checkout remains untouched. No commit, push, merge, PR update, release or deployment was performed.
+
+**Phase 3 remains NOT STARTED and is blocked pending a separate explicit owner instruction.**
+## Phase 3 current execution slice — 2026-12-01
+
+Owner authorization: Phase 3 may proceed through its acceptance closeout. Phase 4 is explicitly prohibited until a separate owner instruction.
+
+The existing process/session tools were audited and hardened in staging. The current slice covers UTF-8-safe output decoding, offset clamping, output retention accounting, removal of raw args from session metadata, atomic concurrent-start capacity reservation, cancellation cleanup during initial wait, same-Process-object PID identity check/termination for kill_process, and managed-process cleanup during both STDIO and authenticated HTTP shutdown. A shutdown barrier now rejects new starts and drains in-flight start_process operations before enumerating active sessions, preventing a child from appearing after shutdown cleanup has begun.
+
+Windows acceptance markers:
+- PROCESS_LIFECYCLE_ACCEPTANCE_PASS checks=21
+- PROCESS_SERVER_SHUTDOWN_ACCEPTANCE_PASS checks=2
+- PROCESS_HTTP_SHUTDOWN_ACCEPTANCE_PASS checks=2
+- npm run check: PASS
+- npm run test:packages: PASS (20 tests)
+- node smoke-test.mjs: PASS (42 core checks)
+- npm run verify:modular: PASS (core-only, local-mcp-only, bridge-only, full-stack)
+- git diff --check: PASS
+
+Detailed scope, commands, evidence, limitations and open gates: docs/PHASE3-PROCESS-LIFECYCLE-PLAN-2026-12-01.md.
+
+Phase 3 is ACCEPTED / CLOSED within the documented privileged process-management scope. Managed process-tree termination is best-effort via taskkill /T; no Windows Job Object, sandbox, or guarantee for deliberately detached/escaped descendants is claimed. OS-level access-denied and forced helper-timeout injection were not directly exercised. Phase 4 remains NOT STARTED and is blocked pending separate owner authorization. Production remains NO-GO.

@@ -2,6 +2,12 @@
 
 ## Current status
 
+### Phase 6 verification — 2026-12-01
+
+A fresh staging-host npm audit --json completed with exit code 0 and reported zero vulnerabilities (213 production dependencies; 222 total including optional dependencies). npm ls --all --depth=3 completed with exit code 0 and showed the expected workspace dependency direction and pinned overrides. One SDK optional dependency (@cfworker/json-schema) was not installed; npm classified it as optional and the audit/tests remained successful.
+
+This is a point-in-time registry audit for the current lockfile and does not query GitHub Dependabot. Alert #1 status remains unverified; do not claim the GitHub alert is closed. The current phase does not publish packages or change dependency versions.
+
 **The dependency remediation is present on the default branch; the GitHub alert state is not independently verified.**
 
 The default-branch `package.json` contains these overrides:
@@ -47,10 +53,19 @@ The remediation branch recorded the following checks:
 
 These results should be read with their stated branch and run context; they are not a live query of Dependabot's alert state.
 
-## Remaining action
+## Historical remaining action (superseded by the 2026-12-01 owner-verified alert view)
 
 Check GitHub Security alert #1. If it is still open, inspect its affected package instances and confirm the default-branch dependency graph before dismissing or closing it. Do not manually dismiss it solely because the package overrides are present.
 
-## Security boundary
+## Historical security boundary (superseded by the 2026-12-01 phase closeout records)
 
 This dependency remediation does not change the filesystem-security assessment. Phase 1 filesystem confinement remains **IN PROGRESS / NOT ACCEPTED**; native filesystem prototypes remain test-only; Production integration remains **NO-GO** pending the separate filesystem acceptance gates.
+
+### GitHub Dependabot alert state — owner-verified UI evidence (2026-12-01)
+
+The owner supplied the repository GitHub Security > Dependabot alerts is:open view, which explicitly displayed “No open alerts. There are no open Dependabot alerts for this repository.” The closed-alert view showed seven closed alerts. Therefore the repository had zero open Dependabot alerts at the time of inspection, and no unresolved open Critical/High Dependabot advisory remained for the Phase 6 exit gate.
+
+This does not establish the individual resolution state of alert #1; it is not described here as fixed or closed. The separate npm audit --json result is a point-in-time audit of the current lockfile/registry snapshot and independently reported zero vulnerabilities. The two evidence sources are not conflated.
+### Current lockfile note — 2026-12-01
+
+The current staging lockfile refreshes the transitive cross-spawn package from 7.0.6 to 7.1.2. The Phase 6 npm audit snapshot reported zero vulnerabilities. This is a lockfile/registry snapshot, not a guarantee against future advisories.
