@@ -69,3 +69,8 @@ This does not establish the individual resolution state of alert #1; it is not d
 ### Current lockfile note — 2026-12-01
 
 The current staging lockfile refreshes the transitive cross-spawn package from 7.0.6 to 7.1.2. The Phase 6 npm audit snapshot reported zero vulnerabilities. This is a lockfile/registry snapshot, not a guarantee against future advisories.
+### Post-closeout advisory — GHSA-ghv9-86vm-4v8m (2026-12-01)
+
+GitHub's response to the feature-branch push reported one vulnerability on the default branch and linked Dependabot alert #9. The alert detail itself was not available through the connected GitHub read operations. An isolated npm audit of main SHA c967dcb104acbc33b8a4af8087747e8f1c2a8648 identified cross-spawn 7.0.6 as the only vulnerable dependency: GHSA-ghv9-86vm-4v8m / CVE-2026-137199, command injection on Windows when spawning batch files. npm audit classifies the finding Critical; affected range >=7.0.0 <7.1.0; patched version 7.1.0.
+
+The feature branch lockfile is already at cross-spawn 7.1.2 and npm audit on that branch reports zero vulnerabilities. The earlier “No open alerts” UI observation predates this newly published advisory and is historical, not current repository-wide status. Alert #9's exact state and GitHub severity mapping remain unverified. Main has not been changed and no PR has been opened or merged.

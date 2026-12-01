@@ -128,3 +128,6 @@ Phase 7 remains NOT STARTED and explicitly prohibited. Phase 8 remains out of sc
 ## Subsequent repository publication authorization
 
 After the Phase 6 closeout evidence above, the owner explicitly authorized consolidating the project record, committing the reviewed staging changes and updating GitHub. This later instruction supersedes the earlier statement that no commit/push had been authorized at Phase 6 closeout. Publication is restricted to the existing feature branch; main, PR merge, release and Production remain outside scope. See docs/PROJECT-HANDOFF-2026-12-01.md for the complete repository baseline and publication boundary.
+## Post-closeout dependency advisory
+
+After Phase 6 closeout and the feature-branch push, GitHub reported one vulnerability on default branch main. An isolated audit of main SHA c967dcb104acbc33b8a4af8087747e8f1c2a8648 identified cross-spawn 7.0.6 affected by GHSA-ghv9-86vm-4v8m / CVE-2026-137199; the feature branch lockfile is already at patched cross-spawn 7.1.2 and audits clean. The earlier zero-open-alert screenshot predates this newly published advisory. Main was not changed; a separate minimal security PR is recommended and remains pending.

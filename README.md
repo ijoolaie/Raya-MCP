@@ -80,3 +80,4 @@ The Admin Panel supports preconfigured external MCP endpoints through `raya-admi
 - [GitHub Packages publishing](docs/operations/GITHUB-PACKAGES-PUBLISHING.md)
 
 The aggregate `npm test` is not read-only: `format-smoke-test.mjs` persists `search.maxDepth=8` to `raya-config.json` without restoring the prior value, and the HTTP smoke test starts a local listener. Review [docs/operations/DEPENDENCIES-AND-TESTS.md](docs/operations/DEPENDENCIES-AND-TESTS.md) and [docs/operations/TEST-COVERAGE.md](docs/operations/TEST-COVERAGE.md) before running tests.
+Security follow-up (2026-12-01): the default branch main still has cross-spawn 7.0.6, affected by GHSA-ghv9-86vm-4v8m / CVE-2026-137199. The Phase 1–6 feature branch is patched at 7.1.2; main needs a separate minimal security PR. See docs/PROJECT-HANDOFF-2026-12-01.md.

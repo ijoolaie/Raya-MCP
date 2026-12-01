@@ -9,6 +9,12 @@ Current phase decision: Phase 6 — Integrated Security and Reliability — ACCE
 The authoritative consolidated record for Phases 1–6, Broker boundaries, evidence, residual limits and GitHub branch state is docs/PROJECT-HANDOFF-2026-12-01.md. Phases 1–6 are accepted/closed only within their documented isolated staging scopes; Phase 7 remains NOT STARTED and prohibited; Production remains NO-GO.
 
 Repository baseline before this publication: main c967dcb104acbc33b8a4af8087747e8f1c2a8648; feature branch phase1/filesystem-confinement-completion-20261128 at bd2705505002b3824dbad77fde41783bcf30208d, already present on origin. Compare: 62 ahead / 0 behind. The pre-publication worktree contained 34 modified tracked files and 32 untracked files. This is not a claim that the 62 commits were unpushed.
+## GitHub feature-branch publication — 2026-12-01
+
+The two implementation/documentation commits were pushed successfully to origin/phase1/filesystem-confinement-completion-20261128 by fast-forward. Published head at that point: d6fc796d78aee8c54d149a47b8f30ef23986d7a0. The branch now has an upstream tracking reference. main remains unchanged. No PR was created or merged.
+## Current dependency security follow-up — 2026-12-01
+
+Post-closeout, GitHub reported one vulnerability on default branch main and linked Dependabot alert #9. Isolated audit of main SHA c967dcb104acbc33b8a4af8087747e8f1c2a8648 identified cross-spawn 7.0.6 affected by GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (Windows command injection); npm audit classifies it Critical. The active feature branch is already on cross-spawn 7.1.2 and its npm audit is clean. The earlier “No open alerts” screenshot predates publication of this advisory. Exact alert #9 state/severity mapping is unverified. Main remains vulnerable until a separate minimal security PR is reviewed and merged; this task did not modify main or create/merge that PR. See docs/PROJECT-HANDOFF-2026-12-01.md.
 Historical dated notes below are retained as chronology. The latest status and closeout entries supersede earlier phase-state statements.
 
 ## Phase 6 final closeout — 2026-12-01

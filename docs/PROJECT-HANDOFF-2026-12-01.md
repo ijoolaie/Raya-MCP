@@ -58,7 +58,7 @@ The 49-tool surface has structured error codes/safe messages, owner-scoped proce
 
 HTTP admission validates POST bodies before allocating new sessions and creates a session only for a complete initialize request. The dedicated boundary suite passed 13 checks. Integrated regression evidence includes Phase 5, process lifecycle, workspace, package, URL-security, consumer and modular suites; native HANDLE ownership, ACL, path/namespace, allocation-failure, concurrency, rename, reparse/symlink, disconnect and shutdown tests are detailed in the Phase 6 plan and handoff.
 
-The owner-provided GitHub Security > Dependabot alerts view showed “No open alerts”; the closed view showed seven closed alerts. This satisfies the no-open-Critical/High exit gate. It does not establish the individual resolution state of alert #1, which is not claimed as fixed/closed. npm audit --json separately reported zero vulnerabilities for the current lockfile/registry snapshot.
+At the time of Phase 6 closeout review, the owner-provided GitHub Security > Dependabot is:open view showed “No open alerts”; the closed view showed seven closed alerts. A new advisory was published later on 2026-12-01. The subsequent feature-branch push reported one vulnerability on the default branch (GitHub push output categorized it as one High and linked Dependabot alert #9). An isolated audit of main SHA c967dcb104acbc33b8a4af8087747e8f1c2a8648 confirmed that its cross-spawn 7.0.6 dependency is affected by GHSA-ghv9-86vm-4v8m / CVE-2026-137199; npm audit classifies it Critical. The affected range is >=7.0.0 and <7.1.0; the advisory lists 7.1.0 as patched. The current feature branch lockfile uses cross-spawn 7.1.2 and its npm audit reports zero vulnerabilities. The exact alert #9 state/severity mapping was not independently retrieved; do not claim alert #1 or #9 is resolved. The main branch remains vulnerable until a separate minimal security PR is reviewed and merged. No main update, PR creation or merge has been performed in this task.
 
 ## 4. Broker and Windows service lifecycle status
 
@@ -149,3 +149,16 @@ The following checks were freshly rerun against the reviewed staging worktree be
 - git diff --check passed after the documentation and safety-script changes.
 
 The aggregate npm test was not run because its existing format/config smoke writes raya-config.json. Elevated Broker service acceptance was not rerun in this review; the latest owner-run native rename (15 checks) and reparse-parity acceptance remain owner-supplied historical evidence, not newly executed tests in this review.
+## 10. Post-closeout dependency security finding — 2026-12-01
+
+After the two feature-branch commits were pushed, GitHub's push response reported one vulnerability on the repository default branch and linked Dependabot alert #9. The alert details were not available through the connected GitHub read operations. The main branch manifest/lockfile were audited in an isolated temporary directory at main SHA c967dcb104acbc33b8a4af8087747e8f1c2a8648: cross-spawn 7.0.6 is affected by GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (Windows command injection when spawning batch files); npm audit classified one Critical vulnerability. The advisory identifies >=7.0.0 <7.1.0 as affected and 7.1.0 as patched. The feature branch uses 7.1.2 and its audit is clean.
+
+The earlier zero-open-alert screenshot remains a valid historical observation from before this new advisory appeared; it is no longer a safe statement of current repository-wide status. The exact alert #9 status and GitHub severity mapping remain unverified. No direct main update, security branch, PR or merge was made. Recommended next step: a minimal, separate security branch/PR containing only the lockfile fix, then review and merge through the repository's normal protections. The large Phase 1–6 feature branch should not be used as the security PR because it contains unrelated work.
+## 11. GitHub publication record — 2026-12-01
+
+The existing feature branch was updated by a normal fast-forward push (no force) from bd2705505002b3824dbad77fde41783bcf30208d to d6fc796d78aee8c54d149a47b8f30ef23986d7a0. The two pushed commits were:
+
+- 42748ee229420e1bb401dcb8306a2d7cd0a5b59e — feat: complete local MCP and Broker staging workflows.
+- d6fc796d78aee8c54d149a47b8f30ef23986d7a0 — docs: consolidate Phase 1-6 acceptance and project handoff.
+
+The branch now tracks origin/phase1/filesystem-confinement-completion-20261128. GitHub confirmed the fast-forward. No force push, main update, PR creation/merge, release or deployment occurred. The push response exposed the subsequent default-branch dependency warning documented in section 10.

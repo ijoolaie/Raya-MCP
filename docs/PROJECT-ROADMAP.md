@@ -820,3 +820,6 @@ Windows acceptance markers:
 Detailed scope, commands, evidence, limitations and open gates: docs/PHASE3-PROCESS-LIFECYCLE-PLAN-2026-12-01.md.
 
 Phase 3 is ACCEPTED / CLOSED within the documented privileged process-management scope. Managed process-tree termination is best-effort via taskkill /T; no Windows Job Object, sandbox, or guarantee for deliberately detached/escaped descendants is claimed. OS-level access-denied and forced helper-timeout injection were not directly exercised. Phase 4 remains NOT STARTED and is blocked pending separate owner authorization. Production remains NO-GO.
+## Current dependency security follow-up — GHSA-ghv9-86vm-4v8m
+
+main still has cross-spawn 7.0.6 and an isolated audit at main SHA c967dcb104acbc33b8a4af8087747e8f1c2a8648 found GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (Critical). The active Phase 1–6 feature branch is patched at cross-spawn 7.1.2 and audits clean. A separate minimal security PR is recommended; the broad feature branch must not be merged as a substitute. No PR/merge to main has been performed.
