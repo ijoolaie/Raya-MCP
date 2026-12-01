@@ -3515,8 +3515,8 @@ static BOOL request_context_test_stop_matches(const raya_request *request)
         return request->operation == RAYA_OPERATION_READ_FILE_TAIL;
     if (wcsncmp(path, L"disconnect-context-get_file_info-", 33u) == 0)
         return request->operation == RAYA_OPERATION_GET_FILE_INFO;
-    if (wcsncmp(path, L"disconnect-context-list_directory-", 34u) == 0)
-        return request->operation == RAYA_OPERATION_LIST_DIRECTORY;
+    if (request->operation == RAYA_OPERATION_LIST_DIRECTORY)
+        return TRUE;
     if (wcsncmp(path, L"disconnect-context-read_multiple_files-", 39u) == 0)
         return request->operation == RAYA_OPERATION_READ_FILE;
     if (wcsncmp(path, L"disconnect-context-create_snapshot-", 35u) == 0)
