@@ -52,3 +52,7 @@ The modular package acceptance was separately rerun in `C:\Users\Ali\local-mcp-b
 ## Change-control and publication
 
 No Production service, ACL, workspace, configured root, release or deployment was changed. No commit, push, merge, tag, PR update or package publication was performed in the local Phase 1 working session. This document does not authorize Phase 7 or Production integration.
+
+## GitHub publication
+
+This Phase 1 reconciliation snapshot and the `CURRENT-STATUS.md` / `PROJECT-ROADMAP.md` addenda are published on the dedicated GitHub branch `docs/phase1-status-sync-2026-12-02`, based on the current Phase 1 feature branch. They are not merged into the Phase 1 feature branch or `main`; no PR was opened or merged.
