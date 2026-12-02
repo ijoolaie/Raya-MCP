@@ -39,6 +39,28 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "service image path update failed: $LASTEXITCODE" }
 
   $expectedSddl = (Get-Acl -LiteralPath $policyPath).Sddl
+  # Preserve the exact valid v2 policy emitted by --prepare. Negative cases
+  # retain its header/generation and alter only the field under test.
+  $validPolicy = [System.IO.File]::ReadAllText($policyPath, [System.Text.Encoding]::ASCII)
+  $validPolicyLines = [System.IO.File]::ReadAllLines($policyPath, [System.Text.Encoding]::ASCII)
+  if ($validPolicyLines.Count -ne 4 -or $validPolicyLines[0] -ne 'v2' -or
+      !$validPolicyLines[1].StartsWith('generation|') -or
+      $validPolicyLines[2].Split('|').Count -ne 4 -or
+      $validPolicyLines[3].Split('|').Count -ne 4) {
+    throw 'The prepared roots.policy fixture does not match the expected two-root v2 format.'
+  }
+  $policyHeader = $validPolicyLines[0]
+  $policyGeneration = $validPolicyLines[1]
+  $validRecords = @($validPolicyLines | Select-Object -Skip 2)
+  function New-PolicyText([string[]]$records) {
+    return ((@($policyHeader, $policyGeneration) + @($records)) -join $nl) + $nl
+  }
+  function Set-PolicyRecordField([string]$record, [int]$fieldIndex, [string]$value) {
+    $fields = $record.Split('|')
+    if ($fields.Count -ne 4) { throw 'Unexpected roots.policy v2 record shape.' }
+    $fields[$fieldIndex] = $value
+    return ($fields -join '|')
+  }
   function Assert-PolicyRejected([string]$name, [string]$contents) {
     [System.IO.File]::WriteAllText($policyPath, $contents, [System.Text.Encoding]::ASCII)
     $actualSddl = (Get-Acl -LiteralPath $policyPath).Sddl
@@ -67,22 +89,29 @@ try {
     Write-Output "PASS roots.policy rejected: $name (service exit=$($serviceInfo.ExitCode))"
   }
 
-  Assert-PolicyRejected 'duplicate root IDs' ("fixture|$root1" + $nl + "fixture|$root2" + $nl)
-  Assert-PolicyRejected 'missing separator' ("fixture-only" + $nl)
-  Assert-PolicyRejected 'multiple separators' ("fixture|$root1|extra" + $nl)
-  Assert-PolicyRejected 'invalid root ID character' ("bad id|$root1" + $nl)
-  Assert-PolicyRejected 'path traversal in root leaf' ("bad|..\Windows" + $nl)
-  Assert-PolicyRejected 'blank record' ("fixture|$root1" + $nl + $nl + "archive|$root2" + $nl)
-  Assert-PolicyRejected 'nonexistent root directory' ("missing|RayaFsBrokerV2IntegratedRootMissing-20261128" + $nl)
-  $tooMany = ''
+  $duplicateFields = $validRecords[1].Split('|')
+  $duplicateFields[0] = $validRecords[0].Split('|')[0]
+  Assert-PolicyRejected 'duplicate root IDs' (New-PolicyText @($validRecords[0], ($duplicateFields -join '|')))
+  Assert-PolicyRejected 'missing separator' (New-PolicyText @('fixture-only'))
+  Assert-PolicyRejected 'multiple separators' (New-PolicyText @($validRecords[0] + '|extra'))
+  Assert-PolicyRejected 'invalid root ID character' (New-PolicyText @((Set-PolicyRecordField $validRecords[0] 0 'bad id')))
+  Assert-PolicyRejected 'path traversal in root leaf' (New-PolicyText @((Set-PolicyRecordField $validRecords[0] 1 '..\Windows')))
+  Assert-PolicyRejected 'blank record' (New-PolicyText @($validRecords[0], '', $validRecords[1]))
+  Assert-PolicyRejected 'nonexistent root directory' (New-PolicyText @((Set-PolicyRecordField $validRecords[0] 1 'RayaFsBrokerV2IntegratedRootMissing-20261128')))
+  $tooMany = @()
+  $baseFields = $validRecords[0].Split('|')
   for ($i = 1; $i -le 9; $i++) {
-    $tooMany += "r$i|$root1" + $nl
+    $fields = $baseFields.Clone()
+    $fields[0] = "r$i"
+    $fields[1] = "synthetic-root-$i"
+    $fields[3] = $baseFields[3].Substring(0, 30) + $i.ToString('x2')
+    $tooMany += ($fields -join '|')
   }
-  Assert-PolicyRejected 'root count above registry maximum' $tooMany
-  Assert-PolicyRejected 'empty policy' ''
+  Assert-PolicyRejected 'root count above registry maximum' (New-PolicyText $tooMany)
+  Assert-PolicyRejected 'empty policy' (New-PolicyText @())
 
-  # Restore the known-good two-root policy and prove that the same service can start.
-  [System.IO.File]::WriteAllText($policyPath, ("fixture|$root1" + $nl + "archive|$root2" + $nl), [System.Text.Encoding]::ASCII)
+  # Restore the exact known-good v2 policy and prove that the same service can start.
+  [System.IO.File]::WriteAllText($policyPath, $validPolicy, [System.Text.Encoding]::ASCII)
   if ((Get-Acl -LiteralPath $policyPath).Sddl -ne $expectedSddl) { throw 'roots.policy security descriptor changed after restoring valid policy.' }
   Start-Service -Name $svc
   (Get-Service -Name $svc).WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
