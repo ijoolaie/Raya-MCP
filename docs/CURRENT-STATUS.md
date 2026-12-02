@@ -1,6 +1,8 @@
 # Current Project Status — Raya Local MCP Bridge
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
+
+**Status reconciliation (2026-12-02):** See [PRODUCT-STATUS-SYNC-2026-12-02.md](PRODUCT-STATUS-SYNC-2026-12-02.md) for the verified local test reruns, current branch divergence, P9-C disposition and remaining Broker/product blockers. Phases 1–6 remain accepted only within their documented bounded isolated staging scopes; Phase 7 remains not started/prohibited; Production remains NO-GO. P9-C remains IN PROGRESS / NOT ACCEPTED.
 
 Current phase decision: Phase 6 — Integrated Security and Reliability — ACCEPTED / CLOSED on 2026-12-01 for the bounded isolated staging scope. Phases 1–6 are accepted/closed within their documented staging contracts. Phase 7 is NOT STARTED and explicitly prohibited. Production remains NO-GO. See docs/PHASE6-INTEGRATED-SECURITY-RELIABILITY-PLAN-2026-12-01.md and docs/HANDOFF-PHASE6-2026-12-01.md for evidence and residual limits.
 
