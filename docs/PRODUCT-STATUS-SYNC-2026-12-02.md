@@ -1,6 +1,6 @@
 # Raya Local MCP — Phase 1 / Broker Status Synchronization — 2026-12-02
 
-This record covers the Windows Local MCP filesystem/Broker work only. It is separate from the modular package maturity record at `docs/PRODUCT-STATUS-SYNC-2026-12-02.md` on the modular documentation branch.
+This record covers the Windows Local MCP filesystem/Broker work only. It is separate from the modular package maturity record on [the modular documentation branch](https://github.com/ijoolaie/Raya-MCP/blob/docs/status-sync-2026-12-02/docs/PRODUCT-STATUS-SYNC-2026-12-02.md).
 
 ## Repository and branch state
 
