@@ -34,6 +34,8 @@ Executed from the Phase 1 staging repository root:
 
 The fixture-runner inventory was first invoked from the wrong working directory and reported a path mismatch. It was rerun from the correct Phase 1 repository root and passed. The initial invocation is not a product/test failure.
 
+**Reproducibility boundary:** the three verifier scripts and the related build/source changes used by these local checks are currently uncommitted/untracked in the local Phase 1 worktree; they are not yet part of the GitHub Phase 1 feature-branch commit. This GitHub status branch records the observed local evidence, but does not claim the remote feature branch can reproduce these checks until those exact source/test files are reviewed and published.
+
 Owner-supplied elevated acceptance evidence dated 2026-12-02 is also recorded in the existing Broker README and Provisioner documentation: LocalService runtime acceptance with exactly the two candidate privileges passed; invalid `client.policy` was rejected before SERVICE_RUNNING; SCM required-privileges exact match, injected query failure, extra and missing privilege cases passed; disposable service/fixture cleanup was verified. These are bounded disposable-fixture results on the tested Windows host, not Production acceptance or a frozen product-wide privilege policy.
 
 The modular package acceptance was separately rerun in `C:\Users\Ali\local-mcp-bridge` and passed; see the modular status record. It is not a substitute for Phase 1 Broker acceptance.
