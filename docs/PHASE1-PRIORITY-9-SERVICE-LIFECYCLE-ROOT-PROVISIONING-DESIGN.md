@@ -325,3 +325,26 @@ The user's Elevated runner reported candidate fixture errors 13 twice, then adva
 ### Phase 1 scope boundary
 
 For the Phase 1 opt-in NTFS staging MVP, roots.policy is provisioned once with verified no-replace initial publication and treated as immutable while the service is installed. The read-only inventory and shared startup gate remain. A mutating ReplaceFileW updater, backup/rollback, 1177 promotion and crash/power-loss durability are deferred to Phase 2 hardening; no update command is exposed in the MVP. Product-grade trusted provisioning, approved production ACL policy and the elevated installer/helper belong to Phase 7/8.
+
+## Superseding P9-C / P2-G implementation and acceptance reconciliation — 2026-12-02
+
+This addendum supersedes earlier statements in this document that the staging source has no live `ReplaceFileW` transaction or that backup/rollback test behavior is not implemented. Those statements describe an earlier checkpoint and are no longer accurate for the current branch.
+
+### Implemented and Elevated-accepted in the disposable NTFS fixture
+
+The current `broker-v2.c` contains a fixture-only maintenance transaction path, guarded by the shared startup/update mutex and an SCM `STOPPED` / PID-zero check. It inventories the active, candidate and backup entries by HANDLE; validates strict v2 bytes, generation, file identity, owner/DACL and regular single-link shape; and uses `ReplaceFileW` with a mandatory backup name for candidate application and rollback. Explicit recovery promotion of the 1177-shaped state is a separate operator/test action; startup never auto-promotes it. Backup discard is also a separate explicit action.
+
+The user-provided Elevated run recorded in `docs/PROJECT-ROADMAP.md` under “2026-12-01 — P2-G roots.policy transaction/recovery Elevated acceptance” and in `docs/CURRENT-STATUS.md` passed the following disposable-fixture sequence: candidate publication; forced updater-process termination immediately after a successful `ReplaceFileW`; abandoned-mutex reacquisition and active-plus-backup inventory; service start/stop with active-plus-backup and with a pending candidate; explicit rollback; a forced 1177-shaped intermediate state with no automatic promotion; explicit recovery promotion followed by rollback; re-application; explicit backup discard; fail-closed malformed-client-policy and root-identity checks; and verified cleanup. The focused runner emitted `ROOTS_POLICY_V2_ELEVATED_ACCEPTANCE_PASS` and `CLEANUP_VERIFIED`.
+
+The native source was rebuilt locally on 2026-12-02 with MSVC `/W4 /WX`. The non-elevated deterministic suites passed: inventory planner (8 cases), shared gate (4 checks), ReplaceFileW result classifier (5 cases), candidate-generation regression, strict roots.policy parser (19 cases), and real temporary-filesystem identity check. These local checks do not replace the Elevated service-backed acceptance.
+
+### Remaining P9-C limits — not accepted
+
+- This is a disposable fixture/test maintenance path, not a supported trusted product provisioner, installer, upgrader or uninstaller.
+- Root/config creation still uses dated fixture paths and the fixture trustee model. The Administrators full-control ACE is not approved as a product security/recovery policy. A product trustee model, least-privilege rights, recovery authority and audit contract remain undecided.
+- The update path derives absolute paths from the pinned config-directory identity because `ReplaceFileW` is path-based. This is bounded by the staging trusted-administrator assumption and is not a general production provisioning contract.
+- The 1177 case is a deliberately constructed 1177-shaped filesystem state; Windows did not return actual error 1177 in the acceptance run. The test does not establish every documented ReplaceFileW failure schedule.
+- The accepted process-interruption evidence is termination immediately after the replacement call completed. It is not proof of interruption at every internal publication step, OS crash/reboot recovery, or sudden power-loss durability. Those remain unproven and must not be claimed.
+- Deterministic fault injection at each candidate creation/write/flush/validation/replacement/rollback boundary and a production-grade provisioner remain future work.
+
+**Disposition:** the test-only `ReplaceFileW` update/backup/rollback/recovery slice is implemented and process-crash accepted for the isolated NTFS fixture. P2-G's bounded process-crash contract is closed under the owner's documented acceptance of reboot and power-loss durability as non-goals. P9-C overall remains **IN PROGRESS / NOT ACCEPTED** because the trusted product provisioner, approved production trustee/recovery policy, general configuration contract and complete interruption/durability evidence are not delivered. The Phase 1 immutable-policy MVP acceptance is unchanged; Production remains **NO-GO**. No production service, user workspace, ACL, release or deployment is authorized by this addendum.
