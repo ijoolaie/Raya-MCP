@@ -70,3 +70,7 @@ The private GitHub Packages workflow exists in source, but no package publicatio
 ## Change-control
 
 This document is a status snapshot. It does not merge branches or PRs, publish packages, deploy Production, change services/ACLs/workspaces, or claim tests that were not run.
+
+## GitHub publication
+
+This reconciliation snapshot and the related `PROJECT-STATUS.md` / Local MCP package README updates are published on the dedicated GitHub branch `docs/status-sync-2026-12-02`. They are not merged into `main`; the branch remains reviewable and no PR was opened or merged.
