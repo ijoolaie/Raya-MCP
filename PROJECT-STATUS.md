@@ -1,8 +1,10 @@
 # Raya MCP Stack — Integration Status
 
-**Review date:** 2026-11-26\
+**Review date:** 2026-12-02\
 **Tree:** `C:\Users\Ali\local-mcp-bridge`\
 **Status:** modular packages and private GitHub Packages workflow integrated into the local source working tree; pre-release validation passed; not published.
+
+**Latest local verification (2026-12-02):** `npm run verify:modular` passed (exit 0): syntax checks; Core 6/6, Bridge 8/8, Stack 3/3; all four packed install profiles; Local MCP 47-tool STDIO consumer smoke; Bridge-only connector smoke; and Bridge-to-Local-MCP HTTP integration. This is a local dirty-tree run, not hosted CI for an exact published commit. See `docs/PRODUCT-STATUS-SYNC-2026-12-02.md`.
 
 ## Product shape
 
@@ -73,6 +75,6 @@ Users should be able to install any supported component profile or the full Stac
 - Scope migration updated 34 source/documentation/configuration files and the npm lockfile. `npm ls --depth=0` resolves all four renamed workspace packages.
 - `npm run verify:modular` passed after the scope migration: syntax checks, Core 6/6, Bridge 8/8, Stack 3/3, all four clean-install profiles, Local MCP and Bridge consumer smoke tests, and HTTP integration.
 - `npm pack --dry-run` passed for all four packages; package contents are 4 / 6 / 7 / 4 files respectively. Static registry/lock/workflow checks passed.
-- No GitHub Actions run or remote package publication has occurred. GitHub package visibility/permissions must be confirmed after first publication.
+- No hosted CI run for the exact current dirty local tree is claimed. PR #23 has a successful Windows/Node 22 check on its own PR head (2026-12-01); that is not a hosted run of this local dirty tree. No package publication has occurred. GitHub package visibility/permissions must be confirmed after first publication.
 
 The modularized files have now been transferred into the source working tree. Fifteen pre-existing collision files were backed up under `C:\Users\Ali\Raya-Local-MCP-staging-20261126\source-collision-backup-20261126` before replacement; the root `package.json` was merged to retain source-only scripts and dependencies. The existing dirty worktree changes were not reset or cleaned. No Git add, commit, push, tag, or release has been created.
