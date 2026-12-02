@@ -18,6 +18,14 @@ For the normal CLI-style entry point, run `node src/server.mjs` from this packag
 - Does not depend on Raya Bridge.
 - The current package extraction preserves the existing tool handlers and root application wrapper for compatibility.
 
-## Maturity
+## Maturity and acceptance
 
-Version 0.1.0 is the first extracted package boundary. Independent consumer install and full clean-room acceptance are still required before publication.
+Version `0.1.0` is the first extracted package boundary.
+
+Verified locally on 2026-12-02 through `npm run verify:modular`:
+- The packed Core + Local MCP packages installed in an isolated clean consumer.
+- The Local MCP consumer STDIO smoke test discovered the expected 47 tools.
+- The authenticated Streamable HTTP consumer smoke test rejected unauthenticated initialization (401) and accepted authenticated initialization (200).
+- The modular verification also passed all four package-selection profiles and Bridge-to-Local-MCP integration.
+
+This evidence establishes the current package boundary and tested consumer flows; it does **not** establish Production filesystem confinement as race-free, a supported Windows/OS matrix, or a published release. The package remains unpublished. API compatibility policy, release/signing policy, and the stronger Broker/Production security gates remain separate work. See `docs/PRODUCT-STATUS-SYNC-2026-12-02.md` and the repository's Phase 1 acceptance records.
