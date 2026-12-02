@@ -108,13 +108,25 @@ try {
     $tooMany += ($fields -join '|')
   }
   Assert-PolicyRejected 'root count above registry maximum' (New-PolicyText $tooMany)
-  Assert-PolicyRejected 'empty policy' (New-PolicyText @())
+  Assert-PolicyRejected 'empty policy' ''
 
   # Restore the exact known-good v2 policy and prove that the same service can start.
   [System.IO.File]::WriteAllText($policyPath, $validPolicy, [System.Text.Encoding]::ASCII)
   if ((Get-Acl -LiteralPath $policyPath).Sddl -ne $expectedSddl) { throw 'roots.policy security descriptor changed after restoring valid policy.' }
-  Start-Service -Name $svc
-  (Get-Service -Name $svc).WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
+  try {
+    Start-Service -Name $svc -ErrorAction Stop
+    (Get-Service -Name $svc).WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
+  } catch {
+    $serviceInfo = Get-CimInstance Win32_Service -Filter "Name='$svc'"
+    $scOutput = @(& sc.exe queryex $svc 2>&1) -join ' '
+    $serviceEvents = @(Get-WinEvent -FilterHashtable @{
+      LogName = 'System'
+      ProviderName = 'Service Control Manager'
+      StartTime = (Get-Date).AddMinutes(-5)
+    } -ErrorAction SilentlyContinue | Where-Object { $_.Message -like "*$svc*" } |
+      Select-Object -First 5 -ExpandProperty Message) -join ' || '
+    throw "Valid roots.policy did not restore service startup: win32Exit=$($serviceInfo.ExitCode); serviceExit=$($serviceInfo.ServiceSpecificExitCode); sc=$scOutput; events=$serviceEvents; error=$($_.Exception.Message)"
+  }
   & $exe --client-test
   if ($LASTEXITCODE -ne 0) { throw "two-root framed protocol acceptance failed after negative cases: $LASTEXITCODE" }
   Write-Output 'BROKER_V2_ROOTS_POLICY_NEGATIVE_ACCEPTANCE_PASS'
