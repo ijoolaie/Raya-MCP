@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createBridgeConnector } from "../connector/index.mjs";
@@ -12,6 +12,8 @@ import { buildTunnelEnvironment } from "./child-env.mjs";
 
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CREDENTIAL_STORE_SCRIPT = path.join(HERE, "credential-store.ps1");
+const POWERSHELL_EXE = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const ROOT = path.resolve(process.env.RAYA_WORKSPACE_ROOT || process.cwd());
 const CONFIG_FILE = path.resolve(process.env.RAYA_PANEL_CONFIG_FILE || path.join(ROOT, "raya-admin-panel", "panel-config.json"));
 const RAYA_CONFIG = path.resolve(process.env.RAYA_CONFIG_FILE || path.join(ROOT, "raya-config.json"));
@@ -221,6 +223,53 @@ async function probe(url) {
     return { ok: response.ok, status: response.status, body: body.slice(0, 3000) };
   } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 200) }; }
 }
+let credentialStatusCache = null;
+let credentialStatusCheckedAt = 0;
+function credentialStore(mode, input) {
+  if (process.platform !== "win32") throw new Error("credential_store_windows_only");
+  const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", CREDENTIAL_STORE_SCRIPT, "-Mode", mode];
+  const options = { encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 8192, stdio: ["pipe", "pipe", "pipe"] };
+  try { return execFileSync(POWERSHELL_EXE, args, { ...options, ...(input === undefined ? {} : { input }) }); }
+  catch (error) { const detail = String(error.stderr || "").trim(); throw new Error(detail || "credential_store_operation_failed"); }
+}
+function readRuntimeApiKey() {
+  const key = credentialStore("Read").trim();
+  if (key.length < 16 || key.length > 4096) throw new Error("api_key_length_invalid");
+  return key;
+}
+async function validateApiKeyValue(key) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const response = await fetch("https://api.openai.com/v1/models", { method: "GET", headers: { authorization: "Bearer " + key }, signal: controller.signal, redirect: "error" });
+    try { await response.body?.cancel(); } catch {}
+    if (response.status === 401 || response.status === 403) return { reachable: true, authenticated: false, status: response.status, error: "api_key_rejected" };
+    return { reachable: true, authenticated: response.ok || response.status === 429, status: response.status, error: response.ok || response.status === 429 ? null : "api_response_error" };
+  } catch (error) { return { reachable: false, authenticated: null, error: error.name === "AbortError" ? "api_timeout" : "api_unreachable" }; }
+  finally { clearTimeout(timer); }
+}
+async function credentialStatus({ refresh = false } = {}) {
+  if (!refresh && credentialStatusCache && Date.now() - credentialStatusCheckedAt < 10000) return credentialStatusCache;
+  try {
+    const result = JSON.parse(credentialStore("Status"));
+    credentialStatusCache = { ...result, available: result.exists === true && result.decryptable === true && Number.isInteger(result.length) && result.length >= 16 };
+  } catch { credentialStatusCache = { exists: null, decryptable: false, available: false, error: process.platform === "win32" ? "credential_store_unavailable" : "credential_store_windows_only" }; }
+  credentialStatusCheckedAt = Date.now();
+  return credentialStatusCache;
+}
+async function runDiagnostics() {
+  const key = await credentialStatus({ refresh: true });
+  let apiValidation = { reachable: null, authenticated: null, error: "key_unavailable" };
+  if (key.available) {
+    try { apiValidation = await validateApiKeyValue(readRuntimeApiKey()); }
+    catch { apiValidation = { reachable: null, authenticated: null, error: "credential_read_failed" }; }
+  }
+  const healthz = await probe(HEALTH_URL), readyz = await probe(READYZ_URL), mcp = await probe(MCP_HEALTH_URL);
+  let config = { ok: false, error: "configuration_unavailable" };
+  try { await readConfig(); config = { ok: true }; } catch { config = { ok: false, error: "configuration_invalid_or_missing" }; }
+  return { checkedAt: new Date().toISOString(), panel: { ok: true, pid: process.pid }, credential: key, apiAuthentication: apiValidation, configuration: config, tunnelExecutable: { ok: await fs.access(TUNNEL_EXE).then(() => true).catch(() => false) }, tunnelHealth: healthz, tunnelReadiness: readyz, mcpHealth: mcp };
+}
+
 async function status() {
   const cfg = await readConfig();
   const rootIssues = [];
@@ -231,12 +280,14 @@ async function status() {
   const healthz = await probe(HEALTH_URL);
   const readyz = await probe(READYZ_URL);
   const mcp = await probe(MCP_HEALTH_URL);
+  const credential = await credentialStatus();
   let mcpJson = null;
   try { if (mcp.body) mcpJson = JSON.parse(mcp.body); } catch {}
   return {
     panel: { pid: process.pid, host: HOST, port: PORT },
     tunnel: { state: tunnelState, pid: tunnelChild?.pid || null, startedAt: tunnelStartedAt, exit: tunnelExit },
-    apiKeyAvailable: Boolean(process.env.CONTROL_PLANE_API_KEY),
+    apiKeyAvailable: credential.available,
+    credential,
     health: { healthz, readyz, mcp: mcpJson ? { ok: mcp.ok, status: mcp.status, state: mcpJson.state, childState: mcpJson.details?.child_state, generation: mcpJson.details?.child_generation, initializeEpoch: mcpJson.details?.initialize_epoch, toolsList: mcpJson.details?.tools_list } : mcp },
     config: cfg,
     rootIssues,
@@ -265,7 +316,7 @@ async function startTunnel() {
     const reason = tunnelState === "running" ? "already_running" : "lifecycle_state_" + tunnelState;
     return { started: false, reason, pid: tunnelChild.pid };
   }
-  if (!process.env.CONTROL_PLANE_API_KEY) throw new Error("کلید CONTROL_PLANE_API_KEY در محیط این پنل موجود نیست. پنل باید از همان PowerShellای اجرا شود که قبلاً تونل Raya را از آن اجرا می‌کردی.");
+  const apiKey = readRuntimeApiKey();
   await validateRootSet((await readConfig()).allowedRoots);
   await fs.access(TUNNEL_EXE);
   const existing = await probe("http://127.0.0.1:8080/healthz");
@@ -273,7 +324,7 @@ async function startTunnel() {
   tunnelExit = null;
   tunnelState = "starting";
   const child = spawn(TUNNEL_EXE, ["run", "--profile", TUNNEL_PROFILE], {
-    cwd: ROOT, env: buildTunnelEnvironment(process.env), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], shell: false
+    cwd: ROOT, env: buildTunnelEnvironment({ ...process.env, CONTROL_PLANE_API_KEY: apiKey }), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], shell: false
   });
   tunnelChild = child;
   tunnelStartedAt = new Date().toISOString();
@@ -361,6 +412,25 @@ const app = http.createServer(async (req, res) => {
   if (origin && !new RegExp("^http://(127\\.0\\.0\\.1|localhost):" + PORT + "$", "i").test(origin)) return send(res, 403, { error: "origin_not_allowed" });
   try {
     if (req.method === "GET" && req.url === "/api/status") return send(res, 200, await status());
+    if (req.method === "GET" && req.url === "/api/diagnostics") return send(res, 200, await runDiagnostics());
+    if (req.method === "POST" && req.url === "/api/credentials/replace") {
+      const input = await readBody(req);
+      if (typeof input.apiKey !== "string" || input.apiKey.trim().length < 16 || input.apiKey.trim().length > 4096 || /[\r\n\0]/.test(input.apiKey)) return send(res, 400, { error: "api_key_length_invalid" });
+      const proposedKey = input.apiKey.trim();
+      const validation = await validateApiKeyValue(proposedKey);
+      if (validation.authenticated === false) return send(res, 422, { error: "api_key_rejected", validation });
+      const saved = JSON.parse(credentialStore("Replace", proposedKey));
+      credentialStatusCache = null;
+      addLog("Runtime API credential replaced and DPAPI round-trip verified; length=" + saved.length + ".");
+      let restart = { attempted: false, reason: "not_managed_by_panel" };
+      if (tunnelChild) restart = await serializeLifecycle(async () => {
+        const stopped = await stopTunnel();
+        if (!stopped.stopped) return { attempted: true, restarted: false, reason: "stop_unconfirmed" };
+        try { const started = await startTunnel(); return { attempted: true, restarted: started.started, ...started }; }
+        catch (error) { return { attempted: true, restarted: false, reason: "restart_failed", error: error.message }; }
+      });
+      return send(res, 200, { saved: true, length: saved.length, backupCreated: saved.backupCreated, backupName: saved.backupName, validation, restart });
+    }
     if (req.method === "GET" && req.url === "/api/logs") return send(res, 200, { logs: logLines.slice(-100) });
     if (req.method === "GET" && req.url === "/api/mcp/endpoints") return send(res, 200, { endpoints: await listMcpEndpoints() });
     if (req.method === "POST" && req.url === "/api/mcp/connect") { const input = await readBody(req); return send(res, 200, await connectMcpEndpoint(input.id)); }

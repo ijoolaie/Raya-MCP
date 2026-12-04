@@ -18,7 +18,7 @@
   },
   "scripts": {
     "start:panel": "node src/admin-panel/server.mjs",
-    "check": "node --check src/admin-panel/server.mjs && node --check src/admin-panel/child-env.mjs && node --check src/connector/index.mjs && node --check src/connector/config.mjs && node --check test/connector.test.mjs && node --check test/config.test.mjs && node --check test/admin-panel-ui.test.mjs && node --check test/admin-panel-child-env.test.mjs",
+    "check": "node --check src/admin-panel/server.mjs && node --check src/admin-panel/child-env.mjs && node --check src/connector/index.mjs && node --check src/connector/config.mjs && node --check test/connector.test.mjs && node --check test/config.test.mjs && node --check test/admin-panel-ui.test.mjs && node --check test/admin-panel-child-env.test.mjs && node --check test/credential-store.test.mjs && node --check test/admin-panel-credential-recovery.test.mjs",
     "test": "node --test"
   },
   "dependencies": {

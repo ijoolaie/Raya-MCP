@@ -29,6 +29,29 @@ For Streamable HTTP, call `connectHttp({ id, url, headers })`. Use HTTPS for rem
 
 The loopback Admin Panel manages the configured Raya tunnel process, workspace allowlist, selected runtime settings and preconfigured external MCP endpoints. It does not require Raya Local MCP to be installed just to run the panel.
 
+### Runtime API credential recovery
+
+The Admin Panel process does **not** require `CONTROL_PLANE_API_KEY` in its environment. On Windows, the key is read from the current user's DPAPI-protected store only when a tunnel start is requested. The key is passed only to the tunnel child process through the existing environment allowlist; it is not added to the panel process environment, configuration files, diagnostics, or logs.
+
+The Settings page accepts a replacement key and stores it with Windows DPAPI. The helper validates the encrypted write by decrypting it again, creates a timestamped backup of an existing credential, and atomically replaces the stored file. The proposed key is checked against the OpenAI Models endpoint when reachable: explicit HTTP 401/403 responses are rejected, while network failures are reported as unverified and do not block offline recovery. If a panel-managed tunnel is running, replacement serializes a stop/start cycle; the response reports whether restart was confirmed. A failed restart does not delete the backup or claim success.
+
+The Troubleshooting page exposes independent checks for panel availability, DPAPI credential status, API authentication, configuration, tunnel executable, tunnel health/readiness and MCP health. Diagnostics report credential presence/decryptability and length only, never key contents. The credential-store helper is Windows-only; on other platforms the panel remains startable, but DPAPI credential operations are unavailable.
+
+If the Admin Panel itself cannot be opened, use the standalone PowerShell recovery utility from any local PowerShell window:
+
+```powershell
+# Run from the repository root; no Admin Panel process is required
+.\packages\raya-bridge\src\admin-panel\raya-credential-recovery.ps1 -Action Status
+
+# Check DPAPI readability and, if present, test API authentication without displaying the key
+.\packages\raya-bridge\src\admin-panel\raya-credential-recovery.ps1 -Action Diagnose
+
+# Securely prompt for and replace the key; the input is not echoed or placed in command history
+.\packages\raya-bridge\src\admin-panel\raya-credential-recovery.ps1 -Action Replace
+```
+
+Run the commands from the repository root. The standalone path does not depend on the Admin Panel or tunnel being running. `Status` checks DPAPI readability; `Diagnose` also checks API authentication when a key is available; `Replace` securely updates the encrypted store and creates a backup without requiring network access. After replacement, run `Diagnose` again or use the panel Troubleshooting page to verify API authentication and tunnel health.
+
 Start from a workspace/configuration root:
 
 ```powershell

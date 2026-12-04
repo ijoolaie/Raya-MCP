@@ -1100,3 +1100,16 @@ A later status check found a local uncommitted modification in `.native-probe/ha
 
 Phase 1 filesystem confinement remains IN PROGRESS / NOT ACCEPTED. The native HANDLE-relative work remains isolated test/probe code and is not integrated into Production handlers. Production filesystem confinement is not established as race-free; Production integration remains NO-GO.
 
+
+
+## Continuation handoff — Admin Panel credential recovery — 2026-12-04
+
+- Active work is on branch `feature/admin-panel-credential-recovery-20261204` in worktree `.worktrees/admin-panel-credential-recovery-20261204`, based on `origin/main` at `bc5d8a2c8a311a9d92afc9c2dbd1268e71cfe37a`.
+- The original repository worktree remains dirty and untouched. Do not reset, clean, switch branches in, or stage files from the original worktree.
+- The isolated branch contains only the credential recovery slice: Bridge Admin Panel server, UI, DPAPI helper, tests, package check script, README and focused status/roadmap/handoff documentation. It excludes local endpoint-profile CRUD, privileged-helper integration, native probes, large prototype trees, local runtime configuration and legacy root-level launchers.
+- Implemented: panel startup independent of `CONTROL_PLANE_API_KEY`; lazy DPAPI key read at tunnel start; key injected only into the tunnel child environment; Settings key replacement with API validation, DPAPI round-trip, timestamped backup and managed-tunnel restart reporting; independent Troubleshooting diagnostics; 10-second credential-status cache.
+- Verified on Windows / Node 22: Bridge `npm run check` PASS; `npm test` PASS, including panel startup with no API key, authenticated status/diagnostics, invalid-key rejection, missing-key start failure, and isolated DPAPI store tests. The DPAPI tests use a disposable temporary `LOCALAPPDATA` and did not touch the production key.
+- No real API key was rotated; no live tunnel or panel was restarted. Keep the existing DPAPI key and backups unchanged.
+- Next: review the isolated diff, run final checks, stage only the intended slice, and prepare a PR. Do not push/create a PR until GitHub write authentication is restored and the user has authorized that external action. A real key rotation/restart test remains explicitly user-authorized manual acceptance.
+
+- Offline recovery was added as packages/raya-bridge/src/admin-panel/raya-credential-recovery.ps1: -Action Status inspects the current-user DPAPI store without the panel; -Action Replace uses Read-Host -AsSecureString, then invokes the store helper over redirected stdin. The CLI intentionally does not claim online API validation. Status/Diagnose and secure-prompt Replace are covered by isolated temporary-LOCALAPPDATA tests; Replace also verifies that the key is not echoed.
