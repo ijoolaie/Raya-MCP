@@ -4,6 +4,7 @@ param(
   [string]$Mode
 )
 $ErrorActionPreference = "Stop"
+Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
 $store = Join-Path $env:LOCALAPPDATA "RayaMCP"
 $keyFile = Join-Path $store "control-plane-key.dpapi"
 function Get-KeySecure {
