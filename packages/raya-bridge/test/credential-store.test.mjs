@@ -76,7 +76,7 @@ test("standalone recovery CLI securely prompts and replaces an isolated DPAPI cr
   const testKey = "isolated-cli-test-key-1234567890-abcdefghijkl";
   const quotedCli = "'" + recoveryCli.replace(/'/g, "''") + "'";
   await fs.writeFile(driver, `$env:LOCALAPPDATA = '${temp.replace(/'/g, "''")}'\n\nfunction Read-Host { param([string]$Prompt, [switch]$AsSecureString) ConvertTo-SecureString -String '${testKey}' -AsPlainText -Force }\n& ${quotedCli} -Action Replace\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n`, "utf8");
-  const output = execFileSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", driver], { encoding: "utf8", windowsHide: true, timeout: 20000, maxBuffer: 8192 });
+  const output = execFileSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", driver], { encoding: "utf8", windowsHide: true, timeout: 20000, maxBuffer: 8192, env: { ...process.env, LOCALAPPDATA: temp, PSModulePath: powershellModulePath } });
   const saved = JSON.parse(output);
   assert.ok(!output.includes(testKey), "CLI output must never echo the submitted key");
   assert.equal(saved.saved, true);
