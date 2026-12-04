@@ -9,12 +9,14 @@ import { fileURLToPath } from "node:url";
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const helper = path.resolve(testDir, "../src/admin-panel/credential-store.ps1");
 const recoveryCli = path.resolve(testDir, "../src/admin-panel/raya-credential-recovery.ps1");
-const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const windowsRoot = process.env.SystemRoot || "C:\\Windows";
+const powershell = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const powershellModulePath = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "Modules");
 
 function run(mode, localAppData, input) {
   return execFileSync(powershell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper, "-Mode", mode], {
     encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 8192, stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env, LOCALAPPDATA: localAppData },
+    env: { ...process.env, LOCALAPPDATA: localAppData, PSModulePath: powershellModulePath },
     ...(input === undefined ? {} : { input })
   });
 }
@@ -52,14 +54,14 @@ test("standalone recovery CLI reports credential status without the Admin Panel"
   t.after(() => fs.rm(temp, { recursive: true, force: true }));
   const output = execFileSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", recoveryCli, "-Action", "Status"], {
     encoding: "utf8", windowsHide: true, timeout: 15000, maxBuffer: 8192,
-    env: { ...process.env, LOCALAPPDATA: temp }
+    env: { ...process.env, LOCALAPPDATA: temp, PSModulePath: powershellModulePath }
   });
   const status = JSON.parse(output);
   assert.equal(status.exists, false);
   assert.equal(status.decryptable, false);
   const diagnosisOutput = execFileSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", recoveryCli, "-Action", "Diagnose"], {
     encoding: "utf8", windowsHide: true, timeout: 20000, maxBuffer: 8192,
-    env: { ...process.env, LOCALAPPDATA: temp }
+    env: { ...process.env, LOCALAPPDATA: temp, PSModulePath: powershellModulePath }
   });
   const diagnosis = JSON.parse(diagnosisOutput);
   assert.equal(diagnosis.credential.exists, false);
@@ -73,7 +75,7 @@ test("standalone recovery CLI securely prompts and replaces an isolated DPAPI cr
   const driver = path.join(temp, "prompt-driver.ps1");
   const testKey = "isolated-cli-test-key-1234567890-abcdefghijkl";
   const quotedCli = "'" + recoveryCli.replace(/'/g, "''") + "'";
-  await fs.writeFile(driver, `$env:LOCALAPPDATA = '${temp.replace(/'/g, "''")}'\nImport-Module Microsoft.PowerShell.Security -ErrorAction Stop\nfunction Read-Host { param([string]$Prompt, [switch]$AsSecureString) ConvertTo-SecureString -String '${testKey}' -AsPlainText -Force }\n& ${quotedCli} -Action Replace\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n`, "utf8");
+  await fs.writeFile(driver, `$env:LOCALAPPDATA = '${temp.replace(/'/g, "''")}'\n\nfunction Read-Host { param([string]$Prompt, [switch]$AsSecureString) ConvertTo-SecureString -String '${testKey}' -AsPlainText -Force }\n& ${quotedCli} -Action Replace\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n`, "utf8");
   const output = execFileSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", driver], { encoding: "utf8", windowsHide: true, timeout: 20000, maxBuffer: 8192 });
   const saved = JSON.parse(output);
   assert.ok(!output.includes(testKey), "CLI output must never echo the submitted key");
