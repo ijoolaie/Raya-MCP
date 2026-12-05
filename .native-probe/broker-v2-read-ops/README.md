@@ -32,17 +32,22 @@ stream syntax, and reserved DOS device names. It is a lexical check only.
 - Active request contexts hold a registry reference. Shutdown returns ERROR_BUSY
   until all contexts close. A context closes its file and directory-chain HANDLEs
   before releasing the registry reference.
-- `build-root-registry-context-tests.cmd`: 83 assertions for two-root binding,
+- `build-root-registry-context-tests.cmd`: 276 assertions for two-root binding,
   read/list dispatch, root-level and nested file opens, GET_FILE_INFO, chunk/tail reads, metadata, invalid ranges, unknown root rejection,
   invalid paths, size cap, directory-vs-file rejection, WORKSPACE_ROOTS rootId-only enumeration, workspace_list per-root isolation/truncation, context close/double-close,
-  shutdown while active, root namespace pinning, and atomic invalid-config rejection.
+  shutdown while active, root namespace pinning, atomic invalid-config rejection,
+  and 64 synchronized Begin/Close lifecycle races.
   Configured-root symbolic-link creation is explicitly skipped locally when
   ERROR_PRIVILEGE_NOT_HELD (1314); CI exercises this rejection.
 
-This module does not validate root owner/DACL policy, authenticate the caller,
-load production configuration, enforce a service SID, or integrate with Node
-handlers. Configured paths are trusted service configuration and must not come
-from request payloads. It is not Production acceptance.
+The plain `raya_root_registry_init` path does not enforce owner/DACL policy. The
+separate `raya_root_registry_init_secure` test API validates each configured
+root, copies the expected service/client SIDs into registry-owned storage, and
+enables per-request validation of every opened descendant directory and final
+file HANDLE. It does not authenticate the caller, derive the real service SID,
+load production configuration, or integrate with Node handlers. Configured
+paths remain trusted service configuration and must not come from request
+payloads. It is not Production acceptance.
 
 ## Phase 1 operation acceptance matrix
 
@@ -62,9 +67,9 @@ configured absolute filesystem paths are never serialized. Unknown or closed
 registries fail closed. The request-context opener intentionally rejects this
 metadata-only operation because it does not open a filesystem object.
 
-- build-root-registry-context-tests.cmd: 83 assertions, including root list
-  encoding, stable ID order, absence of absolute paths, undersized output buffer,
-  and rejection after registry shutdown.
+- `build-root-registry-context-tests.cmd` also covers root list encoding, stable
+  ID order, absence of absolute paths, undersized output buffers, and rejection
+  after registry shutdown.
 - build-request-error-tests.cmd: 69 assertions, including rootless
   WORKSPACE_ROOTS request round-trip and rejection of caller-supplied rootId/path.
 
@@ -86,7 +91,7 @@ bounded RAYA_ERROR category and does not suppress the other roots.
   summary, not a continuation/session implementation.
 - The active registry reference prevents shutdown while all roots are processed.
 - raya_workspace_list_free releases every page.
-- The 83-assertion root-registry suite covers two-root listing, separate results,
+- The 298-assertion root-registry suite covers two-root listing, separate results,
   truncation, per-root error isolation, cleanup and active-reference release.
 
 This is not production workspace_list integration: no framed request dispatcher,
@@ -104,14 +109,27 @@ with OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE:
 
 Unknown trustees, broad principals, duplicate ACEs, deny/callback ACEs, wrong
 masks, wrong inheritance flags, missing DACL, unprotected DACL and wrong owner
-are rejected. raya_root_registry_init_secure opens configured roots and validates
+are rejected. `raya_root_registry_init_secure` opens configured roots and validates
 every root before returning a usable registry; on any failure it closes all
 opened root HANDLEs and fails atomically.
 
-- build-root-security-policy-tests.cmd: 31 assertions for the exact valid
-  descriptor, extra Everyone ACE, overbroad client rights, duplicate service ACE,
-  wrong inheritance flags, default inherited DACL, secure init success and
-  secure init rejection.
+The secure registry copies the expected service and client SIDs into its own
+fixed-size storage, so caller-owned SID buffers may be released after init. For
+every secure request, the registry validates the actual opened HANDLEs, not path
+strings: each directory in the HANDLE chain must have an unprotected inherited
+DACL with exactly the four expected inherited allow ACEs; directory ACE flags
+must be `INHERITED_ACE | OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE`, while
+regular-file ACE flags must be `INHERITED_ACE`. The owner must remain the service
+SID and the masks/trustees must exactly match the root policy. A protected child,
+extra trustee (including Everyone), explicit/non-inherited ACE, wrong owner or
+changed mask is rejected with `ERROR_ACCESS_DENIED`. No descendant ACL is
+silently rewritten or normalized: pre-existing nonconforming objects fail
+closed when a request attempts to open them. The file and directory opens request
+`READ_CONTROL` so the same validated HANDLE can supply its security descriptor.
+
+- `build-root-security-policy-tests.cmd`: 66 assertions for the root descriptor,
+  inherited nested directory/file descriptors, protected child directory and
+  file DACLs, an unexpected Everyone trustee, and secure request-path enforcement.
 - The local fixture uses the current process user SID as the test service owner
   and LocalService as the test client. It validates the policy primitive, not
   Windows service identity. The caller must independently authenticate the
@@ -123,9 +141,10 @@ opened root HANDLEs and fails atomically.
 `handle-chain.c` takes a borrowed, already-authorized root directory HANDLE and a
 validated relative directory path. It opens each component individually using
 `NtCreateFile` with the preceding directory HANDLE as `OBJECT_ATTRIBUTES.RootDirectory`.
-Each open requests a directory, uses `OBJ_DONT_REPARSE` and
+Each open requests a directory plus `READ_CONTROL`, uses `OBJ_DONT_REPARSE` and
 `FILE_OPEN_REPARSE_POINT`, and validates directory/reparse/delete-pending state
-through the returned HANDLE. The chain retains every opened directory HANDLE until
+through the returned HANDLE. `READ_CONTROL` lets the secure registry validate
+the descendant DACL on this same opened HANDLE. The chain retains every opened directory HANDLE until
 the caller closes it. Intermediate handles are opened with read sharing only so a
 concurrent rename/delete requiring incompatible access is denied while the chain
 is retained.
@@ -164,8 +183,8 @@ separate handle-relative open and same-HANDLE revalidation.
 ## Final regular-file open
 
 `raya_open_single_link_regular_file` opens one validated path component relative
-to a pinned parent directory HANDLE. It requests a non-directory open, does not
-follow reparse points, and validates the resulting HANDLE for disk-file type,
+to a pinned parent directory HANDLE. It requests a non-directory open plus
+`READ_CONTROL`, does not follow reparse points, and validates the resulting HANDLE for disk-file type,
 non-directory/non-reparse status, non-delete-pending state, nonnegative bounded
 size, and exactly one hard link. The returned HANDLE is the one intended for the
 subsequent read; the caller owns and must close it.
@@ -262,8 +281,9 @@ Run from an x64 Native Tools Command Prompt:
 - `build-directory-enumeration-tests.cmd`: HANDLE-relative multi-page directory
   enumeration (39 assertions; four additional if symlink creation is permitted).
 - `build-root-registry-context-tests.cmd`: configured rootId binding and
-  request-scoped HANDLE lifecycle (83 assertions; one reparse-root assertion is
-  skipped locally when symlink creation is unavailable).
+  request-scoped HANDLE lifecycle (276 assertions, including 64 synchronized
+  Begin/Close races; one reparse-root assertion is skipped locally when symlink
+  creation is unavailable).
 - `build-io-lifecycle-model.cmd`: synthetic lifecycle model (34 assertions).
 - `build-deadline-tests.cmd`: request/per-frame deadline arithmetic (20 assertions).
 - `build-overlapped-pipe-lifetime-tests.cmd`: actual named-pipe cancellation and
@@ -280,8 +300,9 @@ Run from an x64 Native Tools Command Prompt:
 
 ## Not yet established
 
-This is not production acceptance. The root registry is test-only and does not
-validate owner/DACL or authenticate callers. Remaining work includes wiring the
+This is not production acceptance. The secure test-only registry now validates
+root and opened-descendant owner/DACL policy, but it does not authenticate callers
+or connect the expected SIDs to a production pipe peer. Remaining work includes wiring the
 persistent heap-owned reaper ownership and full asynchronous frame/ACK integration,
 broader async disconnect/cancellation races, production root configuration and
 request identity binding, directory enumeration consistency under concurrent

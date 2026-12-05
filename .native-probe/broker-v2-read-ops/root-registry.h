@@ -26,6 +26,9 @@ typedef struct RAYA_ROOT_REGISTRY {
     RAYA_ROOT_ENTRY entries[RAYA_ROOT_REGISTRY_MAX_ROOTS];
     size_t count;
     size_t active_contexts;
+    BYTE service_sid[SECURITY_MAX_SID_SIZE];
+    BYTE client_sid[SECURITY_MAX_SID_SIZE];
+    bool secure_policy_enabled;
     bool initialized;
     bool closing;
 } RAYA_ROOT_REGISTRY;
@@ -80,6 +83,12 @@ BOOL raya_root_registry_init(
    inheritable allow ACEs exist for service, SYSTEM, Administrators and the
    authorized client (read-only). */
 BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid);
+
+/* Requires an inherited, unprotected descendant DACL with the exact service,
+   SYSTEM, Administrators and read-only client ACEs. The HANDLE must already
+   identify the opened file/directory; directory controls inheritance flags. */
+BOOL raya_validate_descendant_security(
+    HANDLE object, PSID service_sid, PSID client_sid, BOOL directory);
 
 /* Opens configured roots, then validates owner and exact protected DACL before
    returning a usable registry. The caller must independently authenticate the

@@ -321,6 +321,330 @@ static void test_client_read_only_and_hardlink(
     (void)RemoveDirectoryW(destination_path);
     (void)sids;
 }
+static BOOL write_policy_text_file(const wchar_t *path, const char *contents)
+{
+    HANDLE file;
+    DWORD length = (DWORD)strlen(contents);
+    DWORD written = 0;
+    BOOL ok;
+
+    file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+        CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return FALSE;
+    ok = WriteFile(file, contents, length, &written, NULL) &&
+        written == length;
+    CloseHandle(file);
+    return ok;
+}
+
+static BOOL add_unexpected_everyone_ace(const wchar_t *path, PSID everyone_sid)
+{
+    HANDLE file = INVALID_HANDLE_VALUE;
+
+    PACL old_dacl = NULL;
+    PACL new_dacl = NULL;
+    PSECURITY_DESCRIPTOR sd = NULL;
+    EXPLICIT_ACCESSW entry;
+    DWORD error;
+    BOOL ok = FALSE;
+
+    file = CreateFileW(path, READ_CONTROL | WRITE_DAC,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return FALSE;
+
+    error = GetSecurityInfo(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        NULL, NULL, &old_dacl, NULL, &sd);
+    if (error != ERROR_SUCCESS)
+        goto done;
+
+    ZeroMemory(&entry, sizeof(entry));
+    entry.grfAccessPermissions = FILE_READ_DATA;
+    entry.grfAccessMode = GRANT_ACCESS;
+    entry.grfInheritance = NO_INHERITANCE;
+    BuildTrusteeWithSidW(&entry.Trustee, everyone_sid);
+    error = SetEntriesInAclW(1, &entry, old_dacl, &new_dacl);
+    if (error != ERROR_SUCCESS)
+        goto done;
+
+    error = SetSecurityInfo(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        NULL, NULL, new_dacl, NULL);
+    if (error == ERROR_SUCCESS)
+        ok = TRUE;
+
+done:
+    if (sd != NULL)
+        LocalFree(sd);
+    if (new_dacl != NULL)
+        LocalFree(new_dacl);
+    CloseHandle(file);
+    if (!ok)
+        SetLastError(error);
+    return ok;
+}
+
+static BOOL protect_file_dacl(const wchar_t *path)
+{
+    HANDLE file = CreateFileW(path, READ_CONTROL | WRITE_DAC,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    PACL dacl = NULL;
+    PSECURITY_DESCRIPTOR sd = NULL;
+    DWORD error;
+    BOOL ok = FALSE;
+
+    if (file == INVALID_HANDLE_VALUE)
+        return FALSE;
+    error = GetSecurityInfo(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        NULL, NULL, &dacl, NULL, &sd);
+    if (error == ERROR_SUCCESS) {
+        error = SetSecurityInfo(file, SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            NULL, NULL, dacl, NULL);
+        ok = error == ERROR_SUCCESS;
+    }
+    if (sd != NULL)
+        LocalFree(sd);
+    CloseHandle(file);
+    if (!ok)
+        SetLastError(error);
+    return ok;
+}
+
+static void test_descendant_security_policy(
+    const wchar_t *root_path,
+    const wchar_t *temp,
+    SID_FIXTURES *sids)
+{
+    wchar_t nested_path[MAX_PATH];
+    wchar_t nested_file[MAX_PATH];
+    wchar_t protected_path[MAX_PATH];
+    wchar_t protected_file[MAX_PATH];
+    wchar_t unexpected_file[MAX_PATH];
+    wchar_t protected_leaf[MAX_PATH];
+    RAYA_ROOT_REGISTRY registry = { 0 };
+    RAYA_ROOT_CONFIG config = { "secure-descendants", root_path };
+    RAYA_REQUEST_CONTEXT context = { 0 };
+    raya_request request;
+    HANDLE directory = INVALID_HANDLE_VALUE;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    BOOL registry_ready = FALSE;
+
+    (void)temp;
+    (void)swprintf_s(nested_path, MAX_PATH, L"%s\\nested-valid", root_path);
+    (void)swprintf_s(nested_file, MAX_PATH, L"%s\\nested-valid\\payload.txt", root_path);
+    (void)swprintf_s(protected_path, MAX_PATH, L"%s\\protected-child", root_path);
+    (void)swprintf_s(protected_file, MAX_PATH, L"%s\\protected-child\\payload.txt", root_path);
+    (void)swprintf_s(unexpected_file, MAX_PATH, L"%s\\unexpected-trustee.txt", root_path);
+    (void)swprintf_s(protected_leaf, MAX_PATH, L"%s\\protected-leaf.txt", root_path);
+
+    CHECK("create inherited nested descendant directory",
+        CreateDirectoryW(nested_path, NULL));
+    CHECK("create inherited nested descendant file",
+        write_policy_text_file(nested_file, "nested-policy"));
+    CHECK("create child directory with protected explicit DACL",
+        create_policy_directory(protected_path, sids, 0));
+    CHECK("create file below protected child directory",
+        write_policy_text_file(protected_file, "protected-parent"));
+    CHECK("create child file for unexpected trustee test",
+        write_policy_text_file(unexpected_file, "unexpected-trustee"));
+    CHECK("add unexpected Everyone ACE to existing child file",
+        add_unexpected_everyone_ace(unexpected_file, sids->everyone));
+    CHECK("create child file for protected DACL test",
+        write_policy_text_file(protected_leaf, "protected-leaf"));
+    CHECK("protect existing child file DACL",
+        protect_file_dacl(protected_leaf));
+
+    directory = CreateFileW(nested_path,
+        FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    CHECK("open inherited nested directory by HANDLE",
+        directory != INVALID_HANDLE_VALUE);
+    if (directory != INVALID_HANDLE_VALUE) {
+        CHECK("accept exact inherited DACL on nested directory",
+            raya_validate_descendant_security(
+                directory, sids->service, sids->client, TRUE));
+        CloseHandle(directory);
+        directory = INVALID_HANDLE_VALUE;
+    }
+
+    file = CreateFileW(nested_file, FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    CHECK("open inherited nested file by HANDLE",
+        file != INVALID_HANDLE_VALUE);
+    if (file != INVALID_HANDLE_VALUE) {
+        CHECK("accept exact inherited DACL on nested file",
+            raya_validate_descendant_security(
+                file, sids->service, sids->client, FALSE));
+        CloseHandle(file);
+        file = INVALID_HANDLE_VALUE;
+    }
+
+    directory = CreateFileW(protected_path,
+        FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    CHECK("open protected child directory by HANDLE",
+        directory != INVALID_HANDLE_VALUE);
+    if (directory != INVALID_HANDLE_VALUE) {
+        CHECK("reject protected DACL on existing child directory",
+            !raya_validate_descendant_security(
+                directory, sids->service, sids->client, TRUE) &&
+            GetLastError() == ERROR_ACCESS_DENIED);
+        CloseHandle(directory);
+        directory = INVALID_HANDLE_VALUE;
+    }
+
+    file = CreateFileW(unexpected_file, FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    CHECK("open child file with unexpected trustee by HANDLE",
+        file != INVALID_HANDLE_VALUE);
+    if (file != INVALID_HANDLE_VALUE) {
+        CHECK("reject unexpected trustee in existing child DACL",
+            !raya_validate_descendant_security(
+                file, sids->service, sids->client, FALSE) &&
+            GetLastError() == ERROR_ACCESS_DENIED);
+        CloseHandle(file);
+        file = INVALID_HANDLE_VALUE;
+    }
+
+    file = CreateFileW(protected_leaf, FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    CHECK("open child file with protected DACL by HANDLE",
+        file != INVALID_HANDLE_VALUE);
+    if (file != INVALID_HANDLE_VALUE) {
+        CHECK("reject protected DACL on existing child file",
+            !raya_validate_descendant_security(
+                file, sids->service, sids->client, FALSE) &&
+            GetLastError() == ERROR_ACCESS_DENIED);
+        CloseHandle(file);
+        file = INVALID_HANDLE_VALUE;
+    }
+
+    CHECK("initialize secure registry with copied service/client SIDs",
+        raya_root_registry_init_secure(&registry, &config, 1,
+            sids->service, sids->client));
+    registry_ready = registry.initialized;
+    {
+        HANDLE root_view = NULL;
+        CHECK("reopen secure configured root as independent HANDLE view",
+            registry_ready && raya_reopen_pinned_directory(
+                registry.entries[0].root_handle, &root_view));
+        CHECK("validate protected DACL on reopened root HANDLE view",
+            root_view != NULL && raya_validate_root_security(
+                root_view, sids->service, sids->client));
+        if (root_view != NULL)
+            CloseHandle(root_view);
+    }
+    CHECK("secure registry retains valid copied SID policy",
+        registry.secure_policy_enabled &&
+        IsValidSid(registry.service_sid) && IsValidSid(registry.client_sid) &&
+        EqualSid(registry.service_sid, sids->service) &&
+        EqualSid(registry.client_sid, sids->client));
+
+    directory = CreateFileW(nested_path,
+        FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    CHECK("revalidate nested directory with registry-owned SID copies",
+        directory != INVALID_HANDLE_VALUE &&
+        raya_validate_descendant_security(directory,
+            registry.service_sid, registry.client_sid, TRUE));
+    if (directory != INVALID_HANDLE_VALUE) {
+        CloseHandle(directory);
+        directory = INVALID_HANDLE_VALUE;
+    }
+    file = CreateFileW(nested_file,
+        FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    CHECK("revalidate nested file with registry-owned SID copies",
+        file != INVALID_HANDLE_VALUE &&
+        raya_validate_descendant_security(file,
+            registry.service_sid, registry.client_sid, FALSE));
+    if (file != INVALID_HANDLE_VALUE) {
+        CloseHandle(file);
+        file = INVALID_HANDLE_VALUE;
+    }
+
+    ZeroMemory(&request, sizeof(request));
+    request.operation = RAYA_OPERATION_READ_FILE;
+    strcpy_s(request.root_id, sizeof(request.root_id), "secure-descendants");
+    wcscpy_s(request.relative_path, (sizeof(request.relative_path) / sizeof(request.relative_path[0])),
+        L"nested-valid\\payload.txt");
+    CHECK("secure request accepts inherited nested directory and file",
+        registry_ready &&
+        raya_request_context_begin(&registry, &request, 1024u, &context));
+    if (context.active)
+        CHECK("close valid secure descendant request",
+            raya_request_context_close(&context));
+
+    request.operation = RAYA_OPERATION_LIST_DIRECTORY;
+    wcscpy_s(request.relative_path,
+        (sizeof(request.relative_path) / sizeof(request.relative_path[0])),
+        L"nested-valid");
+    CHECK("secure nested directory listing accepts inherited descendant DACL",
+        registry_ready &&
+        raya_request_context_begin(&registry, &request, 1024u, &context));
+    if (context.active)
+        CHECK("close secure nested directory listing",
+            raya_request_context_close(&context));
+
+    wcscpy_s(request.relative_path,
+        (sizeof(request.relative_path) / sizeof(request.relative_path[0])),
+        L"protected-child");
+    CHECK("secure nested directory listing rejects protected child DACL",
+        registry_ready &&
+        !raya_request_context_begin(&registry, &request, 1024u, &context) &&
+        GetLastError() == ERROR_ACCESS_DENIED);
+
+    request.relative_path[0] = L'\0';
+    CHECK("secure root listing revalidates the protected root HANDLE",
+        registry_ready &&
+        raya_request_context_begin(&registry, &request, 1024u, &context));
+    if (context.active)
+        CHECK("close secure root directory listing",
+            raya_request_context_close(&context));
+
+    request.operation = RAYA_OPERATION_READ_FILE;
+    wcscpy_s(request.relative_path, (sizeof(request.relative_path) / sizeof(request.relative_path[0])),
+        L"protected-child\\payload.txt");
+    CHECK("secure request rejects protected descendant directory",
+        registry_ready &&
+        !raya_request_context_begin(&registry, &request, 1024u, &context) &&
+        GetLastError() == ERROR_ACCESS_DENIED);
+
+    wcscpy_s(request.relative_path, (sizeof(request.relative_path) / sizeof(request.relative_path[0])),
+        L"unexpected-trustee.txt");
+    CHECK("secure request rejects unexpected descendant trustee",
+        registry_ready &&
+        !raya_request_context_begin(&registry, &request, 1024u, &context) &&
+        GetLastError() == ERROR_ACCESS_DENIED);
+
+    wcscpy_s(request.relative_path, (sizeof(request.relative_path) / sizeof(request.relative_path[0])),
+        L"protected-leaf.txt");
+    CHECK("secure request rejects protected descendant file DACL",
+        registry_ready &&
+        !raya_request_context_begin(&registry, &request, 1024u, &context) &&
+        GetLastError() == ERROR_ACCESS_DENIED);
+
+    if (registry.initialized)
+        CHECK("close secure descendant registry", raya_root_registry_close(&registry));
+
+    (void)DeleteFileW(nested_file);
+    (void)DeleteFileW(protected_file);
+    (void)DeleteFileW(unexpected_file);
+    (void)DeleteFileW(protected_leaf);
+    (void)RemoveDirectoryW(nested_path);
+    (void)RemoveDirectoryW(protected_path);
+}
+
 int main(void)
 {
     SID_FIXTURES sids;
@@ -392,6 +716,8 @@ int main(void)
             CHECK("close secure registry after policy validation",
                 raya_root_registry_close(&registry));
         }
+
+        test_descendant_security_policy(paths[0], temp, &sids);
 
         {
             RAYA_ROOT_REGISTRY registry = { 0 };

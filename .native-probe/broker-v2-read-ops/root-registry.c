@@ -239,7 +239,12 @@ fail:
     return FALSE;
 }
 
-BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid)
+static BOOL validate_object_security(
+    HANDLE object,
+    PSID service_sid,
+    PSID client_sid,
+    BOOL root_object,
+    BOOL directory)
 {
     PSID owner = NULL;
     PACL dacl = NULL;
@@ -255,7 +260,12 @@ BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid)
     BOOL seen_admins = FALSE;
     BOOL seen_client = FALSE;
     BOOL ok = FALSE;
-    DWORD error = GetSecurityInfo(root, SE_FILE_OBJECT,
+    BYTE expected_flags = root_object
+        ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)
+        : (INHERITED_ACE | (directory
+            ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)
+            : 0));
+    DWORD error = GetSecurityInfo(object, SE_FILE_OBJECT,
         OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
         &owner, NULL, &dacl, NULL, &sd);
 
@@ -265,7 +275,7 @@ BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid)
         !EqualSid(owner, service_sid) ||
         dacl == NULL ||
         !GetSecurityDescriptorControl(sd, &control, &revision) ||
-        (control & SE_DACL_PROTECTED) == 0 ||
+        (((control & SE_DACL_PROTECTED) != 0) != (root_object != FALSE)) ||
         !GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation) ||
         info.AceCount != 4)
         goto done;
@@ -285,7 +295,7 @@ BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid)
 
         if (!GetAce(dacl, i, (LPVOID *)&header) ||
             header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
-            header->AceFlags != (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE))
+            header->AceFlags != expected_flags)
             goto done;
 
         ace = (ACCESS_ALLOWED_ACE *)header;
@@ -326,6 +336,18 @@ done:
     return ok;
 }
 
+BOOL raya_validate_root_security(HANDLE root, PSID service_sid, PSID client_sid)
+{
+    return validate_object_security(root, service_sid, client_sid, TRUE, TRUE);
+}
+
+BOOL raya_validate_descendant_security(
+    HANDLE object, PSID service_sid, PSID client_sid, BOOL directory)
+{
+    return validate_object_security(
+        object, service_sid, client_sid, FALSE, directory);
+}
+
 BOOL raya_root_registry_init_secure(
     RAYA_ROOT_REGISTRY *registry,
     const RAYA_ROOT_CONFIG *configs,
@@ -351,6 +373,17 @@ BOOL raya_root_registry_init_secure(
             return FALSE;
         }
     }
+
+    if (!CopySid(sizeof(registry->service_sid), registry->service_sid,
+            service_sid) ||
+        !CopySid(sizeof(registry->client_sid), registry->client_sid,
+            client_sid)) {
+        DWORD error = GetLastError();
+        (void)raya_root_registry_close(registry);
+        SetLastError(error == ERROR_SUCCESS ? ERROR_INVALID_SID : error);
+        return FALSE;
+    }
+    registry->secure_policy_enabled = true;
     return TRUE;
 }
 BOOL raya_root_registry_encode_root_ids(
@@ -445,6 +478,9 @@ BOOL raya_root_registry_close(RAYA_ROOT_REGISTRY *registry)
     if (success) {
         memset(registry->entries, 0, sizeof(registry->entries));
         registry->count = 0;
+        ZeroMemory(registry->service_sid, sizeof(registry->service_sid));
+        ZeroMemory(registry->client_sid, sizeof(registry->client_sid));
+        registry->secure_policy_enabled = false;
         registry->initialized = false;
         registry->closing = false;
     }
@@ -614,10 +650,12 @@ BOOL raya_request_context_begin(
     size_t path_length;
     size_t components = 0;
     bool found = false;
+    bool enforce_descendant_security = false;
+    PSID service_sid = NULL;
+    PSID client_sid = NULL;
 
     if (registry == NULL || request == NULL || context == NULL ||
-        context->registry != NULL || context->active ||
-        !registry->initialized) {
+        context->registry != NULL || context->active) {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
@@ -666,6 +704,12 @@ BOOL raya_request_context_begin(
         return FALSE;
     }
 
+    enforce_descendant_security = registry->secure_policy_enabled;
+    if (enforce_descendant_security) {
+        service_sid = (PSID)registry->service_sid;
+        client_sid = (PSID)registry->client_sid;
+    }
+
     for (size_t i = 0; i < registry->count; ++i) {
         if (strcmp(registry->entries[i].root_id, request->root_id) == 0) {
             root = registry->entries[i].root_handle;
@@ -696,6 +740,11 @@ BOOL raya_request_context_begin(
             HANDLE root_view = NULL;
             if (!raya_reopen_pinned_directory(root, &root_view))
                 goto fail;
+            if (enforce_descendant_security &&
+                !raya_validate_root_security(root_view, service_sid, client_sid)) {
+                CloseHandle(root_view);
+                goto fail;
+            }
             context->directory_chain.handles =
                 (HANDLE *)calloc(1, sizeof(HANDLE));
             if (context->directory_chain.handles == NULL) {
@@ -709,6 +758,15 @@ BOOL raya_request_context_begin(
         } else if (!raya_open_directory_chain(root, request->relative_path,
                 &context->directory_chain)) {
             goto fail;
+        }
+
+        if (enforce_descendant_security && path_length != 0) {
+            for (size_t i = 0; i < context->directory_chain.count; ++i) {
+                if (!raya_validate_descendant_security(
+                        context->directory_chain.handles[i],
+                        service_sid, client_sid, TRUE))
+                    goto fail;
+            }
         }
 
         context->directory_handle =
@@ -726,12 +784,26 @@ BOOL raya_request_context_begin(
                 &context->directory_chain))
             goto fail;
 
+        if (enforce_descendant_security && path_length != 0) {
+            for (size_t i = 0; i < context->directory_chain.count; ++i) {
+                if (!raya_validate_descendant_security(
+                        context->directory_chain.handles[i],
+                        service_sid, client_sid, TRUE))
+                    goto fail;
+            }
+        }
+
         parent = context->directory_chain.count == 0
             ? root
             : context->directory_chain.handles[context->directory_chain.count - 1];
 
         if (!raya_open_single_link_regular_file(parent, leaf_name,
                 maximum_file_size, &context->file_handle, &context->file_size))
+            goto fail;
+
+        if (enforce_descendant_security &&
+            !raya_validate_descendant_security(
+                context->file_handle, service_sid, client_sid, FALSE))
             goto fail;
 
         if (request->operation == RAYA_OPERATION_READ_FILE &&

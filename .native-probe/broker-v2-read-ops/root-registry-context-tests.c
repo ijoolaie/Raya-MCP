@@ -581,6 +581,153 @@ static void test_reparse_root_rejection(const wchar_t *root_one)
     RemoveDirectoryW(link_path);
 }
 
+typedef struct REGISTRY_CLOSE_RACE_STATE {
+    RAYA_ROOT_REGISTRY *registry;
+    HANDLE gate;
+    HANDLE ready_event;
+    volatile LONG *ready_count;
+    raya_request request;
+    RAYA_REQUEST_CONTEXT context;
+    BOOL begin_result;
+    DWORD begin_error;
+    BOOL close_result;
+    DWORD close_error;
+} REGISTRY_CLOSE_RACE_STATE;
+
+static void signal_race_ready(REGISTRY_CLOSE_RACE_STATE *state)
+{
+    if (InterlockedIncrement(state->ready_count) == 2)
+        SetEvent(state->ready_event);
+    (void)WaitForSingleObject(state->gate, INFINITE);
+}
+
+static DWORD WINAPI race_begin_request_thread(void *parameter)
+{
+    REGISTRY_CLOSE_RACE_STATE *state = (REGISTRY_CLOSE_RACE_STATE *)parameter;
+    signal_race_ready(state);
+    state->begin_result = raya_request_context_begin(
+        state->registry, &state->request, 1024u, &state->context);
+    state->begin_error = state->begin_result ? ERROR_SUCCESS : GetLastError();
+    return 0;
+}
+
+static DWORD WINAPI race_close_registry_thread(void *parameter)
+{
+    REGISTRY_CLOSE_RACE_STATE *state = (REGISTRY_CLOSE_RACE_STATE *)parameter;
+    signal_race_ready(state);
+    state->close_result = raya_root_registry_close(state->registry);
+    state->close_error = state->close_result ? ERROR_SUCCESS : GetLastError();
+    return 0;
+}
+
+static void test_registry_begin_close_race(const wchar_t *root_path)
+{
+    const unsigned iterations = 64u;
+    unsigned completed = 0;
+
+    for (unsigned iteration = 0; iteration < iterations; ++iteration) {
+        RAYA_ROOT_REGISTRY registry = { 0 };
+        RAYA_ROOT_CONFIG config = { "race", root_path };
+        REGISTRY_CLOSE_RACE_STATE state;
+        volatile LONG ready_count = 0;
+        HANDLE gate = NULL;
+        HANDLE ready_event = NULL;
+        HANDLE begin_thread = NULL;
+        HANDLE close_thread = NULL;
+        HANDLE threads[2];
+        BOOL threads_joined = FALSE;
+
+        ZeroMemory(&state, sizeof(state));
+        state.registry = &registry;
+        state.ready_count = &ready_count;
+        state.request.operation = RAYA_OPERATION_READ_FILE;
+        strcpy_s(state.request.root_id, sizeof(state.request.root_id), "race");
+        wcscpy_s(state.request.relative_path,
+            (sizeof(state.request.relative_path) / sizeof(state.request.relative_path[0])), L"root.txt");
+
+        if (!raya_root_registry_init(&registry, &config, 1)) {
+            CHECK("initialize registry for concurrent begin/close race", FALSE);
+            break;
+        }
+        gate = CreateEventW(NULL, TRUE, FALSE, NULL);
+        ready_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+        if (gate == NULL || ready_event == NULL) {
+            CHECK("create synchronization events for concurrent race", FALSE);
+            goto race_cleanup;
+        }
+
+        state.gate = gate;
+        state.ready_event = ready_event;
+        begin_thread = CreateThread(NULL, 0,
+            race_begin_request_thread, &state, 0, NULL);
+        close_thread = CreateThread(NULL, 0,
+            race_close_registry_thread, &state, 0, NULL);
+        if (begin_thread == NULL || close_thread == NULL) {
+            CHECK("start both concurrent begin/close workers", FALSE);
+            SetEvent(gate);
+            if (begin_thread != NULL)
+                (void)WaitForSingleObject(begin_thread, INFINITE);
+            if (close_thread != NULL)
+                (void)WaitForSingleObject(close_thread, INFINITE);
+            goto race_cleanup;
+        }
+
+        CHECK("both concurrent begin/close workers reach start barrier",
+            WaitForSingleObject(ready_event, 5000) == WAIT_OBJECT_0);
+        SetEvent(gate);
+        threads[0] = begin_thread;
+        threads[1] = close_thread;
+        if (WaitForMultipleObjects(2, threads, TRUE, 10000) != WAIT_OBJECT_0) {
+            CHECK("concurrent begin/close workers complete within deadline", FALSE);
+            (void)WaitForMultipleObjects(2, threads, TRUE, INFINITE);
+        } else {
+            CHECK("concurrent begin/close workers complete within deadline", TRUE);
+        }
+        threads_joined = TRUE;
+
+        {
+            BOOL lifecycle_ok;
+            if (state.begin_result) {
+                BOOL shutdown_rejected = !state.close_result &&
+                    state.close_error == ERROR_BUSY;
+                BOOL context_closed = raya_request_context_close(&state.context);
+                BOOL shutdown_completed = raya_root_registry_close(&registry);
+                lifecycle_ok = shutdown_rejected && context_closed &&
+                    shutdown_completed;
+            } else {
+                lifecycle_ok = state.close_result &&
+                    state.begin_error == ERROR_SHUTDOWN_IN_PROGRESS;
+            }
+            CHECK("begin/close race preserves active references and shutdown ordering",
+                lifecycle_ok);
+        }
+        ++completed;
+
+race_cleanup:
+        if (!threads_joined && begin_thread != NULL)
+            (void)WaitForSingleObject(begin_thread, INFINITE);
+        if (!threads_joined && close_thread != NULL)
+            (void)WaitForSingleObject(close_thread, INFINITE);
+        if (state.context.active)
+            (void)raya_request_context_close(&state.context);
+        if (registry.initialized)
+            (void)raya_root_registry_close(&registry);
+        if (begin_thread != NULL)
+            CloseHandle(begin_thread);
+        if (close_thread != NULL)
+            CloseHandle(close_thread);
+        if (ready_event != NULL)
+            CloseHandle(ready_event);
+        if (gate != NULL)
+            CloseHandle(gate);
+        if (completed != iteration + 1u)
+            break;
+    }
+
+    CHECK("complete all concurrent registry begin/close stress iterations",
+        completed == iterations);
+}
+
 int main(void)
 {
     wchar_t base[MAX_PATH] = { 0 };
@@ -616,6 +763,7 @@ int main(void)
     test_invalid_requests_and_registry_close(&registry, root_one);
     test_invalid_registry_configs(root_one);
     test_reparse_root_rejection(root_one);
+    test_registry_begin_close_race(root_one);
 
     if (registry.initialized)
         raya_root_registry_close(&registry);

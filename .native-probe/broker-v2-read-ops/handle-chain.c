@@ -61,7 +61,7 @@ static HANDLE open_child_directory(RayaNtCreateFileFn nt, HANDLE parent,
         OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, parent, NULL);
 
     status = nt(&child,
-        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE,
         &attributes, &io, NULL, FILE_ATTRIBUTE_DIRECTORY,
         FILE_SHARE_READ, FILE_OPEN,
         FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT |
@@ -126,7 +126,7 @@ BOOL raya_reopen_pinned_directory(HANDLE directory, HANDLE *reopened)
        data. Reopen is accepted only if the resulting HANDLE has the exact same
        volume serial and 128-bit file ID as the pinned object. */
     candidate = CreateFileW(path,
-        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES,
+        FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL,
         FILE_SHARE_READ,
         NULL, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -256,7 +256,7 @@ BOOL raya_open_single_link_regular_file(HANDLE parent, const wchar_t *name,
         OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, parent, NULL);
 
     status = nt(&file,
-        FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+        FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE,
         &attributes, &io, NULL, FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ, FILE_OPEN,
         FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT |
