@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "allowedRoots": [
+    "C:\\PATH\\TO\\YOUR\\WORKSPACE"
+  ],
+  "powershellEnabled": false
+}
