@@ -260,15 +260,13 @@ the final product policy remains an explicit security acceptance question.
   RESPONSE_HEADER/DATA/END frames, and an ACK for each response frame. It also
   verifies ERROR_MORE_DATA on an undersized read, rejects a truncated frame, and
   fails closed on disconnect between frames.
-- The message-mode transport itself is still a synchronous test harness. The
-  request/per-frame deadline calculation is tested against real overlapped reads,
-  but is not yet wired into the message-frame transport/reaper.
+- The original message-mode transport harness remains synchronous. The new, separate overlapped server-side response exchange exercises frame reads and writes against one request deadline; it is still test-only, not a production dispatcher or shared reaper.
 
 ## Overlapped message-mode reads
 
-overlapped-message-frame-tests.c adds a real Windows message-mode pipe experiment with FILE_FLAG_OVERLAPPED. It applies one monotonic request deadline and per-frame cap to ACK reads, covers delayed success, deadline sharing, ERROR_MORE_DATA and disconnect, and tests both safe synchronous cancellation drain and heap-owned timeout handoff. On timeout the request transfers the pending OVERLAPPED, event, buffer and pipe HANDLE to a per-operation reaper thread, then returns with a caller-owned completion ticket. The reaper observes terminal completion before closing/freeing resources. The outstanding reaper-operation cap is four; a fifth operation is rejected with ERROR_BUSY. This is a test prototype using one reaper thread per timed-out operation, not a shared persistent reaper or final IOCP architecture. A focused TX/RX test now drives a real response header ACK through the heap-owned overlapped read, then forces a DATA ACK timeout and verifies reaper handoff; the full application transport remains unintegrated.
+overlapped-message-frame-tests.c adds a real Windows message-mode pipe experiment with FILE_FLAG_OVERLAPPED. It applies one monotonic request deadline and per-frame cap to ACK reads, covers delayed success, deadline sharing, ERROR_MORE_DATA and disconnect, and tests both safe synchronous cancellation drain and heap-owned timeout handoff. On timeout the request transfers the pending OVERLAPPED, event, buffer and pipe HANDLE to a per-operation reaper thread, then returns with a caller-owned completion ticket. The reaper observes terminal completion before closing/freeing resources. The outstanding reaper-operation cap is four; a fifth operation is rejected with ERROR_BUSY. This is a test prototype using one reaper thread per timed-out operation, not a shared persistent reaper or final IOCP architecture. A focused TX/RX test now drives a real response header ACK through the heap-owned overlapped read, then forces a DATA ACK timeout and verifies reaper handoff; the complete server-side TX/RX exchange is now covered by a separate test-only path below; the application/service transport remains unintegrated.
 
-- build-overlapped-message-frame-tests.cmd: 84 assertions for overlapped message-mode ACK reads, heap-owned timeout handoff, reaper cleanup, four-operation cap, deadline sharing, ERROR_MORE_DATA and disconnect.
+- build-overlapped-message-frame-tests.cmd: 95 assertions for overlapped message-mode reads/writes, complete server-side response/ACK exchange, 256 KiB transfer, write backpressure/cancellation, heap-owned timeout handoff, reaper cleanup, four-operation cap, deadline sharing, ERROR_MORE_DATA and disconnect.
 ## Test commands
 
 Run from an x64 Native Tools Command Prompt:
@@ -296,7 +294,31 @@ Run from an x64 Native Tools Command Prompt:
 - `build-message-pipe-frame-transport-tests.cmd`: message-mode pipe framing
   experiment (123 assertions), including end-to-end READ_FILE, rootless WORKSPACE_ROOTS discovery, and disconnects at four protocol phases.
 - build-overlapped-message-frame-tests.cmd: overlapped message-mode ACK/deadline
-  experiment (84 assertions).
+  experiment (95 assertions), including full overlapped-server RESPONSE_HEADER/DATA/END plus per-frame ACK exchange for zero-byte, chunk-plus-one and 256 KiB bodies, peer disconnect, write backpressure/cancellation and terminal completion drain.
+
+## Consolidated test runner
+
+Run the complete native research suite from any PowerShell session on a Windows
+host with Visual Studio Build Tools installed:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run-all-broker-v2-tests.ps1
+```
+
+The runner discovers the latest Visual Studio installation with vswhere,
+initializes the x64 MSVC environment for every build, executes all 13 native
+build/test scripts, and repeats the overlapped message-frame executable five
+additional times. It fails fast per check while continuing the remaining
+checks, writes an individual log per invocation plus a CSV summary under the
+user TEMP directory, and returns a nonzero exit code if any check fails.
+Override the repeat count with `-OverlappedRepeatCount N`.
+
+2026-12-05 local consolidated run: 18/18 invocations passed (13 suite scripts
+plus five overlapped repeats). Suites that emit machine-readable assertion
+summaries reported at least 1,320 passing assertions and zero failures across
+the 16 logs with explicit assertion totals. Two legacy suites report named
+PASS checks without a numeric aggregate. This is local Windows evidence; CI
+must independently validate the pushed commit.
 
 ## Not yet established
 
