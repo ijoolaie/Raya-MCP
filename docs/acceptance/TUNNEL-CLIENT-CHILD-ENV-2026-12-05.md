@@ -1,17 +1,19 @@
-# Tunnel Client MCP child environment acceptance probe
+# Tunnel Client MCP child environment acceptance
 
 **Date:** 2026-12-05  
-**Scope:** Isolated, local-only integration probe for the Local Trusted Mode candidate.
+**Scope:** Isolated, local-only integration acceptance for the Local Trusted Mode candidate.
 
-## Setup
+## Setup and safety
 
-- Used the installed Tunnel Client v0.0.17 executable with `dev proxy`, its in-memory local control plane, and an ephemeral loopback listener.
-- Launched a disposable Node.js MCP STDIO stub as the configured `main` child.
-- Used the candidate worktree's `buildTunnelEnvironment` helper and a temporary allowlisted directory.
+- Used Tunnel Client v0.0.17 with `dev proxy`, its in-memory local control plane, and an ephemeral loopback listener.
+- Used the candidate worktree's `buildTunnelEnvironment` helper and a disposable temporary workspace root.
 - Supplied only a dummy control-plane credential. No production credential, active tunnel, Admin Panel instance, or live service was used.
-- The MCP child wrote Boolean-only assertions to a report; no environment dump or secret value was recorded.
+- No full environment dump or secret value was recorded. Child assertions were persisted as Booleans only.
+- The temporary MCP process ran under the current Windows user, as the product does; this probe does not establish an OS sandbox.
 
-## Results
+## Environment propagation assertions
+
+A disposable MCP STDIO stub confirmed all five assertions inside the child process:
 
 | Assertion | Result |
 |---|---|
@@ -20,23 +22,35 @@
 | Child received the dummy control-plane credential | PASS |
 | Unrelated inherited sentinel was absent | PASS |
 | `OPENAI_API_KEY` was absent | PASS |
-| Tunnel Client started its local proxy and spawned the MCP child | PASS |
-| MCP `initialize` request/response | HTTP 200 |
-| `notifications/initialized` | HTTP 200 |
-| MCP `tools/list` request/response | HTTP 200; empty tool list from the test stub |
 
-The probe report confirmed all five child-environment assertions as true. The MCP stub intentionally advertised zero tools; this test validates process launch, environment inheritance and protocol round-trip, not Local MCP's production tool inventory.
+## Actual Local MCP child integration
 
-## Diagnosis and limits
+Repeated the isolated Tunnel Client run with the candidate's actual `packages/raya-local-mcp/src/server.mjs` as the configured STDIO child (not the stub).
 
-The first attempt failed because the Tunnel Client's command-string parser removed Windows backslashes from a quoted executable path. Replacing command paths with forward-slash Windows paths resolved process launch. This was a test-harness command-quoting issue, not a code change to Raya MCP or the Tunnel Client.
+| Acceptance check | Result |
+|---|---|
+| Tunnel Client local proxy ready and MCP child started | PASS |
+| MCP `initialize` | HTTP 200 |
+| MCP `tools/list` | HTTP 200 |
+| Tool inventory | 47 tools |
+| `workspace_roots` exposed | Yes |
+| `powershell_execute` exposed under explicit opt-in | Yes |
+| `workspace_roots` tool call | HTTP 200 |
+| Returned root exactly matched the disposable configured allowlist | PASS (one root) |
 
-This is positive integration evidence for Tunnel Client v0.0.17's local `dev proxy` launch path. It does not prove the hosted control-plane profile, a production tunnel session, a clean-machine install, or a published package's first-run behavior. It does not change the Local Trusted Mode trust boundary: the MCP child still runs with the Windows account's permissions. No active service or tunnel was changed.
+This confirms that the Tunnel Client child process received an effective allowlist: the actual Local MCP server reported exactly the one temporary test root and no other roots. The PowerShell tool appeared only in this run where the test harness explicitly set the opt-in to true; the tool was not invoked.
 
-## Acceptance status
+## Diagnosis
 
-- Candidate Bridge-to-Tunnel-Client environment construction: PASS (unit tests).
-- Tunnel Client-to-MCP-child environment propagation: PASS (this isolated integration probe).
-- MCP child initialize and tools/list round-trip: PASS (this isolated integration probe).
-- Published-package installation/authentication and clean-machine first-run: PENDING.
+The first attempt failed because the Tunnel Client command-string parser removed backslashes from a quoted Windows executable path. Using forward-slash Windows paths resolved process launch. No Raya MCP product source change was needed to fix the test-harness quoting issue.
+
+## Acceptance status and limits
+
+- Bridge environment construction and filtering: PASS (candidate unit tests and child assertions).
+- Tunnel Client v0.0.17 propagation to a real MCP child: PASS.
+- Actual candidate Local MCP startup, tool discovery and effective root allowlist: PASS (47 tools; exact one-root result).
+- Explicit PowerShell opt-in propagation: PASS; execution itself was intentionally not tested.
+- Published-package installation/authentication, clean-machine/new-user first-run, external client setup and upgrade/rollback: PENDING.
 - Native Broker Phase 1: NOT ACCEPTED / Production NO-GO.
+
+This is positive evidence for the tested local `dev proxy` launch path and Tunnel Client version. It is not a live production-tunnel check and does not replace published-package or clean-machine acceptance.
