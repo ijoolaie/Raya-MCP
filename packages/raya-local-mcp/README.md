@@ -41,4 +41,4 @@ For multiple workspaces, separate absolute paths in `MCP_ALLOWED_ROOTS` with sem
 
 ## Maturity
 
-Version 0.1.0 is the first extracted package boundary. The repository's `npm run verify:modular` acceptance installs all four consumer profiles and exercises the Local MCP STDIO consumer. Remote GitHub Packages publication and first-use validation from a published package remain pending.
+Version 0.1.0 is the first extracted package boundary and was published to GitHub Packages on 2026-12-05. The hosted verify-only Registry acceptance installed all four published packages and passed the Local MCP STDIO consumer smoke check (run #47537526562). This does not yet establish clean-machine interactive setup, every external MCP client's configuration, package visibility for anonymous users, or upgrade/rollback behavior.
