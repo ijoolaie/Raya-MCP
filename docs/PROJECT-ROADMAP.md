@@ -301,6 +301,12 @@ The identity-conditional replacement decision above remains unchanged: existing-
 Next: continue the remaining operation-family acceptance work with the same test-only discipline. Keep existing-file atomic edit unsupported unless a filesystem/provider-specific identity-conditional transaction or a separately approved weaker cooperative/in-place contract is proven; do not weaken the threat model. The Windows rename API exposes replace/no-replace and POSIX replacement semantics, but no expected-target-FileId compare-and-swap contract; do not implement existing-file atomic edit until that gap is resolved. A separate test-only atomic create-if-absent publish primitive is now implemented and verified (9 checks). The publish test, existing rename stress (5 rounds / 20 workers / 120 assertions), npm run lint, and npm test all exited 0. See .native-probe/mutation-adapter-contract.md. This primitive does not replace existing files; no Production handlers, native source, ROOTS, runtime settings, services, tunnels, or permissions were changed.
 
 
+## Release package Registry acceptance gate - 2026-12-05
+
+Track A package-release acceptance now has a dedicated post-publish gate: a clean consumer install from GitHub Packages using the workflow token, exact-version checks for all four packages, Core / Bridge / Stack import smoke, Local MCP STDIO smoke, and Bridge Admin Panel/connector smoke. This gate runs after successful tag publication; an explicit verify_only=true workflow dispatch can validate an existing published version without publishing again. This is not a Broker security acceptance gate and does not change the Native Broker Production NO-GO boundary.
+
+Remaining release gates after this implementation: hosted authenticated Registry acceptance, manual package visibility/collaborator-access review, clean-machine first-run, external client setup, and upgrade/rollback.
+
 ## Admin Panel credential recovery vertical slice — 2026-12-04
 
 Status: implemented and locally tested; PR/release acceptance pending.

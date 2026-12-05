@@ -5,6 +5,12 @@ on:
     tags:
       - "packages-v*"
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: "Install and verify the already-published package set without publishing"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -88,5 +94,36 @@ jobs:
 
       - name: Publish Stack
         run: npm publish --workspace @ijoolaie/stack
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  registry_acceptance:
+    name: Install published package set from GitHub Packages
+    needs: [verify, publish]
+    if: >-
+      always() &&
+      needs.verify.result == 'success' &&
+      (
+        (github.event_name == 'push' && needs.publish.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.verify_only == true)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js with GitHub Packages authentication
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: "@ijoolaie"
+
+      - name: Install published packages in an isolated consumer
+        run: node scripts/verify-published-packages.mjs
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
