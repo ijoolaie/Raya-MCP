@@ -1,4 +1,15 @@
-# Dependency security review — updated 2026-11-27
+# Dependency security review — updated 2026-12-01
+
+## Follow-up — 2026-12-01 (after PR #21)
+
+- PR #21 was merged into `main` at `18c2cf4f34e618ed57be229a1f001924811cdf97`. The default-branch lockfile was re-read and confirms `cross-spawn@7.1.2`.
+- Dependabot Updates runs #11 (`46716861233`) and #12 (`46719936660`) both failed with `security_update_not_possible`. The logs identify the exact `package.json` override `minimatch: 11.0.1` as the constraint: Dependabot found the earliest non-vulnerable version to be `11.0.8`, but the override kept resolution at `11.0.1`. The reported path is `exceljs@4.4.0` through `readdir-glob@3.0.0` to `minimatch`.
+- PR #22 (`fix(security): update minimatch override to 11.0.10`) was merged into `main` at `bc5d8a2c8a311a9d92afc9c2dbd1268e71cfe37a`. The merged changes update the exact `package.json` override and lockfile to `minimatch@11.0.10`, together with `@isaacs/nonrecursive-glob-match@1.1.0`. A fresh read of `main` confirms `minimatch@11.0.10` and `cross-spawn@7.1.2`.
+- Validation on Windows, Node.js v22.23.2, npm 10.9.8: `npm ci` passed (209 packages added; 214 audited); `npm audit` reported zero vulnerabilities; `npm ls minimatch archiver readdir-glob unzipper rimraf --all` resolved `minimatch@11.0.10`; `npm run check` passed; `node smoke-test.mjs` passed 42 checks; `node url-security-test.mjs` passed 36 checks; `node http-smoke-test.mjs` blocked unauthenticated access and returned HTTP 200 for authenticated initialize; XLSX round-trip passed with B2=42.
+- Aggregate `npm test` was not run; the repository's existing constraint is that the aggregate smoke path mutates `raya-config.json`. Its relevant constituent smoke checks were run individually as listed above.
+- Dependabot alert state itself has not been independently queried; zero local npm audit findings do not establish that a GitHub alert is closed.
+
+## Historical baseline — updated 2026-11-27 (superseded by the 2026-12-01 follow-up above)
 
 ## Current status
 
@@ -8,10 +19,10 @@ The default-branch `package.json` contains these overrides:
 
 - `archiver`: `8.0.0`
 - `unzipper`: `0.12.5`
-- `minimatch`: `11.0.1`
+- `minimatch`: `11.0.10` (updated by PR #22 on 2026-12-01)
 - Existing `uuid`: `11.1.1`
 
-The changes were first validated on `security/minimatch-remediation`. The modular package update was subsequently merged through PR #8 on 2026-11-26 (merge commit `736baad87491ddabfa3c775e6add07e7e3754aef`). The PR's Windows / Node.js 22 workflow completed successfully, including its `npm audit` step.
+The historical 2026-11-27 changes were first validated on `security/minimatch-remediation`. The modular package update was subsequently merged through PR #8 on 2026-11-26 (merge commit `736baad87491ddabfa3c775e6add07e7e3754aef`). The PR's Windows / Node.js 22 workflow completed successfully, including its `npm audit` step.
 
 This is evidence that the merged change passed the PR CI path. It is **not** a direct query of the current GitHub Dependabot alert, and this document does not claim that alert #1 is closed. Confirm its state under GitHub Security before recording the advisory as fully resolved.
 

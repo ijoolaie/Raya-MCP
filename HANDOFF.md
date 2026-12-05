@@ -1,5 +1,5 @@
 ﻿# Raya Local MCP Bridge â€” Handoff
-Updated: 2026-11-01
+Updated: 2026-12-05
 
 ## Goal
 Build a reliable local-computer/software-development MCP with capability coverage comparable to Desktop Commander MCP, without overstating implementation or weakening safety.
@@ -1100,3 +1100,43 @@ A later status check found a local uncommitted modification in `.native-probe/ha
 
 Phase 1 filesystem confinement remains IN PROGRESS / NOT ACCEPTED. The native HANDLE-relative work remains isolated test/probe code and is not integrated into Production handlers. Production filesystem confinement is not established as race-free; Production integration remains NO-GO.
 
+
+
+## Continuation handoff — Admin Panel credential recovery — 2026-12-04
+
+- Active work is on branch `feature/admin-panel-credential-recovery-20261204` in worktree `.worktrees/admin-panel-credential-recovery-20261204`, based on `origin/main` at `bc5d8a2c8a311a9d92afc9c2dbd1268e71cfe37a`.
+- The original repository worktree remains dirty and untouched. Do not reset, clean, switch branches in, or stage files from the original worktree.
+- The isolated branch contains only the credential recovery slice: Bridge Admin Panel server, UI, DPAPI helper, tests, package check script, README and focused status/roadmap/handoff documentation. It excludes local endpoint-profile CRUD, privileged-helper integration, native probes, large prototype trees, local runtime configuration and legacy root-level launchers.
+- Implemented: panel startup independent of `CONTROL_PLANE_API_KEY`; lazy DPAPI key read at tunnel start; key injected only into the tunnel child environment; Settings key replacement with API validation, DPAPI round-trip, timestamped backup and managed-tunnel restart reporting; independent Troubleshooting diagnostics; 10-second credential-status cache.
+- Verified on Windows / Node 22: Bridge `npm run check` PASS; `npm test` PASS, including panel startup with no API key, authenticated status/diagnostics, invalid-key rejection, missing-key start failure, and isolated DPAPI store tests. The DPAPI tests use a disposable temporary `LOCALAPPDATA` and did not touch the production key.
+- No real API key was rotated; no live tunnel or panel was restarted. Keep the existing DPAPI key and backups unchanged.
+- Next: review the isolated diff, run final checks, stage only the intended slice, and prepare a PR. Do not push/create a PR until GitHub write authentication is restored and the user has authorized that external action. A real key rotation/restart test remains explicitly user-authorized manual acceptance.
+
+- Offline recovery was added as packages/raya-bridge/src/admin-panel/raya-credential-recovery.ps1: -Action Status inspects the current-user DPAPI store without the panel; -Action Replace uses Read-Host -AsSecureString, then invokes the store helper over redirected stdin. The CLI intentionally does not claim online API validation. Status/Diagnose and secure-prompt Replace are covered by isolated temporary-LOCALAPPDATA tests; Replace also verifies that the key is not echoed.
+
+## Continuation handoff — post-merge reconciliation (2026-12-05)
+
+### Accepted repository facts
+- GitHub `main` is based at `884d8737df81ff04d6e040643a92cd5476294a1a`.
+- PR #24 (Admin Panel credential recovery) merged on 2026-12-04; automated isolated tests passed. Real production credential rotation and managed-tunnel restart remain manual, user-authorized acceptance.
+- PR #25 (Admin Panel endpoint-profile CRUD) merged as `d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`; manual browser CRUD and live local STDIO fixture connect/discover/invoke/disconnect acceptance passed before merge; hosted Windows / Node.js 22 workflow #113 passed.
+- PR #23 (dependency-security ledger reconciliation) merged as `884d8737df81ff04d6e040643a92cd5476294a1a`. The Dependabot alert state was not independently checked and remains unverified.
+- Post-merge `main` CI run #47488605615 completed successfully.
+- Eight Draft PRs (#13–#20) remain open. Their current heads have green CI, but those runs predate the current main merge. PRs #13–#18 report clean mergeability; #19 and #20 report conflicts. Do not infer review approval from CI.
+- PR #13's proposal to keep Raya Agent in this repository conflicts with the approved 2026-11-05 separate-repository architecture decision. PR #14 is a design proposal only. PRs #15–#20 remain research/test-only.
+- Native Broker Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. The hard-link check/use race and operation-family integration/acceptance gaps remain material blockers.
+- Route D is not a release: package publication, version/tag, Release 1.0 acceptance and upgrade/rollback evidence remain pending.
+
+### Workspace preservation
+- The original checkout at `C:\Users\Ali\local-mcp-bridge` remains dirty on `security/hardlink-alias-policy-probe`; preserve every pre-existing change.
+- The documentation reconciliation worktree is `.worktrees\post-merge-doc-reconciliation-20261205`, detached at the current main commit. It already contained a narrow set of documentation edits before this continuation; those edits were inspected and retained. No original dirty-worktree files were copied or modified.
+- The separate `D:\Work\project\Raya-MCP` folder is not a Git checkout; it contains research directories only.
+
+### Documentation authority
+- Root `PROJECT-STATUS.md`: authoritative live delivery snapshot.
+- `docs/PROJECT-ROADMAP.md`: phase sequence, product boundary and acceptance gates.
+- `docs/CURRENT-STATUS.md`: historical Phase 1 engineering log, not the live status.
+- `HANDOFF.md`: chronological evidence; this section is the current continuation handoff.
+
+### Exact next action
+Review the nine-file documentation diff in the detached worktree, resolve any factual or wording issues, run `git diff --check` and documentation consistency checks, then prepare a narrowly scoped documentation PR only after explicit user authorization. Do not merge Draft PRs #13–#20, publish packages, create tags/releases, change credentials, or integrate Native Broker code without separate approval.
