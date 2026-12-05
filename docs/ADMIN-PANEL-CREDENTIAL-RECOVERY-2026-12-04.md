@@ -25,7 +25,7 @@ Prepare the credential-recovery work as an isolated change based on the latest G
 
 ## Release boundaries
 
-- This is a tested local branch, not yet merged or pushed.
-- The original dirty repository at `C:\Users\Ali\local-mcp-bridge` remains untouched. Work is isolated in `.worktrees\admin-panel-credential-recovery-20261204` on branch `feature/admin-panel-credential-recovery-20261204`, based on `origin/main`.
-- Only files explicitly selected for this credential-recovery slice should be included in the eventual PR.
+- This slice was merged to GitHub `main` through PR #24 on 2026-12-04. Automated acceptance is recorded above; live production credential rotation and managed-tunnel restart remain manual, user-authorized operations.
+- The original dirty repository at `C:\Users\Ali\local-mcp-bridge` was preserved. The merged change was developed in `.worktrees\admin-panel-credential-recovery-20261204` on branch `feature/admin-panel-credential-recovery-20261204`, based on `origin/main`.
+- PR #24 is already merged; do not replay this branch or re-submit the same change.
 - A real credential rotation and restart/rollback acceptance remains a manual, user-authorized operation; do not use the user's production key as a test fixture.

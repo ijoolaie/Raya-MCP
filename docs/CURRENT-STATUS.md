@@ -1,6 +1,6 @@
-# Current Project Status — Raya Local MCP Bridge
+# Historical Engineering Status Log — Raya Local MCP Bridge
 
-Last updated: 2026-11-27
+Historical snapshot date: 2026-11-27 — this is an archived engineering log, not the current delivery status. See root PROJECT-STATUS.md for the live snapshot and docs/PROJECT-ROADMAP.md for phase gates.
 
 ## Mission
 Build a secure, reliable Windows local MCP bridge with practical Desktop Commander-like capabilities.

@@ -1,10 +1,13 @@
 # Project Roadmap — Raya Local MCP Bridge
 
-Last updated: 2026-10-30
-Authority: this file is the phase sequence; CURRENT-STATUS.md is the live snapshot; HANDOFF.md is the chronological transfer record.
+Last updated: 2026-12-05
+Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` is the authoritative current delivery snapshot; `docs/CURRENT-STATUS.md` is a historical engineering log; `HANDOFF.md` is the chronological transfer record.
 
 ## Mission
 Deliver a reliable, secure, useful Windows local MCP bridge with practical Desktop Commander-like outcomes. Preserve least privilege, compatibility, bounded operations, lifecycle cleanup, and truthful security claims.
+
+## Approved product boundary — 2026-11-05
+Raya MCP remains an independently usable product and repository. Raya Agent is a separate product/repository, initially bootstrapped only from a reviewed source inventory/import manifest. Raya Agent owns agent planning, orchestration, approvals, context and UX, and consumes Raya MCP through a versioned public MCP contract. Do not copy the dirty working tree or treat agent orchestration as part of the Raya MCP release.
 
 ## Execution policy (binding)
 1. Each phase is a deliverable with explicit scope, outputs, dependencies, and acceptance criteria.
@@ -17,6 +20,16 @@ Deliver a reliable, secure, useful Windows local MCP bridge with practical Deskt
 8. Use statuses consistently: Planned, Implemented, Tested, Verified, Not accepted, Not applicable. Never promote a status without evidence. A blocked test is not a pass.
 9. If a phase fails acceptance, keep it open, record failures, fix them, and rerun the full relevant suite. Do not hide or waive failures merely to advance.
 10. Do not modify unrelated workspaces, services, tunnels, credentials, or runtime settings. Preserve existing fixtures whose provenance/targets are uncertain. Never invent Git commits, branches, or PRs.
+
+## Current delivery snapshot — 2026-12-05
+
+- **Route A — modular packages:** implemented in `main`; the four packages and consumer profiles were previously validated. Re-run the complete modular suite before release.
+- **Route B — Native Broker/Provisioner:** Phase 1 filesystem confinement remains **IN PROGRESS / NOT ACCEPTED**; Production remains **NO-GO**. No native research PR or prototype is Production integration.
+- **Route C — Admin Panel endpoint profiles:** implemented and merged through PR #25 (`d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`). Manual browser CRUD and live fixture connect/discover/invoke/disconnect acceptance passed; Bridge tests 18/18 and hosted workflow #113 passed.
+- **Route D — CI/release:** PR #25 hosted CI passed. The post-merge `main` workflow run #47488605615 completed successfully on 2026-12-05. Package publication, version/tag, Release 1.0 acceptance and upgrade/rollback evidence remain pending.
+- PR #23 merged as `884d8737df81ff04d6e040643a92cd5476294a1a`, updating the dependency-security ledger for `minimatch@11.0.10`. The GitHub Dependabot alert state remains unverified; do not infer closure from `npm audit`.
+- Draft PRs #13–#20 remain open and unmerged. PR #13's proposal to keep Raya Agent in this repository conflicts with the approved separate-repository boundary above and must be reconciled before promotion. PR #14 is a design proposal only. PRs #15–#20 are test-only/native research; none changes the Production NO-GO gate.
+- The original dirty local checkout and its existing worktrees are preserved. Do not transfer or clean their uncommitted changes wholesale. This documentation snapshot is prepared in a detached worktree based on `main`.
 
 ## Phase map
 
@@ -41,7 +54,7 @@ Deliver a reliable, secure, useful Windows local MCP bridge with practical Deskt
 - Security-sensitive native code stays isolated until its ownership, API semantics, cleanup, build reproducibility, and operation-family behavior are accepted.
 - Production filesystem confinement is NOT ACCEPTED as race-free until each production operation family has evidence tied to the exact handle/operation semantics.
 
-## Current focus
+## Historical Phase 1 engineering notes — baseline 2026-10-30
 Phase 1. The isolated native prototype now has a tested held-parent child read and zero-byte exclusive create. The create harness synchronizes eight independent processes against one leaf and verifies exactly one winner/seven collisions; 30 repeated create/collision pairs return HANDLE count to baseline; Unicode BMP/supplementary filenames are accepted while ADS-colon/`::$DATA`/named-stream/control-character names are rejected. An ASCII case-only collision is atomic; composed and decomposed acute-accent names were distinct on this test volume. A post-create close-status fault is surfaced and counted, but the file remains committed, explicitly documenting the ambiguous outcome. The test harness uses filesystem ready/go/report barriers and explicit GC for stable process-handle accounting. Native MSVC x64 build/harness passed; npm_lint and npm_test passed (42 core, 34 format/config, HTTP auth/initialize, 36 URL-security). The acceptance addon was built under a separate filename because an earlier timed-out harness retained a lock on the previous artifact; the locked file and uncertain fixtures were preserved. Child FILE_ID_INFO and volume serial readback now pass through the held parent HANDLE, with regular-file/type checks, stable repeated identity, same-volume comparison, nonzero file ID, and missing/traversal/ADS rejection. The handle-derived 128-bit file ID low 64 bits now match Node's independent bigint `stat.ino` readback on the test volume. Latest continuation re-verification (2026-10-30): npm_lint/npm_test exited 0 (42 core, 34 format/config, HTTP auth 401/200, 36 URL-security). MSVC x64 native build/harness exited 0 with `ok: true` and 27 outcome groups. A deliberate injected assertion failure after descendant-worker synchronization exited 1 as expected; the harness `finally` path returned the original assertion error without a cleanup AggregateError, then a clean native build/harness rerun passed. This covers that one assertion-failure cleanup schedule only. Remaining gates: synchronized held-parent FILE_CREATE tests now pass for parent-path replacement, injected post-open worker failure, regular-file leaf insertion/collision, and leaf-junction insertion/collision; all worker-local HANDLE counts return to baseline and fixtures are cleaned. Still required: safe directory-handle/descendant traversal and enumeration, production-equivalent list/search and metadata semantics, then write/edit and move/rename race coverage plus per-family cleanup/fault schedules. Production handlers remain path-based and unchanged; production confinement remains NOT ACCEPTED as race-free. No production integration.
 
 ## Document responsibilities
