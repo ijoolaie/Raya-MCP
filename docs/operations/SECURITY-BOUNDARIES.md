@@ -1,7 +1,7 @@
 # Raya MCP — Security Boundaries and Filesystem Access Map
 
-**Snapshot:** 2026-11-25\
-**Method:** Read-only source inspection. No exploit tests, race tests, permission changes, or runtime mutations were performed.\
+**Snapshot:** 2026-12-05
+**Method:** Source review plus focused startup fail-closed regression and functional smoke tests. No exploit/race tests, ACL changes, or live runtime mutations were performed.
 **Important:** This is a source-level map, not a security certification. For per-tool helper chains, write semantics and exact limits, see [FUNCTION-MAP.md](FUNCTION-MAP.md); for test scope and evidence limits, see [TEST-COVERAGE.md](TEST-COVERAGE.md).
 
 ## 1. Trust boundaries
@@ -26,13 +26,13 @@ flowchart TD
 
 ## 2. Workspace root authority
 
-- stdio-launcher.mjs reads raya-admin-panel/panel-config.json, requires version 1 and 1..32 roots, and validates each configured root.
-- It rejects drive roots, symlink/junction roots, Windows/system and Program Files roots, duplicate/nested roots, and requires the local-mcp-bridge root.
-- It passes the validated list to server.mjs through MCP_ALLOWED_ROOTS.
-- server.mjs resolves MCP_ALLOWED_ROOTS into ROOTS. If MCP_ALLOWED_ROOTS is absent, it uses DEFAULT_ROOTS under USERPROFILE.
-- The observed panel configuration contains 12 roots, including local-mcp-bridge and several D:Workproject roots, D:android-app, D:Raya-TLC-states-archive-20261111, and C:UsersAliDownloadsText-To-Speech-repo (1).
+- Local MCP requires the explicit `MCP_ALLOWED_ROOTS` environment variable as a semicolon-separated list of workspace directories.
+- If `MCP_ALLOWED_ROOTS` is absent or empty, Local MCP fails closed during startup; it does not infer access to folders under the Windows user profile.
+- The repository's `start-mcp-stdio.cmd` preserves an explicitly supplied allowlist. If none is supplied, it grants access only to the launcher's own repository directory.
+- The Bridge Admin Panel has a separate `panel-config.json` with an `allowedRoots` list. Before starting the external Tunnel Client, the panel validates these roots and passes them as `MCP_ALLOWED_ROOTS`; it maps `powershellEnabled=true` to `MCP_ENABLE_POWERSHELL=true`. These values are passed to the Tunnel Client process; inheritance by its externally configured MCP child still requires live runtime acceptance.
+- Choose existing, trusted directories only. Avoid drive roots, network/UNC paths, Windows/system directories, and directories whose parent chain is writable by untrusted principals.
 - Root configuration is authority, not merely a convenience list. Treat every configured root as accessible to tools subject to each handler's path checks.
-- Separate user instruction applies to Text-To-Speech-repo (1): read-only access only. Do not write, overwrite, move, rename or delete anything there, regardless of the configured root allowlist.
+
 
 ## 3. Path-handling implementations
 
@@ -62,7 +62,7 @@ flowchart TD
 - start_process launches an executable with argument array and a restricted inherited environment allowlist; it is not equivalent to a sandbox.
 - powershell_execute runs on the Windows host with the server user's permissions when enabled.
 - get_config explicitly reports shellIsSandboxed=false.
-- The panel configuration currently has powershellEnabled=true; actual MCP capability is controlled by MCP_ENABLE_POWERSHELL in the MCP server process environment.
+- The packaged panel configuration example sets `powershellEnabled=false`. When the panel starts the Tunnel Client it forwards validated roots as `MCP_ALLOWED_ROOTS` and only forwards `MCP_ENABLE_POWERSHELL=true` when the setting is explicitly enabled. The MCP server itself still enforces the environment gate; actual propagation through the external Tunnel Client to its configured MCP child remains a live acceptance item.
 - Never claim a command is isolated merely because cwd is inside a workspace.
 - Process termination tools are powerful actions and require separate approval in operational workflows.
 
@@ -94,7 +94,8 @@ flowchart TD
 
 ## 8. Evidence and confidence
 
-- **Verified from source:** launcher root validation; MCP_ALLOWED_ROOTS handoff; three path-helper implementations; shellIsSandboxed=false; URL validation and pinned HTTPS fetch.
-- **Observed in config:** 12 panel-config allowed roots; powershellEnabled=true.
+- **Verified from source/tests:** explicit-root fail-closed startup; launcher default limited to its own directory; Admin Panel validation and environment mapping for `MCP_ALLOWED_ROOTS` / `MCP_ENABLE_POWERSHELL`; three path-helper implementations; shellIsSandboxed=false; URL validation and pinned HTTPS fetch.
+- **Not yet verified live:** whether the external Tunnel Client propagates those environment variables unchanged to its configured STDIO MCP child.
+- **Verified from example configuration:** `powershellEnabled=false`; the effective MCP process environment remains a separate runtime boundary.
 - **Not established:** race-free filesystem confinement; exact runtime effective environment; whether any current issue is exploitable.
 - **Do not infer:** prototype success means production migration accepted; a workspace root means every operation is safe; a path guard alone means race-free access.

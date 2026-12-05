@@ -1140,3 +1140,91 @@ Phase 1 filesystem confinement remains IN PROGRESS / NOT ACCEPTED. The native HA
 
 ### Exact next action
 Review the nine-file documentation diff in the detached worktree, resolve any factual or wording issues, run `git diff --check` and documentation consistency checks, then prepare a narrowly scoped documentation PR only after explicit user authorization. Do not merge Draft PRs #13–#20, publish packages, create tags/releases, change credentials, or integrate Native Broker code without separate approval.
+
+## Continuation handoff — Local Trusted Mode release candidate — 2026-12-05
+
+### Current GitHub PR inventory
+- `main` is `dde25133f734e7c3466ec4602197f5df678685df`; PR #26 and PR #27 are merged. PR #27's merge-commit CI run #47526693238 completed successfully.
+- Nine Draft PRs remain open: #14–#20 and #28–#29. PR #29 is the Local Trusted Mode release candidate; its latest hosted CI run #47525742089 passed. Clean-machine first-run acceptance and candidate-specific Tunnel Client child-environment propagation remain open. PR #13 was closed without merge; its Personal Agent proposal was not adopted. PR #28 is a test-only overlapped transport experiment. PR #14 is a shared-client isolation design proposal; #15–#20 remain research/test-only.
+- Main CI run #47490809179 passed. PR #27's merge-commit CI run #47526693238 also passed. PR #29's latest head `135dd2042703152890de6831e810331592579b6a` passed CI run #47525742089.
+
+### Original checkout launcher distinction
+- The original dirty checkout contains an untracked legacy `raya-admin-panel/stdio-launcher.mjs` and `start-mcp-stdio-panel.cmd`. The launcher reads its local panel config, validates the configured roots, and constructs `MCP_ALLOWED_ROOTS` plus `MCP_ENABLE_POWERSHELL` before directly starting the server.
+- That legacy launcher is not present in GitHub `main` or this release-candidate worktree. Its source was inspected only; its panel config was not read and the launcher was not executed. The modified `start-mcp-stdio.cmd` in the original dirty checkout remains untouched.
+- Do not treat the legacy local launcher/config as part of the candidate package or as evidence that the packaged Bridge/Tunnel Client path is accepted.
+
+### Workspace and preservation
+- Continue in `C:\Users\Ali\local-mcp-bridge\.worktrees\local-trusted-release-20261205` on branch `raya/local-trusted-release-20261205`; it now includes `origin/main` at `dde25133f734e7c3466ec4602197f5df678685df` plus local synchronization commit `bd1e2b5` and pushed documentation commit `28c157d`.
+- The original checkout remains dirty with 143 pre-existing status entries; do not reset, clean, switch branches in, or stage from it. Existing worktrees remain preserved.
+- The Local Trusted Mode candidate is committed and pushed to `origin/raya/local-trusted-release-20261205`; Draft PR #29 targets `main` (`https://github.com/ijoolaie/Raya-MCP/pull/29`). No tag, package publication, Release, service restart or runtime credential change has occurred.
+
+### Implemented candidate slice
+- Removed the implicit per-user `DEFAULT_ROOTS` list from `packages/raya-local-mcp/src/server.mjs`. Direct startup now requires non-empty `MCP_ALLOWED_ROOTS`; missing/empty values throw an actionable error before MCP startup.
+- Replaced machine-specific absolute paths in `start-mcp-stdio.cmd`. It preserves a supplied allowlist and otherwise uses only the launcher's own directory. It does not enable PowerShell.
+- Added `startup-config-test.mjs` to the root `npm test` and `npm run check` chains; updated `http-smoke-test.mjs` to pass an explicit local root.
+- Updated Local MCP package installation instructions with a copy-ready STDIO client configuration, corrected the Bridge README package scope path, and updated `SECURITY-BOUNDARIES.md`, `TEST-COVERAGE.md`, `PROJECT-STATUS.md`, `docs/PROJECT-ROADMAP.md` and `docs/CURRENT-STATUS.md`.
+- Bridge Admin Panel now validates `panel-config.json` roots and forwards `MCP_ALLOWED_ROOTS` plus explicit PowerShell opt-in to the external Tunnel Client process. Actual inheritance to its configured MCP child remains a live acceptance gate.
+- Roadmap now separates Track A Local Trusted Mode from Track B Hardened Broker. Track A does not claim OS sandboxing or race-free filesystem confinement; HTTP remains loopback + bearer auth; no remote tunnel or multi-principal shared service.
+
+### Verified evidence
+- Environment: Windows 11, Node.js 22.23.2, npm 10.9.8.
+- `npm ci --ignore-scripts --no-audit --no-fund`: PASS (209 packages).
+- `npm run lint`: PASS.
+- `npm test`: PASS; startup fail-closed regression, 42 core smoke assertions, 34 format/config checks, HTTP unauthenticated 401 / authenticated 200, 36 URL/SSRF checks.
+- `npm run verify:modular`: PASS; Core 6/6, Bridge 19/19, Stack 3/3, all four clean-install consumer profiles, packed Local MCP STDIO consumer and Bridge/HTTP integrations.
+- `npm audit --omit=dev`: zero vulnerabilities on the final candidate.
+- All four `npm pack --dry-run` package checks passed after the final startup, Bridge environment and documentation edits.
+- GitHub `main` CI run #47490809179: success; Windows / Node.js 22 job completed dependency audit, syntax checks, modular package verification and MCP/format tests.
+
+### Live runtime diagnostic follow-up — 2026-12-05
+
+- After the user-managed tunnel restart, read-only checks found the local panel reachable, Tunnel Client v0.0.17 running, /healthz and /readyz returning HTTP 200, and MCP health reporting initialized with a running child.
+- The Tunnel Client health observer still reports tools_list.ok=false, an empty tool_names array, retained_count=0, and complete=false. This is an observer snapshot, not proof that the MCP server has no registered tools.
+- A disposable STDIO consumer smoke test was run independently in both the original checkout and this release-candidate worktree. Both exited 0 and verified 47 tools plus a successful workspace_roots call. The candidate MCP server's registration and basic STDIO protocol are therefore independently verified.
+- The active Raya MCP connector also successfully returned 13 workspace roots, and its powershell_execute tool successfully ran read-only diagnostics. This is behavioral evidence that the active MCP child received effective workspace-root and PowerShell settings.
+- Important runtime boundary: the active panel/tunnel process tree is still running from the original dirty checkout (panel PID 2932 -> tunnel PID 27904 -> cmd PID 35056 -> Node children). Its source/package hashes differ from this candidate; the original checkout contains an untracked legacy raya-admin-panel/stdio-launcher.mjs and panel launcher. The active runtime evidence does not prove that PR #29's buildTunnelEnvironment path has been deployed or that the external Tunnel Client forwards those values to a candidate child.
+- Tunnel Client v0.0.17 is a locally available executable without inspected implementation source. The exact reason its health observer does not retain/confirm tools/list remains unknown. Do not synthesize protocol traffic or restart the healthy tunnel just to force this observer green. Treat this as a Tunnel Client observability limitation; rely on an actual client catalog and successful tool calls for product-level evidence.
+- No live service, process, credential, panel configuration, or original-checkout file was changed during this follow-up. The candidate worktree remains isolated.
+
+### Remaining gates / next action
+1. Final candidate checks are complete: `npm run lint`, `npm test`, `npm run verify:modular`, `npm audit --omit=dev`, `npm ls --depth=0`, all four `npm pack --dry-run` checks and `git diff --check` passed. The source/package scan found no machine-specific user paths or stale `@raya` package scope in the relevant runtime/package files.
+2. Candidate-specific Tunnel Client environment inheritance is now verified in an isolated local integration probe: Tunnel Client v0.0.17 `dev proxy` spawned a disposable MCP STDIO child, which received the exact test `MCP_ALLOWED_ROOTS`, explicit PowerShell opt-in and dummy credential while excluding an unrelated sentinel and `OPENAI_API_KEY`. The actual candidate Local MCP child completed `initialize`, `tools/list` and `workspace_roots` successfully (HTTP 200), exposed 47 tools, and returned exactly the one disposable configured root. A separate stub-child run confirmed five Boolean environment propagation/filtering assertions. This is isolated local Tunnel Client evidence, not a live production-tunnel check; no active service or credential was touched. See `docs/acceptance/TUNNEL-CLIENT-CHILD-ENV-2026-12-05.md`.
+3. Clean-machine/new-user first-run acceptance, supported MCP client configuration, published-package installation/authentication, and upgrade/rollback remain pending.
+4. PR #29 remains open as Draft. Its latest candidate head is `bb9d97d76b8b1e085de36da5a132d77d104ebb03`; hosted CI run #47528210284 passed. Tunnel Client child-environment propagation is now verified in the isolated probe; clean-machine first-run and published-package install/authentication remain pending. Do not restart the active tunnel or touch credentials without explicit user authorization. Do not merge, create a tag, publish packages or release without separate explicit authorization.
+
+### Non-goals / safety boundaries
+- Native Broker Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not integrate IOCP or native prototypes into the first Local Trusted release.
+- The MCP server runs with the Windows account's permissions. Filesystem path checks are not proven race-free; PowerShell is privileged and disabled unless explicitly enabled.
+- Do not touch the original checkout's config, live tunnels, API key/DPAPI store, or unrelated services.
+
+## Continuation update — 2026-12-05 (after PR #27 merge)
+
+### Branch synchronization
+- Fetched origin/main and synchronized the isolated candidate branch raya/local-trusted-release-20261205 with merge commit bd1e2b5 (Merge remote-tracking branch origin/main). This brings in PR #27's documentation-only file docs/PR-BRANCH-SYNC-2026-12-05.md.
+- The synchronization is local only at this point. The candidate branch has not yet been pushed after this merge.
+- The original dirty checkout and live processes were not touched.
+
+### Revalidation after synchronization
+- npm run lint: PASS (exit 0).
+- npm test: PASS (exit 0): fail-closed startup; 47-tool smoke inventory with 42 functional checks; format/config suite with 34 checks; HTTP unauthenticated 401 / authenticated initialize 200; URL security suite 36 checks.
+- Candidate worktree was clean before documentation updates; no runtime or service action was performed.
+- GitHub CI evidence: PR #29 head 135dd2042703152890de6831e810331592579b6a, run #47525742089, success. PR #27 merge commit dde25133f734e7c3466ec4602197f5df678685df, run #47526693238, success.
+
+### Current acceptance boundary
+- Source inspection confirms Admin Panel constructs the Tunnel Client environment through buildTunnelEnvironment(...) and passes that environment directly to spawn(TUNNEL_EXE, ...); the helper includes validated MCP_ALLOWED_ROOTS and only includes MCP_ENABLE_POWERSHELL=true on explicit opt-in.
+- Unit tests verify filtering of inherited secrets/overrides and explicit allowlist/PowerShell mapping.
+- This still does not prove that external Tunnel Client v0.0.17 forwards these values to the configured MCP STDIO child. The live MCP connector's 13 roots and PowerShell capability are evidence for the currently active legacy runtime, not for this candidate's Admin Panel spawn path.
+- Do not restart or replace the healthy live tunnel to test this. Candidate-specific propagation requires a separate controlled runtime acceptance with explicit user approval. Clean-machine/new-user first-run and published-package install/authentication remain pending.
+
+### Immediate next steps
+1. Finish documentation consistency updates and rerun git diff --check, lint and tests.
+2. Commit and push the synchronized candidate/documentation update to PR #29 using the already authorized candidate branch.
+3. Recheck PR #29 CI on the new head. Keep it Draft until the two acceptance gates above are completed.
+4. Keep research PRs #14–#20 and #28 separate; Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO.
+
+## Tunnel Client child-environment acceptance — 2026-12-05
+- Hosted CI run #47528210284 for PR #29 completed successfully on candidate head `bb9d97d76b8b1e085de36da5a132d77d104ebb03`.
+- The isolated Tunnel Client v0.0.17 `dev proxy` integration probe passed with both a stub and the actual candidate Local MCP server. The actual server returned HTTP 200 for initialize, tools/list and workspace_roots; exposed 47 tools; and returned exactly the disposable configured root. The stub separately confirmed five Boolean environment propagation/filtering assertions. PowerShell was explicitly enabled for this test but its tool was not invoked.
+- The first probe attempt exposed a command-parser quoting issue: quoted Windows backslashes were removed. Forward-slash Windows paths fixed the test harness; no product source change was needed for this issue.
+- The probe used only an ephemeral loopback listener, in-memory control plane, disposable child and dummy credential. It did not connect to or modify the active tunnel, Admin Panel, production credential store or other services.
+- Remaining release gates: published-package installation/authentication, clean-machine/new-user first-run, client setup and upgrade/rollback. PR #29 remains Draft; no merge, tag, package publication or release is authorized by this acceptance result.
