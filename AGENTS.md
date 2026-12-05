@@ -23,7 +23,7 @@ Definition of done: requirements/threat model reviewed; implementation/tests com
 Workflow: read handoff -> inspect -> implement one vertical slice -> test -> review for secrets/unintended changes -> update status/docs -> report evidence and next step.
 
 ## Mandatory phase execution and handoff policy (2026-10-30)
-- Follow `docs/PROJECT-ROADMAP.md` as the binding phase sequence and `docs/CURRENT-STATUS.md` as the authoritative live snapshot.
+- Follow `docs/PROJECT-ROADMAP.md` as the binding phase sequence and root `PROJECT-STATUS.md` as the authoritative live delivery snapshot. `docs/CURRENT-STATUS.md` is a historical engineering log; do not treat its old phase snapshot as current.
 - Deliver work phase by phase. Each phase must have explicit scope, outputs, dependencies, and acceptance criteria.
 - Execute pragmatically and avoid unnecessary blockers or ceremony; this does not lower security, correctness, data-integrity, or acceptance standards.
 - At the end of EVERY phase, run a comprehensive, phase-relevant acceptance suite: positive/negative/boundary, adversarial race/concurrency, failure/cleanup, compatibility, and regression checks as applicable.

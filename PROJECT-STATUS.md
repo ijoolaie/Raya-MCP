@@ -1,8 +1,21 @@
 # Raya MCP Stack — Integration Status
 
-**Review date:** 2026-11-26\
-**Tree:** `C:\Users\Ali\local-mcp-bridge`\
-**Status:** modular packages and private GitHub Packages workflow integrated into the local source working tree; pre-release validation passed; not published.
+**Review date:** 2026-12-05\
+**Tree:** GitHub `main` at `884d8737df81ff04d6e040643a92cd5476294a1a`\
+**Status:** PR #25 (Admin Panel endpoint-profile CRUD) and PR #23 (dependency-security ledger reconciliation) are merged. Route C is now part of `main`; its manual browser CRUD and live local STDIO connect/discover/invoke/disconnect acceptance passed before merge, and its hosted Windows / Node.js 22 CI workflow #113 passed. The original local checkout remains dirty and is preserved; no local changes were copied into this documentation worktree.
+
+## Current route status
+
+| Route | Status | Current evidence / remaining gate |
+|---|---|---|
+| A — Modular packages | Implemented in GitHub `main` | Four separately packaged components and all four consumer profiles are integrated; previous modular acceptance passed. Re-run the full suite before a release candidate. |
+| B — Native Broker/Provisioner | **NOT ACCEPTED / Production NO-GO** | PRs #15–#20 and related prototypes remain isolated research/test work. No Production handler integration; Phase 1 filesystem confinement is not accepted. |
+| C — Admin Panel endpoint profiles | **Merged and manually accepted** | PR #25 merged as `d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`; authenticated profile create/update/delete, live fixture connect/discover/call/disconnect and cleanup passed. Bridge tests 18/18 and hosted workflow #113 passed. |
+| D — CI / packaging / release | **Partially complete; release pending** | PR #25 hosted CI passed. The post-merge `main` push workflow #47488605615 completed successfully on 2026-12-05. GitHub Packages publication, version/tag, release acceptance and upgrade/rollback evidence remain pending. |
+
+PR #23 merged as `884d8737df81ff04d6e040643a92cd5476294a1a`; it reconciles the dependency-security ledger for `minimatch@11.0.10`. The GitHub Dependabot alert itself has not been independently queried and must not be reported as closed based only on `npm audit` or the ledger. Eight Draft PRs (#13–#20) remain open; they have not been accepted or merged. PR #13's Personal Agent roadmap proposes keeping Raya Agent in this repository, which conflicts with the approved 2026-11-05 architecture decision for a separate Raya Agent repository. Review and reconcile it before any future promotion. Do not merge Draft PRs as a batch.
+
+The original dirty checkout (`security/hardlink-alias-policy-probe`) and existing worktrees remain preserved. This document-only reconciliation is being prepared in a new detached worktree based on current `main`; it does not alter those workspaces. See [docs/RECONCILIATION-2026-12-05.md](docs/RECONCILIATION-2026-12-05.md) for earlier source/branch preservation evidence; note that its PR inventory predates the #23/#25 merges.
 
 ## Product shape
 
@@ -15,7 +28,7 @@ The approved product family is **Raya MCP Stack**, composed of three independent
 
 Users should be able to install any supported component profile or the full Stack. The formal dependency rules and migration gates are in [docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md](docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md).
 
-**Current implementation reality:** Raya MCP Core (`@ijoolaie/mcp-core`), Raya Local MCP (`@ijoolaie/local-mcp`) and Raya Bridge (`@ijoolaie/bridge`) exist as separate npm workspace packages; the integrated `@ijoolaie/stack` meta-package pins all three. Local MCP and Bridge depend on Core public APIs; Bridge does not depend on Local MCP. All three have independent package boundaries. The programmatic Bridge connector supports STDIO and Streamable HTTP; Admin Panel endpoint-profile editing remains pending; the GitHub Packages private publishing workflow is integrated in the source working tree, but hosted validation and actual publication remain pending.
+**Current implementation reality:** Raya MCP Core (`@ijoolaie/mcp-core`), Raya Local MCP (`@ijoolaie/local-mcp`) and Raya Bridge (`@ijoolaie/bridge`) exist as separate npm workspace packages; the integrated `@ijoolaie/stack` meta-package pins all three. Local MCP and Bridge depend on Core public APIs; Bridge does not depend on Local MCP. The Bridge connector supports STDIO and Streamable HTTP. Admin Panel endpoint-profile CRUD is merged to `main` through PR #25 (`d49623b`); the manual browser and live local STDIO acceptance, focused Bridge tests (18/18), and hosted workflow #113 passed. Package publication and Release 1.0 acceptance remain pending. Raya Agent is a separate product/repository by the approved 2026-11-05 architecture decision; it is not implemented by this stack.
 
 ## Current source map
 
@@ -27,7 +40,7 @@ Users should be able to install any supported component profile or the full Stac
 | Raya MCP Stack | `packages/raya-stack/` | Full distribution meta-package, pinned compatibility manifest and four component-selection profiles |
 | Research only | `.native-probe/`, `research/` | Not production runtime dependencies |
 
-## Modularization progress
+## Historical modularization progress (baseline 2026-11-26)
 
 - **Gate 0 — Architecture baseline: documentation completed and integrated into the source working tree.** The approved product model, component responsibilities, dependency rules, adoption profiles, independent version/release expectations and migration gates are recorded in `docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md`.
 - README, architecture overview, repository structure, development guide and operations index now point to the modular product model and explicitly distinguish target architecture from current implementation.
@@ -46,7 +59,7 @@ Users should be able to install any supported component profile or the full Stac
 
 - **Gate 5 — CI enforcement: integrated into the source working tree.** Added `scripts/verify-modular-packages.mjs` and `npm run verify:modular`; it checks package identity/dependency boundaries and forbidden source imports, packs all four packages, installs each adoption profile into a fresh consumer, runs Local MCP's 47-tool STDIO smoke and Bridge's Core-only connector check. `npm run verify:modular` passed locally after the final Bridge Admin Panel endpoint UI/API integration. It runs the root syntax check, Core 6/6 tests, Bridge 8/8 tests, Stack 3/3 tests, package/import boundary assertions, all four packed clean-install profiles, Local MCP's 47-tool STDIO consumer smoke, Bridge's connector smoke, Bridge-to-Local-MCP Streamable HTTP integration smoke and the packed-consumer Admin Panel auth/endpoint lifecycle smoke. `.github/workflows/ci.yml` now runs it before the legacy aggregate tests; hosted Actions execution awaits a commit/push.
 
-## Validation evidence
+## Historical validation evidence (baseline 2026-11-26)
 
 - The pre-install curated source tree contained 918 files at the initial staging audit; its measured size before generated `node_modules/` was approximately 5.88 MB. `node_modules/` is ignored and excluded from release contents.
 - Forbidden-file audit previously returned zero matches.
@@ -72,7 +85,7 @@ Users should be able to install any supported component profile or the full Stac
 - Added `docs/operations/GITHUB-PACKAGES-PUBLISHING.md` with private install/authentication and first-release instructions.
 - Scope migration updated 34 source/documentation/configuration files and the npm lockfile. `npm ls --depth=0` resolves all four renamed workspace packages.
 - `npm run verify:modular` passed after the scope migration: syntax checks, Core 6/6, Bridge 8/8, Stack 3/3, all four clean-install profiles, Local MCP and Bridge consumer smoke tests, and HTTP integration.
-- `npm pack --dry-run` passed for all four packages; package contents are 4 / 6 / 7 / 4 files respectively. Static registry/lock/workflow checks passed.
-- No GitHub Actions run or remote package publication has occurred. GitHub package visibility/permissions must be confirmed after first publication.
+- `npm pack --dry-run` passed for all four packages; current local package contents are 4 / 6 / 12 / 4 files respectively (Core / Local MCP / Bridge / Stack). The Bridge count includes the Admin Panel first-run templates. Static registry/lock/workflow checks passed.
+- PR #25 hosted Windows / Node.js 22 workflow #113 passed. The post-merge `main` push workflow #47488605615 completed successfully on 2026-12-05. No package publication has occurred; GitHub package visibility/permissions must be confirmed after first publication.
 
-The modularized files have now been transferred into the source working tree. Fifteen pre-existing collision files were backed up under `C:\Users\Ali\Raya-Local-MCP-staging-20261126\source-collision-backup-20261126` before replacement; the root `package.json` was merged to retain source-only scripts and dependencies. The existing dirty worktree changes were not reset or cleaned. No Git add, commit, push, tag, or release has been created.
+Historical staging note (2026-11-26): the modularized files were transferred into the source working tree. Fifteen pre-existing collision files were backed up under `C:\Users\Ali\Raya-Local-MCP-staging-20261126\source-collision-backup-20261126` before replacement; the root `package.json` was merged to retain source-only scripts and dependencies. The existing dirty worktree changes were not reset or cleaned. No Git add, commit, push, tag, or release has been created.
