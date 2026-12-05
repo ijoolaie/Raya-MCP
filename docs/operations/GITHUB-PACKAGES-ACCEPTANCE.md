@@ -23,8 +23,9 @@ A tag push remains the only publishing trigger. The Registry acceptance job runs
 
 ## Evidence and limitations
 
-- Hosted verify-only run #47536098799 successfully installed all four published v0.1.0 packages with `GITHUB_TOKEN`; the publish job was skipped, so no republish occurred.
-- The first hosted run then failed in the consumer smoke because the smoke scripts were invoked from the repository checkout path. Node resolved imports relative to that path and could not find the SDK dependency in the isolated consumer. The harness was corrected to copy both smoke scripts into the temporary consumer root before execution. This correction is local and awaits a follow-up PR and hosted rerun.
-- A local replay using the existing GitHub CLI credential was denied by GitHub Packages because that credential lacks the required package scopes; no token was exposed or changed. The workflow-scoped `GITHUB_TOKEN` remains the intended test credential.
-- A successful authenticated install proves that the workflow token can read and install the packages. It does not by itself establish package visibility for anonymous users or prove the intended collaborator access list; review package visibility/access settings separately.
+- Initial hosted verify-only run #47536098799 successfully authenticated and installed all four published v0.1.0 packages, but its consumer smoke exposed a script-location module-resolution issue. The publish job was skipped; no republish occurred.
+- PR #31 fixed the harness by copying the Local MCP STDIO and Bridge consumer smoke scripts into the isolated consumer root before execution. PR #31 passed CI and was squash-merged to `main` as `224d6d5b80517c70879708d13af82017c90d501f`.
+- Post-merge hosted verify-only run #47537526562 completed successfully. The modular verification job passed, the authenticated Registry consumer installation and smoke job passed, and the publish job was skipped. This verifies installation of all four already-published v0.1.0 packages and execution of the consumer smoke checks without republishing.
+- The local replay using the existing GitHub CLI credential was previously denied by GitHub Packages because that credential lacked the required package scopes; no token was exposed or changed. The successful hosted run used the workflow-scoped `GITHUB_TOKEN`.
+- Successful authenticated installation proves that the workflow token can read and install the packages. It does not by itself establish package visibility for anonymous users or prove the intended collaborator access list; review package visibility/access settings separately.
 - Clean-machine interactive setup, upgrade/rollback, and external MCP client configuration remain separate acceptance gates.
