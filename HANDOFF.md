@@ -1251,7 +1251,16 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 Review the diff and run the workflow/static validation. Then request explicit authorization to push this branch and open a Draft PR. After merge, dispatch publish-github-packages.yml with verify_only=true to test the already-published v0.1.0 packages. Do not push a new package tag, republish, create a GitHub Release, or change package visibility as part of this follow-up.
 
 ### Remaining gates
-- Authenticated Registry installation and consumer smoke: implemented, hosted run pending.
+- Authenticated Registry installation and consumer smoke: four packages installed successfully in hosted run #47536098799; end-to-end consumer smoke exposed a script module-resolution issue, now fixed locally but not yet pushed/retested.
 - Package visibility and collaborator access: not verified.
 - Clean-machine/new-user first-run, external client setup, upgrade/rollback: pending.
 - Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO.
+
+### Post-merge Registry acceptance result — 2026-12-05
+- PR #30 was marked ready and squash-merged. Merge commit on `main`: `f4591383d15d7292407ecf2613d1b21e38022387`.
+- Manual workflow run #47536098799 was dispatched with `verify_only=true`. The modular verify job succeeded; the publish job was skipped as intended (no republish).
+- Registry acceptance installed and verified all four packages at `0.1.0`: `@ijoolaie/mcp-core`, `@ijoolaie/local-mcp`, `@ijoolaie/bridge`, and `@ijoolaie/stack`.
+- Consumer smoke then failed because smoke scripts were executed from the repository checkout path; Node resolved `@modelcontextprotocol/sdk` relative to that script location rather than the isolated consumer. This is a test-harness path issue, not a Registry download/authentication failure.
+- Local fix copies each smoke script into the temporary consumer before executing it, so imports resolve against the installed consumer dependencies. `node --check` and `git diff --check` pass.
+- Local attempt to repeat authenticated install using the existing GitHub CLI credential was denied by GitHub Packages because that credential lacks the required package scopes. No token was displayed or changed. Hosted GITHUB_TOKEN remains the authoritative path for retesting.
+- Next: request approval to commit/push this small fix and open a follow-up Draft PR; after merge, rerun `workflow_dispatch` with `verify_only=true`. Do not republish or create a tag/release.
