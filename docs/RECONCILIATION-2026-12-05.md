@@ -1,5 +1,17 @@
 # Repository Reconciliation — 2026-12-05
 
+> **Historical snapshot note:** The original reconciliation below records the state before PR #23 and PR #25 were merged. The following post-merge addendum is authoritative for the repository state after those merges.
+
+## Post-merge update — 2026-12-05
+
+- GitHub `main` is `884d8737df81ff04d6e040643a92cd5476294a1a`.
+- PR #25 (Admin Panel endpoint-profile CRUD) merged as `d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`. Its manual browser CRUD and live local STDIO fixture acceptance had passed before merge; hosted Windows / Node.js 22 workflow #113 passed.
+- PR #23 (dependency-security ledger reconciliation) merged as `884d8737df81ff04d6e040643a92cd5476294a1a`. The ledger now records PR #22's `minimatch@11.0.10` remediation. The GitHub Dependabot alert itself remains unverified.
+- The post-merge `main` push workflow #47488605615 completed successfully on 2026-12-05.
+- PRs #13–#20 remain eight open Draft PRs. PR #13's proposal to keep Raya Agent in this repository conflicts with the approved 2026-11-05 separate-repository architecture decision. PR #14 is a shared-client design proposal; PRs #15–#20 remain isolated test/native research. None is Production acceptance.
+- Route C is merged. Route B remains Phase 1 NOT ACCEPTED / Production NO-GO. Route D still requires deliberate package publication and Release 1.0 acceptance.
+- The original dirty local worktree and all pre-existing worktrees remain preserved. The post-merge documentation changes are being prepared in a separate detached worktree at `884d873`; no user worktree was reset, cleaned, staged, committed, or pushed.
+
 ## Scope and safety
 
 This reconciliation compares current GitHub `main`, the older local feature branch, open PRs, and the original dirty worktree. A separate clean worktree was created from current `origin/main`; Route C was then transferred into that worktree as a narrowly scoped change set.
