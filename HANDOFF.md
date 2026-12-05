@@ -1264,3 +1264,12 @@ Review the diff and run the workflow/static validation. Then request explicit au
 - Local fix copies each smoke script into the temporary consumer before executing it, so imports resolve against the installed consumer dependencies. `node --check` and `git diff --check` pass.
 - Local attempt to repeat authenticated install using the existing GitHub CLI credential was denied by GitHub Packages because that credential lacks the required package scopes. No token was displayed or changed. Hosted GITHUB_TOKEN remains the authoritative path for retesting.
 - Next: request approval to commit/push this small fix and open a follow-up Draft PR; after merge, rerun `workflow_dispatch` with `verify_only=true`. Do not republish or create a tag/release.
+
+## Latest continuation - Registry consumer acceptance closed - 2026-12-05
+
+- PR #31 (`Fix published consumer smoke module resolution`) passed hosted CI and was marked ready for review, then squash-merged. Merge commit on `main`: `224d6d5b80517c70879708d13af82017c90d501f`.
+- Post-merge workflow run #47537526562 was dispatched from `main` with `verify_only=true`: https://github.com/ijoolaie/Raya-MCP/actions/runs/47537526562.
+- Result: modular verification succeeded; authenticated Registry consumer installation and smoke succeeded; publish job was skipped. All four already-published v0.1.0 packages were installed and the packaged Local MCP STDIO and Bridge consumer smoke checks completed. No republish, tag, or GitHub Release was created.
+- Registry installation/authentication and hosted consumer smoke acceptance are now PASS for the published v0.1.0 set.
+- Remaining distribution gates: package visibility and collaborator access review; clean-machine/new-user first-run; external MCP client setup; upgrade/rollback. These are not implied by the successful workflow.
+- Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO. Do not treat Registry acceptance as Broker security acceptance.
