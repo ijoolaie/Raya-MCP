@@ -57,7 +57,8 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}input[ty
    <section class="card"><h2>سلامت و اتصال</h2><div class="health"><div class="healthitem"><b>Health</b><span id="healthz">—</span></div><div class="healthitem"><b>Ready</b><span id="readyz">—</span></div><div class="healthitem"><b>MCP initialize</b><span id="initialize">—</span></div><div class="healthitem"><b>Initialize epoch</b><span id="initializeEpoch">—</span></div><div class="healthitem"><b>Child process</b><span id="childState">—</span></div><div class="healthitem"><b>Generation</b><span id="generation">—</span></div><div class="healthitem"><b>Tools list observer</b><span id="toolsList">—</span></div></div><p class="muted small" style="margin:12px 0 0">پورت پنل: 8766 · تونل Raya: 8080</p></section>
   </section>
   <section class="page" id="page-mcp">
-   <section class="card"><div class="sectionhead"><h2>سرورهای MCP متصل‌شونده</h2><button class="btn" id="mcpRefreshBtn">به‌روزرسانی</button></div><p class="muted small">فهرست از فایل تنظیمات محلی <code>raya-admin-panel/mcp-endpoints.json</code> خوانده می‌شود. برای امنیت، دستور اجرا و مقدار کلیدها از پنل دریافت یا نمایش داده نمی‌شوند؛ فقط شناسهٔ متغیرهای محیطی در فایل تنظیمات ثبت می‌شود.</p><div class="roots" id="mcpEndpoints"><div class="muted small">برای دریافت فهرست، به‌روزرسانی را بزن.</div></div></section>
+   <section class="card"><div class="sectionhead"><h2>سرورهای MCP متصل‌شونده</h2><div class="actions"><button class="btn" id="mcpRefreshBtn">به‌روزرسانی</button><button class="btn primary" id="mcpAddEndpointBtn">افزودن پروفایل</button></div></div><p class="muted small">پروفایل‌ها در فایل تنظیمات محلی ذخیره می‌شوند. مقدار Secret ذخیره نمی‌شود؛ فقط نام متغیر محیطی ثبت می‌شود. ویرایش و حذف پروفایل هنگام اتصال آن غیرفعال است.</p><div class="roots" id="mcpEndpoints"><div class="muted small">برای دریافت فهرست، به‌روزرسانی را بزن.</div></div></section>
+   <section class="card" id="mcpEndpointEditor" hidden><div class="sectionhead"><h2 id="mcpEndpointEditorTitle">افزودن پروفایل MCP</h2><button class="btn" id="mcpCancelEndpointBtn">انصراف</button></div><p class="muted small">یک شیء JSON مطابق نمونه وارد کن. برای STDIO از transport برابر stdio و برای اتصال راه دور از streamable-http استفاده کن. مقدار env و headersEnv باید نام متغیر محیطی باشند، نه مقدار Secret.</p><textarea id="mcpEndpointJson" rows="14" spellcheck="false" style="width:100%;direction:ltr;text-align:left;font:12px/1.7 Consolas,monospace;background:#f8faff;color:#172448;border:1px solid #d8e0f3;border-radius:11px;padding:12px">{ "id": "local-tools", "name": "Local tools", "transport": "stdio", "command": "node", "args": ["server.mjs"], "env": {} }</textarea><div class="actions" style="margin-top:12px"><button class="btn primary" id="mcpSaveEndpointBtn">ذخیره پروفایل</button></div></section>
    <section class="card" id="mcpToolPanel" hidden><div class="sectionhead"><h2>ابزارهای سرور انتخاب‌شده</h2><span class="muted small" id="mcpSelectedEndpoint"></span></div><div class="fields"><div class="field"><label for="mcpToolSelect">ابزار</label><select id="mcpToolSelect"></select></div><div class="field"><label for="mcpToolArguments">ورودی JSON</label><textarea id="mcpToolArguments" rows="7" spellcheck="false">{}</textarea></div></div><p class="muted small" id="mcpToolDescription"></p><div class="actions"><button class="btn primary" id="mcpCallBtn">اجرای ابزار انتخاب‌شده</button></div><pre id="mcpToolResult" class="log-output" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
   </section>
   <section class="page" id="page-routes">
@@ -74,14 +75,14 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}input[ty
    <section class="card"><div class="sectionhead"><h2>گزارش اجرای پنل و تونل</h2><div class="logtoolbar"><label class="checkline"><input type="checkbox" id="autoScroll" checked> پیمایش خودکار</label><button class="btn" id="refreshLogsBtn">تازه‌سازی</button><button class="btn danger" id="clearLogsBtn">پاک کردن لاگ‌ها</button><button class="btn primary" id="saveLogPrefsBtn">ذخیره تنظیمات لاگ</button></div></div><div class="logmeta"><span id="logCount">۰ رویداد</span><span id="logUpdated">در انتظار دریافت گزارش</span></div><pre class="log empty" id="logOutput">در حال دریافت گزارش…</pre><div class="muted small">گزارش‌ها در حافظه پردازش پنل نگهداری می‌شوند. با بستن و اجرای دوباره پنل، تاریخچه قبلی پاک می‌شود.</div><div class="actions" style="margin-top:12px"><span id="logSaveState" class="muted small"></span></div></section>
   </section>
   <section class="page" id="page-about">
-   <section class="card"><h2>درباره Raya MCP</h2><p>Raya MCP پنل محلی مدیریت سرور، تونل و دسترسی پوشه‌هاست.</p><div class="health"><div class="healthitem"><b>نسخه پنل</b><span>1.0.0</span></div><div class="healthitem"><b>آدرس محلی</b><span>127.0.0.1:8766</span></div><div class="healthitem"><b>پورت تونل</b><span>8080</span></div></div><p class="muted small">این پنل فقط روی loopback ویندوز در دسترس است. فایل‌ها و توکن‌های محرمانه نباید در اختیار دیگران قرار گیرند.</p></section>
+   <section class="card"><h2>درباره Raya MCP</h2><p>Raya MCP پنل محلی مدیریت سرور، تونل و دسترسی پوشه‌هاست.</p><div class="health"><div class="healthitem"><b>نسخه پنل</b><span>1.0.0</span></div><div class="healthitem"><b>آدرس محلی</b><span>127.0.0.1:__PANEL_PORT__</span></div><div class="healthitem"><b>پورت تونل</b><span>8080</span></div></div><p class="muted small">این پنل فقط روی loopback ویندوز در دسترس است. فایل‌ها و توکن‌های محرمانه نباید در اختیار دیگران قرار گیرند.</p></section>
   </section>
  </div>
  <div class="foot">Raya MCP Admin · دسترسی محلی · توکن پنل در حافظه نشست نگهداری می‌شود.</div>
 </main></div><div class="toast" id="toast"></div>
 <script>
 const TOKEN="__PANEL_TOKEN__";history.replaceState(null,"","");
-const $=id=>document.getElementById(id);let current=null,roots=[],logsBusy=false,activePage="dashboard",settingsDirty=false,mcpEndpoints=[],selectedMcpEndpoint=null,mcpTools=[];
+const $=id=>document.getElementById(id);let current=null,roots=[],logsBusy=false,activePage="dashboard",settingsDirty=false,mcpEndpoints=[],selectedMcpEndpoint=null,mcpTools=[],editingMcpEndpointId=null;
 const titles={dashboard:"داشبورد",mcp:"سرورهای MCP",routes:"مسیرها",settings:"تنظیمات",troubleshooting:"Troubleshooting",logs:"لاگ‌ها",about:"درباره"};
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3500);}
@@ -100,7 +101,8 @@ function renderMcpEndpoints(){
     const action=endpoint.state==="connected"
       ?'<button class="btn" data-mcp-action="tools" data-id="'+esc(endpoint.id)+'">مشاهده ابزارها</button><button class="btn danger" data-mcp-action="disconnect" data-id="'+esc(endpoint.id)+'">قطع اتصال</button>'
       :'<button class="btn primary" data-mcp-action="connect" data-id="'+esc(endpoint.id)+'">اتصال</button>';
-    return '<div class="root"><div><strong>'+esc(endpoint.name)+'</strong><div class="muted small">'+esc(endpoint.id)+' · '+esc(endpoint.transport)+' · '+state+'</div>'+server+'</div><div class="actions">'+action+'</div></div>';
+    const manage='<button class="btn" data-mcp-action="edit" data-id="'+esc(endpoint.id)+'"'+(endpoint.state==="connected"?" disabled":"")+'>'+"ویرایش"+'</button><button class="btn danger" data-mcp-action="remove" data-id="'+esc(endpoint.id)+'"'+(endpoint.state==="connected"?" disabled":"")+'>'+"حذف"+'</button>';
+    return '<div class="root"><div><strong>'+esc(endpoint.name)+'</strong><div class="muted small">'+esc(endpoint.id)+' · '+esc(endpoint.transport)+' · '+state+'</div>'+server+'</div><div class="actions">'+action+manage+'</div></div>';
   }).join("");
 }
 async function loadMcpEndpoints(){
@@ -108,6 +110,32 @@ async function loadMcpEndpoints(){
   catch(e){$("mcpEndpoints").textContent="خطا در دریافت فهرست: "+e.message;toast(e.message);}
 }
 async function refreshMcpEndpoints(){await loadMcpEndpoints();}
+async function openMcpEndpointEditor(id=null){
+  editingMcpEndpointId=id;
+  const editor=$("mcpEndpointEditor");
+  if(id){
+    const data=await api("/mcp/endpoints/config");
+    const endpoint=(data.endpoints||[]).find(item=>item.id===id);
+    if(!endpoint)throw new Error("پروفایل موردنظر پیدا نشد.");
+    $("mcpEndpointEditorTitle").textContent="ویرایش پروفایل MCP";
+    $("mcpEndpointJson").value=JSON.stringify(endpoint,null,2);
+  }else{
+    $("mcpEndpointEditorTitle").textContent="افزودن پروفایل MCP";
+    $("mcpEndpointJson").value=JSON.stringify({id:"local-tools",name:"Local tools",transport:"stdio",command:"node",args:["server.mjs"],env:{}},null,2);
+  }
+  editor.hidden=false;
+  editor.scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function saveMcpEndpointEditor(){
+  let endpoint;
+  try{endpoint=JSON.parse($("mcpEndpointJson").value);}
+  catch(e){throw new Error("JSON نامعتبر است: "+e.message);}
+  await api("/mcp/endpoints/save",{endpoint,originalId:editingMcpEndpointId});
+  $("mcpEndpointEditor").hidden=true;
+  editingMcpEndpointId=null;
+  toast("پروفایل ذخیره شد.");
+  await loadMcpEndpoints();
+}
 async function showMcpTools(id){
   try{
     const data=await api("/mcp/tools",{id});
@@ -121,6 +149,9 @@ async function showMcpTools(id){
   }catch(e){toast("خطا در دریافت ابزارها: "+e.message);}
 }
 $("mcpRefreshBtn").addEventListener("click",refreshMcpEndpoints);
+$("mcpAddEndpointBtn").addEventListener("click",()=>openMcpEndpointEditor().catch(e=>toast(e.message)));
+$("mcpCancelEndpointBtn").addEventListener("click",()=>{$("mcpEndpointEditor").hidden=true;editingMcpEndpointId=null;});
+$("mcpSaveEndpointBtn").addEventListener("click",async event=>{const button=event.currentTarget;button.disabled=true;try{await saveMcpEndpointEditor();}catch(e){toast(e.message);}finally{button.disabled=false;}});
 $("mcpEndpoints").addEventListener("click",async event=>{
   const button=event.target.closest("button[data-mcp-action]");if(!button)return;
   const id=button.dataset.id,action=button.dataset.mcpAction;button.disabled=true;
@@ -128,6 +159,8 @@ $("mcpEndpoints").addEventListener("click",async event=>{
     if(action==="connect"){await api("/mcp/connect",{id});toast("اتصال برقرار شد.");await loadMcpEndpoints();await showMcpTools(id);}
     else if(action==="disconnect"){await api("/mcp/disconnect",{id});toast("اتصال قطع شد.");if(selectedMcpEndpoint===id){selectedMcpEndpoint=null;$("mcpToolPanel").hidden=true;}await loadMcpEndpoints();}
     else if(action==="tools")await showMcpTools(id);
+    else if(action==="edit")await openMcpEndpointEditor(id);
+    else if(action==="remove"){if(!confirm("پروفایل "+id+" حذف شود؟"))return;await api("/mcp/endpoints/remove",{id});toast("پروفایل حذف شد.");await loadMcpEndpoints();}
   }catch(e){toast(e.message);await loadMcpEndpoints();}
   finally{button.disabled=false;}
 });

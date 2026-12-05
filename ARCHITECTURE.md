@@ -69,7 +69,7 @@ Bridge package and compatibility launchers
   └─ external Tunnel Client (not vendored)
 ```
 
-The Local MCP source now resides in its own package and depends on Core through the public package API. The root wrapper paths remain for compatibility with existing launchers and tests. Bridge is extracted as a workspace package that depends on Core's client/transport APIs but not Local MCP. Its programmatic connector supports arbitrary configured STDIO and Streamable HTTP MCP servers; Admin Panel now lists configured profiles, connects/disconnects, discovers tools and invokes them; profile editing remains a local file operation.
+The Local MCP source now resides in its own package and depends on Core through the public package API. The root wrapper paths remain for compatibility with existing launchers and tests. Bridge is extracted as a workspace package that depends on Core's client/transport APIs but not Local MCP. Its programmatic connector supports arbitrary configured STDIO and Streamable HTTP MCP servers; Admin Panel lists configured profiles, provides authenticated create/update/delete through a JSON profile editor, connects/disconnects, discovers tools and invokes tools. This CRUD slice is validated in the isolated 2026-12-05 integration worktree but is not yet committed or merged to GitHub main.
 
 ## Research boundary
 

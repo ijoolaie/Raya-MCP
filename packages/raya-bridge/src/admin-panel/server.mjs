@@ -45,6 +45,7 @@ let logLines = [];
 let shuttingDown = false;
 let lifecycleQueue = Promise.resolve();
 let endpointRegistryPromise = null;
+let endpointConfigQueue = Promise.resolve();
 
 async function getEndpointRegistry() {
   if (!endpointRegistryPromise) {
@@ -62,6 +63,63 @@ async function getEndpointRegistry() {
   return endpointRegistryPromise;
 }
 
+function serializeEndpointConfig(operation) {
+  const current = endpointConfigQueue.then(operation, operation);
+  endpointConfigQueue = current.catch(() => {});
+  return current;
+}
+
+async function writeEndpointConfig(endpoints) {
+  const validated = parseBridgeEndpointConfig({ version: 1, endpoints });
+  await fs.mkdir(path.dirname(MCP_ENDPOINTS_FILE), { recursive: true });
+  await atomicJson(MCP_ENDPOINTS_FILE, { version: 1, endpoints: validated });
+  if (endpointRegistryPromise) {
+    const registry = await endpointRegistryPromise;
+    registry.endpoints = validated;
+  }
+  return validated;
+}
+
+async function saveMcpEndpoint(input, originalId = null) {
+  return serializeEndpointConfig(async () => {
+    const [endpoint] = parseBridgeEndpointConfig({ version: 1, endpoints: [input] });
+    const registry = await getEndpointRegistry();
+    const existingIndex = registry.endpoints.findIndex(item => item.id === endpoint.id);
+    if (originalId === null && existingIndex >= 0) throw new Error("شناسه این پروفایل از قبل وجود دارد.");
+    if (originalId !== null && originalId !== endpoint.id) throw new Error("شناسه پروفایل هنگام ویرایش قابل تغییر نیست.");
+    const index = originalId === null ? -1 : registry.endpoints.findIndex(item => item.id === originalId);
+    if (originalId !== null && index < 0) throw new Error("پروفایل موردنظر برای ویرایش دیگر وجود ندارد.");
+    if (index >= 0 && registry.connector.listSessions().some(session => session.id === endpoint.id)) {
+      throw new Error("ابتدا اتصال این سرور را قطع کن؛ پروفایل متصل قابل ویرایش نیست.");
+    }
+    const endpoints = [...registry.endpoints];
+    if (index >= 0) endpoints[index] = endpoint;
+    else endpoints.push(endpoint);
+    const validated = await writeEndpointConfig(endpoints);
+    addLog("پروفایل MCP ذخیره شد: " + endpoint.id);
+    return { endpoint: publicBridgeEndpoint(validated.find(item => item.id === endpoint.id), registry.connector.listSessions()), created: index < 0 };
+  });
+}
+
+async function removeMcpEndpoint(id) {
+  return serializeEndpointConfig(async () => {
+    const registry = await getEndpointRegistry();
+    findConfiguredEndpoint(registry, id);
+    if (registry.connector.listSessions().some(session => session.id === id)) {
+      throw new Error("ابتدا اتصال این سرور را قطع کن؛ پروفایل متصل قابل حذف نیست.");
+    }
+    const endpoints = registry.endpoints.filter(item => item.id !== id);
+    await writeEndpointConfig(endpoints);
+    addLog("پروفایل MCP حذف شد: " + id);
+    return { removedId: id };
+  });
+}
+
+async function listMcpEndpointConfigs() {
+  const registry = await getEndpointRegistry();
+  return registry.endpoints.map(endpoint => ({ ...endpoint }));
+}
+
 function findConfiguredEndpoint(registry, id) {
   if (typeof id !== "string" || !id.trim()) throw new TypeError("MCP endpoint id is required.");
   const endpoint = registry.endpoints.find(item => item.id === id);
@@ -75,16 +133,20 @@ async function listMcpEndpoints() {
 }
 
 async function connectMcpEndpoint(id) {
-  const registry = await getEndpointRegistry();
-  const endpoint = findConfiguredEndpoint(registry, id);
-  const result = await registry.connector.connectEndpoint(resolveBridgeEndpointConfig(endpoint));
-  return { ...publicBridgeEndpoint(endpoint, registry.connector.listSessions()), serverInfo: result.serverInfo };
+  return serializeEndpointConfig(async () => {
+    const registry = await getEndpointRegistry();
+    const endpoint = findConfiguredEndpoint(registry, id);
+    const result = await registry.connector.connectEndpoint(resolveBridgeEndpointConfig(endpoint));
+    return { ...publicBridgeEndpoint(endpoint, registry.connector.listSessions()), serverInfo: result.serverInfo };
+  });
 }
 
 async function disconnectMcpEndpoint(id) {
-  const registry = await getEndpointRegistry();
-  findConfiguredEndpoint(registry, id);
-  return registry.connector.disconnect(id);
+  return serializeEndpointConfig(async () => {
+    const registry = await getEndpointRegistry();
+    findConfiguredEndpoint(registry, id);
+    return registry.connector.disconnect(id);
+  });
 }
 
 async function listMcpTools(id) {
@@ -403,7 +465,7 @@ const app = http.createServer(async (req, res) => {
     if (safeEqual(queryToken, TOKEN)) headers["set-cookie"] = "raya_panel=" + TOKEN + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400";
     res.writeHead(200, headers);
     const html = await fs.readFile(path.join(HERE, "index.html"), "utf8");
-    res.end(html.replace("__PANEL_TOKEN__", TOKEN));
+    res.end(html.replace("__PANEL_TOKEN__", TOKEN).replaceAll("__PANEL_PORT__", String(PORT)));
     return;
   }
   if (!req.url?.startsWith("/api/")) { res.writeHead(404); res.end("Not found"); return; }
@@ -433,6 +495,9 @@ const app = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && req.url === "/api/logs") return send(res, 200, { logs: logLines.slice(-100) });
     if (req.method === "GET" && req.url === "/api/mcp/endpoints") return send(res, 200, { endpoints: await listMcpEndpoints() });
+    if (req.method === "GET" && req.url === "/api/mcp/endpoints/config") return send(res, 200, { endpoints: await listMcpEndpointConfigs() });
+    if (req.method === "POST" && req.url === "/api/mcp/endpoints/save") { const input = await readBody(req); return send(res, 200, await saveMcpEndpoint(input.endpoint, input.originalId ?? null)); }
+    if (req.method === "POST" && req.url === "/api/mcp/endpoints/remove") { const input = await readBody(req); return send(res, 200, await removeMcpEndpoint(input.id)); }
     if (req.method === "POST" && req.url === "/api/mcp/connect") { const input = await readBody(req); return send(res, 200, await connectMcpEndpoint(input.id)); }
     if (req.method === "POST" && req.url === "/api/mcp/disconnect") { const input = await readBody(req); return send(res, 200, await disconnectMcpEndpoint(input.id)); }
     if (req.method === "POST" && req.url === "/api/mcp/tools") { const input = await readBody(req); return send(res, 200, await listMcpTools(input.id)); }

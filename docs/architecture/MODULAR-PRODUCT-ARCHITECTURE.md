@@ -96,7 +96,7 @@ The Stack release manifest MUST record exact component versions and compatibilit
 
 ## 7. Current implementation baseline (2026-11-26)
 
-The current staging tree is **partially modularized**. Core, Local MCP, Bridge and Stack have separate workspace package boundaries. Programmatic Bridge endpoint connectivity, Admin Panel operations for preconfigured profiles and the Stack profile manifest are implemented; endpoint-profile editing remains pending; GitHub Packages registry metadata and a private publishing workflow are integrated in the source working tree, with hosted validation and first publication pending:
+The current staging tree is **partially modularized**. Core, Local MCP, Bridge and Stack have separate workspace package boundaries. Programmatic Bridge endpoint connectivity, Admin Panel operations for preconfigured profiles, authenticated endpoint-profile CRUD in the isolated 2026-12-05 integration worktree, and the Stack profile manifest are implemented. The CRUD slice is not yet committed or merged; human acceptance, hosted validation, and first publication remain pending:
 
 - `packages/raya-mcp-core/` contains `@ijoolaie/mcp-core@0.1.0`, which owns MCP server construction and transport factories.
 - `packages/raya-local-mcp/` contains `@ijoolaie/local-mcp@0.1.0`, which depends on Core and owns Local MCP runtime and capability handlers.
@@ -141,7 +141,8 @@ Core, Local MCP and Bridge are current workspace package boundaries. Bridge depe
 - [x] Pack and install Core + Bridge in a clean consumer project; verify the connector works without Local MCP and the Admin Panel enforces token protection.
 - [x] Implement a programmatic MCP endpoint/client connector for arbitrary configured STDIO and Streamable HTTP servers.
 - [x] Add authenticated Admin Panel endpoints and MCP page for listing preconfigured profiles, connecting/disconnecting, tool discovery and tool invocation.
-- [ ] Add an endpoint-profile editor; profile creation/editing remains a local file operation for security.
+- [x] Add an authenticated JSON endpoint-profile editor with server-side schema validation; secrets remain environment-variable references and connected profiles cannot be edited or deleted.
+- [ ] Complete human visual/fresh-user acceptance and hosted CI for the endpoint-profile editor before merging or publishing.
 - [ ] Validate optional tunnel integration and lifecycle behavior against more than the current Raya tunnel profile.
 - [x] Integrate GitHub Packages publish workflow into the source working tree.
 - [ ] Complete hosted release validation and compatibility policy.
