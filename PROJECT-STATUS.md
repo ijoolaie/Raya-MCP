@@ -1,8 +1,19 @@
 # Raya MCP Stack — Integration Status
 
-**Review date:** 2026-11-26\
-**Tree:** `C:\Users\Ali\local-mcp-bridge`\
-**Status:** modular packages and private GitHub Packages workflow integrated into the local source working tree; pre-release validation passed; not published.
+**Review date:** 2026-12-05\
+**Tree:** `C:\Users\Ali\local-mcp-bridge\.worktrees\reconciliation-main-20261205`\
+**Status:** Route C endpoint-profile CRUD has been transferred selectively into an isolated worktree based on current GitHub `main`; focused and full modular validation pass. Human visual review, manual create/edit/delete, and live local STDIO connect/discover/invoke/disconnect acceptance have passed. The change is committed and pushed in PR #25 (`feature/admin-panel-endpoint-profiles`). Hosted Windows / Node.js 22 CI passed (workflow #113); no independent review has been submitted, and merge/publication remain pending.
+
+## Current route status
+
+| Route | Status | Current evidence / remaining gate |
+|---|---|---|
+| A — Modular packages | Implemented in GitHub `main` | `npm run verify:modular` passes; all four packed consumer profiles pass. |
+| B — Native Broker/Provisioner | **NOT ACCEPTED / Production NO-GO** | Native prototypes and Draft PRs remain research/test-only; no Production integration. |
+| C — Admin Panel endpoint profiles | Implemented, manually accepted, and submitted in open PR #25; not yet in GitHub `main` | Authenticated profile create/update/delete, real loopback panel API connect/discover/call/disconnect, and cleanup all passed against a long-running local MCP fixture (`ping` → `pong`). Bridge tests 18/18, modular verification, root tests/lint and diff check pass. The earlier `node --version` closure was an expected negative-control result. Hosted CI passed (workflow #113); review/merge remain pending. |
+| D — CI / packaging / release | Local validation passes | Package dry-runs and audit pass locally. Hosted CI for PR #25 passed (workflow #113); GitHub Packages publication and Release 1.0 acceptance remain pending. |
+
+PR #25 is based on `main` commit `28a9264e52d20529b2718d38767eb1c8adec3378`. The older feature branch is divergent (9 branch-only commits / 8 main-only commits) and its whole-branch merge simulation reports 15 conflicting paths. Do not merge it wholesale. The original dirty worktree and existing worktrees remain preserved. See [docs/RECONCILIATION-2026-12-05.md](docs/RECONCILIATION-2026-12-05.md) for the file-level reconciliation and evidence.
 
 ## Product shape
 
@@ -15,7 +26,7 @@ The approved product family is **Raya MCP Stack**, composed of three independent
 
 Users should be able to install any supported component profile or the full Stack. The formal dependency rules and migration gates are in [docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md](docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md).
 
-**Current implementation reality:** Raya MCP Core (`@ijoolaie/mcp-core`), Raya Local MCP (`@ijoolaie/local-mcp`) and Raya Bridge (`@ijoolaie/bridge`) exist as separate npm workspace packages; the integrated `@ijoolaie/stack` meta-package pins all three. Local MCP and Bridge depend on Core public APIs; Bridge does not depend on Local MCP. All three have independent package boundaries. The programmatic Bridge connector supports STDIO and Streamable HTTP; Admin Panel endpoint-profile editing remains pending; the GitHub Packages private publishing workflow is integrated in the source working tree, but hosted validation and actual publication remain pending.
+**Current implementation reality:** Raya MCP Core (`@ijoolaie/mcp-core`), Raya Local MCP (`@ijoolaie/local-mcp`) and Raya Bridge (`@ijoolaie/bridge`) exist as separate npm workspace packages; the integrated `@ijoolaie/stack` meta-package pins all three. Local MCP and Bridge depend on Core public APIs; Bridge does not depend on Local MCP. The Bridge connector supports STDIO and Streamable HTTP. Admin Panel endpoint-profile CRUD is implemented and validated, committed as `c07a492`, and submitted in PR #25; it is not yet merged to GitHub `main`. Hosted CI and actual package publication remain pending.
 
 ## Current source map
 
@@ -27,7 +38,7 @@ Users should be able to install any supported component profile or the full Stac
 | Raya MCP Stack | `packages/raya-stack/` | Full distribution meta-package, pinned compatibility manifest and four component-selection profiles |
 | Research only | `.native-probe/`, `research/` | Not production runtime dependencies |
 
-## Modularization progress
+## Historical modularization progress (baseline 2026-11-26)
 
 - **Gate 0 — Architecture baseline: documentation completed and integrated into the source working tree.** The approved product model, component responsibilities, dependency rules, adoption profiles, independent version/release expectations and migration gates are recorded in `docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md`.
 - README, architecture overview, repository structure, development guide and operations index now point to the modular product model and explicitly distinguish target architecture from current implementation.
@@ -46,7 +57,7 @@ Users should be able to install any supported component profile or the full Stac
 
 - **Gate 5 — CI enforcement: integrated into the source working tree.** Added `scripts/verify-modular-packages.mjs` and `npm run verify:modular`; it checks package identity/dependency boundaries and forbidden source imports, packs all four packages, installs each adoption profile into a fresh consumer, runs Local MCP's 47-tool STDIO smoke and Bridge's Core-only connector check. `npm run verify:modular` passed locally after the final Bridge Admin Panel endpoint UI/API integration. It runs the root syntax check, Core 6/6 tests, Bridge 8/8 tests, Stack 3/3 tests, package/import boundary assertions, all four packed clean-install profiles, Local MCP's 47-tool STDIO consumer smoke, Bridge's connector smoke, Bridge-to-Local-MCP Streamable HTTP integration smoke and the packed-consumer Admin Panel auth/endpoint lifecycle smoke. `.github/workflows/ci.yml` now runs it before the legacy aggregate tests; hosted Actions execution awaits a commit/push.
 
-## Validation evidence
+## Historical validation evidence (baseline 2026-11-26)
 
 - The pre-install curated source tree contained 918 files at the initial staging audit; its measured size before generated `node_modules/` was approximately 5.88 MB. `node_modules/` is ignored and excluded from release contents.
 - Forbidden-file audit previously returned zero matches.
@@ -72,7 +83,7 @@ Users should be able to install any supported component profile or the full Stac
 - Added `docs/operations/GITHUB-PACKAGES-PUBLISHING.md` with private install/authentication and first-release instructions.
 - Scope migration updated 34 source/documentation/configuration files and the npm lockfile. `npm ls --depth=0` resolves all four renamed workspace packages.
 - `npm run verify:modular` passed after the scope migration: syntax checks, Core 6/6, Bridge 8/8, Stack 3/3, all four clean-install profiles, Local MCP and Bridge consumer smoke tests, and HTTP integration.
-- `npm pack --dry-run` passed for all four packages; package contents are 4 / 6 / 7 / 4 files respectively. Static registry/lock/workflow checks passed.
+- `npm pack --dry-run` passed for all four packages; current local package contents are 4 / 6 / 12 / 4 files respectively (Core / Local MCP / Bridge / Stack). The Bridge count includes the Admin Panel first-run templates. Static registry/lock/workflow checks passed.
 - No GitHub Actions run or remote package publication has occurred. GitHub package visibility/permissions must be confirmed after first publication.
 
 The modularized files have now been transferred into the source working tree. Fifteen pre-existing collision files were backed up under `C:\Users\Ali\Raya-Local-MCP-staging-20261126\source-collision-backup-20261126` before replacement; the root `package.json` was merged to retain source-only scripts and dependencies. The existing dirty worktree changes were not reset or cleaned. No Git add, commit, push, tag, or release has been created.

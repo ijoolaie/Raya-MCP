@@ -94,9 +94,9 @@ The Stack release manifest MUST record exact component versions and compatibilit
 - Optional tunnel software remains an external integration unless a future explicit product decision changes that boundary.
 - Secrets and machine-local configuration must remain outside source control.
 
-## 7. Current implementation baseline (2026-11-26)
+## 7. Current implementation baseline (updated 2026-12-05; historical baseline 2026-11-26)
 
-The current staging tree is **partially modularized**. Core, Local MCP, Bridge and Stack have separate workspace package boundaries. Programmatic Bridge endpoint connectivity, Admin Panel operations for preconfigured profiles and the Stack profile manifest are implemented; endpoint-profile editing remains pending; GitHub Packages registry metadata and a private publishing workflow are integrated in the source working tree, with hosted validation and first publication pending:
+The current staging tree is **partially modularized**. Core, Local MCP, Bridge and Stack have separate workspace package boundaries. Programmatic Bridge endpoint connectivity, Admin Panel operations for preconfigured profiles, authenticated endpoint-profile CRUD in the isolated 2026-12-05 integration worktree, and the Stack profile manifest are implemented. The CRUD slice is committed in PR #25 but not yet merged; human acceptance passed, hosted validation and first publication remain pending:
 
 - `packages/raya-mcp-core/` contains `@ijoolaie/mcp-core@0.1.0`, which owns MCP server construction and transport factories.
 - `packages/raya-local-mcp/` contains `@ijoolaie/local-mcp@0.1.0`, which depends on Core and owns Local MCP runtime and capability handlers.
@@ -106,7 +106,7 @@ The current staging tree is **partially modularized**. Core, Local MCP, Bridge a
 - The root `package.json` is a private npm workspace shell with legacy identity `local-mcp-bridge@0.1.0`; product package identities are declared in `packages/raya-mcp-core/`, `packages/raya-local-mcp/`, `packages/raya-bridge/` and `packages/raya-stack/`.
 - The Admin Panel depends on machine-local configuration and an external Tunnel Client for some operations.
 
-Core, Local MCP and Bridge are current workspace package boundaries. Bridge depends on Core public client/transport APIs but not Local MCP. Its programmatic connector supports STDIO and Streamable HTTP; the Admin Panel endpoint-profile editor remains pending; the GitHub Packages publishing workflow is integrated in the source working tree but has not yet run on GitHub.
+Core, Local MCP and Bridge are current workspace package boundaries. Bridge depends on Core public client/transport APIs but not Local MCP. Its programmatic connector supports STDIO and Streamable HTTP; authenticated Admin Panel endpoint-profile CRUD is implemented and accepted locally, submitted in PR #25, and awaiting hosted CI/review. The GitHub Packages publishing workflow is integrated in the source working tree but has not yet run on GitHub.
 
 ## 8. Migration plan and release gates
 
@@ -134,14 +134,16 @@ Core, Local MCP and Bridge are current workspace package boundaries. Bridge depe
 - [x] Integrate GitHub Packages publish workflow into the source working tree; hosted execution and first publication remain pending.
 - [ ] Finalize package compatibility policy.
 
-### Gate 3 — Extract Bridge (package, programmatic connector and panel operations implemented; profile editor pending)
+### Gate 3 — Extract Bridge (package, programmatic connector and endpoint-profile editor implemented; hosted CI passed; review/merge pending)
 - [x] Create `@ijoolaie/bridge` as an independent workspace package that depends on Core public client/transport APIs and not Local MCP.
 - [x] Move the Admin Panel server/UI into the package; retain root compatibility wrappers and the Local MCP STDIO adapter.
 - [x] Externalize workspace/configuration paths, tunnel profile, health endpoints and headless startup through environment variables.
 - [x] Pack and install Core + Bridge in a clean consumer project; verify the connector works without Local MCP and the Admin Panel enforces token protection.
 - [x] Implement a programmatic MCP endpoint/client connector for arbitrary configured STDIO and Streamable HTTP servers.
 - [x] Add authenticated Admin Panel endpoints and MCP page for listing preconfigured profiles, connecting/disconnecting, tool discovery and tool invocation.
-- [ ] Add an endpoint-profile editor; profile creation/editing remains a local file operation for security.
+- [x] Add an authenticated JSON endpoint-profile editor with server-side schema validation; secrets remain environment-variable references and connected profiles cannot be edited or deleted.
+- [x] Complete human visual acceptance and fresh-user create/edit/delete plus live local STDIO connect/discover/invoke/disconnect acceptance for the endpoint-profile editor.
+- [ ] Complete hosted CI and review PR #25 before merging or publishing.
 - [ ] Validate optional tunnel integration and lifecycle behavior against more than the current Raya tunnel profile.
 - [x] Integrate GitHub Packages publish workflow into the source working tree.
 - [ ] Complete hosted release validation and compatibility policy.
@@ -160,7 +162,7 @@ Core, Local MCP and Bridge are current workspace package boundaries. Bridge depe
 - [x] Automate packed clean-install acceptance for Core-only, Local-MCP-only, Bridge-only and Full-Stack profiles.
 - [x] Include Local MCP STDIO and Bridge connector smoke checks in the modular verification script.
 - [x] Add `npm run verify:modular` to the GitHub Actions CI workflow before the legacy aggregate test step.
-- [ ] Confirm the first hosted GitHub Actions run after changes are committed/pushed.
+- [ ] Confirm hosted GitHub Actions runs for PR #25 and subsequent release changes.
 
 ### Completion criteria
 
