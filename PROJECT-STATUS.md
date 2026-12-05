@@ -2,7 +2,7 @@
 
 **Review date:** 2026-12-05\
 **Tree:** `C:\Users\Ali\local-mcp-bridge\.worktrees\reconciliation-main-20261205`\
-**Status:** Route C endpoint-profile CRUD has been transferred selectively into an isolated worktree based on current GitHub `main`; focused and full modular validation pass. Human visual review, manual create/edit/delete, and live local STDIO connect/discover/invoke/disconnect acceptance have passed. The change is committed and pushed in PR #25 (`feature/admin-panel-endpoint-profiles`). Hosted CI and review/merge are pending; publication remains out of scope.
+**Status:** Route C endpoint-profile CRUD has been transferred selectively into an isolated worktree based on current GitHub `main`; focused and full modular validation pass. Human visual review, manual create/edit/delete, and live local STDIO connect/discover/invoke/disconnect acceptance have passed. The change is committed and pushed in PR #25 (`feature/admin-panel-endpoint-profiles`). Hosted Windows / Node.js 22 CI passed (workflow #113); no independent review has been submitted, and merge/publication remain pending.
 
 ## Current route status
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | A — Modular packages | Implemented in GitHub `main` | `npm run verify:modular` passes; all four packed consumer profiles pass. |
 | B — Native Broker/Provisioner | **NOT ACCEPTED / Production NO-GO** | Native prototypes and Draft PRs remain research/test-only; no Production integration. |
-| C — Admin Panel endpoint profiles | Implemented, manually accepted, and submitted in open PR #25; not yet in GitHub `main` | Authenticated profile create/update/delete, real loopback panel API connect/discover/call/disconnect, and cleanup all passed against a long-running local MCP fixture (`ping` → `pong`). Bridge tests 18/18, modular verification, root tests/lint and diff check pass. The earlier `node --version` closure was an expected negative-control result. Hosted CI and review/merge remain pending. |
-| D — CI / packaging / release | Local validation passes | Package dry-runs and audit pass locally. Hosted CI for PR #25, GitHub Packages publication and Release 1.0 acceptance remain pending. |
+| C — Admin Panel endpoint profiles | Implemented, manually accepted, and submitted in open PR #25; not yet in GitHub `main` | Authenticated profile create/update/delete, real loopback panel API connect/discover/call/disconnect, and cleanup all passed against a long-running local MCP fixture (`ping` → `pong`). Bridge tests 18/18, modular verification, root tests/lint and diff check pass. The earlier `node --version` closure was an expected negative-control result. Hosted CI passed (workflow #113); review/merge remain pending. |
+| D — CI / packaging / release | Local validation passes | Package dry-runs and audit pass locally. Hosted CI for PR #25 passed (workflow #113); GitHub Packages publication and Release 1.0 acceptance remain pending. |
 
 PR #25 is based on `main` commit `28a9264e52d20529b2718d38767eb1c8adec3378`. The older feature branch is divergent (9 branch-only commits / 8 main-only commits) and its whole-branch merge simulation reports 15 conflicting paths. Do not merge it wholesale. The original dirty worktree and existing worktrees remain preserved. See [docs/RECONCILIATION-2026-12-05.md](docs/RECONCILIATION-2026-12-05.md) for the file-level reconciliation and evidence.
 

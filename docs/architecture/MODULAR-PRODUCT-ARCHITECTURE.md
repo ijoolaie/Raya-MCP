@@ -134,7 +134,7 @@ Core, Local MCP and Bridge are current workspace package boundaries. Bridge depe
 - [x] Integrate GitHub Packages publish workflow into the source working tree; hosted execution and first publication remain pending.
 - [ ] Finalize package compatibility policy.
 
-### Gate 3 — Extract Bridge (package, programmatic connector and endpoint-profile editor implemented; hosted validation pending)
+### Gate 3 — Extract Bridge (package, programmatic connector and endpoint-profile editor implemented; hosted CI passed; review/merge pending)
 - [x] Create `@ijoolaie/bridge` as an independent workspace package that depends on Core public client/transport APIs and not Local MCP.
 - [x] Move the Admin Panel server/UI into the package; retain root compatibility wrappers and the Local MCP STDIO adapter.
 - [x] Externalize workspace/configuration paths, tunnel profile, health endpoints and headless startup through environment variables.

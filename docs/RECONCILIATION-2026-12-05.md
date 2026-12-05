@@ -29,7 +29,7 @@ Ten PRs are open after creating Route C PR #25:
 - PR #23 — dependency-security ledger reconciliation; non-Draft, documentation-only, currently mergeable.
 - PRs #13–#20 — eight Draft PRs covering roadmap/security documentation and isolated Broker research/tests. They remain research/test work, not Production acceptance.
 - PR #24 — Admin Panel offline API credential recovery; merged into `main` on 2026-12-04.
-- PR #25 — Admin Panel endpoint-profile CRUD; open, hosted CI running.
+- PR #25 — Admin Panel endpoint-profile CRUD; open, Windows / Node.js 22 hosted CI passed (workflow #113).
 
 PR #24 is already part of current main and was not replayed. PR #23 was not merged as part of this task.
 
@@ -69,21 +69,21 @@ The transfer deliberately did not include the unrelated privileged-helper featur
 - `git diff --check`: PASS.
 - Security boundary check confirmed the Admin Panel server still imports `buildTunnelEnvironment` from `child-env.mjs` and uses it to construct the tunnel child environment.
 
-These local validation results were completed on the isolated integration worktree before commit. Human browser and live local MCP acceptance also passed. Hosted CI is running on PR #25; these results do not claim Production Broker acceptance, package publication, or Release 1.0.
+These local validation results were completed on the isolated integration worktree before commit. Human browser and live local MCP acceptance also passed. Hosted Windows / Node.js 22 CI passed on PR #25 (workflow #113); this does not claim Production Broker acceptance, package publication, or Release 1.0.
 
 ## Current route disposition
 
 1. **Route A — modular packages:** present in current main; local clean-consumer verification passed.
 2. **Route B — Native Broker/Provisioner:** Phase 1 remains NOT ACCEPTED; Production remains NO-GO. Draft research PRs and isolated native tests do not change this gate.
-3. **Route C — Admin Panel endpoint-profile CRUD:** implemented in the isolated current-main worktree. Human visual review and manual create/save, edit/save, and delete acceptance passed. A live acceptance run through the authenticated Admin Panel API also passed: a disposable STDIO MCP fixture connected, advertised `ping`, returned `pong` when invoked, disconnected, and its temporary profile was removed. It is committed as `c07a492` and pushed in PR #25; hosted CI and review/merge remain open.
+3. **Route C — Admin Panel endpoint-profile CRUD:** implemented in the isolated current-main worktree. Human visual review and manual create/save, edit/save, and delete acceptance passed. A live acceptance run through the authenticated Admin Panel API also passed: a disposable STDIO MCP fixture connected, advertised `ping`, returned `pong` when invoked, disconnected, and its temporary profile was removed. It is committed in PR #25; hosted CI passed (workflow #113), while independent review and merge remain open.
 4. **Route D — CI/release:** local validation passes. Hosted CI for PR #25, package publication, and Release 1.0 acceptance remain pending.
 
 The roadmap authority mismatch was corrected in `docs/PROJECT-ROADMAP.md`: root `PROJECT-STATUS.md` is the current route/integration snapshot; `docs/CURRENT-STATUS.md` is a historical engineering log.
 
 ## Next safe steps
 
-1. Wait for hosted CI on PR #25, then review any failures or requested changes.
-2. Review PR #23 independently; it is unrelated to Route C.
+1. PR #25 hosted CI passed; no independent review is recorded. Keep it open until a deliberate merge decision.
+2. PR #23 was independently inspected: one documentation file, four insertions/four deletions, hosted Windows / Node.js 22 CI passed, no review comments, and GitHub reports mergeable/clean. Its ledger update accurately records PR #22's merged `minimatch@11.0.10`; the separate Dependabot alert state remains unverified. Do not merge either PR without a separate explicit decision.
 3. Keep Native Broker research separate; do not connect prototypes to Production handlers or weaken Phase 1 gates.
 4. Do not merge, publish, tag, or deploy without a separate explicit decision.
 
