@@ -6,7 +6,7 @@ After PR #26 was squash-merged, the seven remaining Draft PR branches (#14–#20
 
 - `main`: `ad3245aa37e826168b0b958fe8be131937010e3c`
 - The previous common base `c967dcb104acbc33b8a4af8087747e8f1c2a8648` was six commits behind.
-- All seven PR branches now contain the current `main` commit as an ancestor.
+- All seven PR branches contain current `main` as an ancestor.
 - GitHub reports all seven PRs open, Draft, targeting `main`, and `mergeable=true`.
 - No PR was merged or closed as part of this synchronization. No runtime release, tag, package publication, or deployment was performed.
 
@@ -35,8 +35,32 @@ For those overlapping status/handoff files, the current `main` versions were ret
 - Git ancestry check passed for all seven branches: current `origin/main` is an ancestor of each synchronized head.
 - All seven synchronized worktrees were clean before push.
 - GitHub metadata was re-read after push: all seven PRs report `mergeable=true`.
-- PR #20's 13 native Windows test commands were run locally on the synchronized branch: all passed. Reported counts include 25 lexical-path checks, 39 directory-enumeration checks, 83 root-registry/context checks, 31 root-security-policy checks, 34 lifecycle checks, 20 deadline checks, 23 overlapped-pipe lifetime checks, 42 reaper checks, 57 frame checks, 69 request/error checks, 123 message-pipe transport checks, and 84 overlapped message-frame checks. The HANDLE-chain test also passed; symlink fixtures were skipped where the local token lacked the required privilege (1314).
-- Hosted Windows / Node.js 22 CI was observed running for all seven updated PR heads at the time of this note; results were still pending. Run IDs: #14 `47491127878`, #15 `47491140197`, #16 `47491144068`, #17 `47491148009`, #18 `47491152154`, #19 `47491155415`, #20 `47491160372`.
+- Hosted GitHub Actions Windows / Node.js 22 CI passed for all seven updated heads:
+  - PR #14 run `47491127878`
+  - PR #15 run `47491140197`
+  - PR #16 run `47491144068`
+  - PR #17 run `47491148009`
+  - PR #18 run `47491152154`
+  - PR #19 run `47491155415`
+  - PR #20 run `47491160372`
+- PR #20's 13 native Windows test commands were run locally on the synchronized branch and passed. The HANDLE-chain test passed; symlink fixtures were skipped where the local token lacked the required privilege (1314). The hosted CI result is separate from these native test results.
+- PRs #14–#20 have no submitted GitHub reviews or inline review threads at this check. They remain Draft; green CI and mergeability do not constitute independent code/security review.
+
+## PR disposition
+
+- **#14:** documentation-only shared-client isolation design. It correctly describes the current HTTP path as unsuitable for multi-principal production use. Keep Draft pending architecture review; it is a proposal, not implementation.
+- **#15:** test-only root-relative read adapter. Its synchronized experiment demonstrates the admission-time hard-link count check is raceable. This is a useful negative security finding, not an acceptable production boundary.
+- **#16:** test-only named-pipe DACL and remote-client rejection probes.
+- **#17:** test-only reciprocal named-pipe peer PID, TokenUser and TokenSessionId identity probe.
+- **#18:** test-only root/parent HANDLE pinning probe.
+- **#19:** test-only Broker v2 pinned-root read-only service prototype. Its PR discussion records successful elevated acceptance and green CI for an earlier source head; the synchronized head adds the current-main ancestry. This scoped prototype acceptance does not accept the broader Phase 1 matrix.
+- **#20:** test-only read-operation contracts, frame protocol, HANDLE-relative root registry and overlapped message-pipe experiments. Local native commands and hosted CI pass, but production integration and full operation acceptance remain incomplete.
+
+No PR in this group should be promoted to Production solely because CI is green. Phase 1 remains **IN PROGRESS / NOT ACCEPTED** and Production remains **NO-GO**. Keep #14–#20 Draft until the relevant architecture/security review and explicit merge decisions are complete.
+
+## PR #27 — this report
+
+This report is submitted separately as documentation-only PR #27. Its hosted Windows / Node.js 22 CI was still running when this revision was prepared; check the PR's current status before merging.
 
 ## Worktree preservation
 
