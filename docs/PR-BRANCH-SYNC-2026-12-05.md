@@ -103,4 +103,50 @@ Do not infer from the presence of generated session IDs that session isolation b
 
 ## Worktree preservation
 
-The pre-existing PR #19 worktree and its untracked `.native-probe/broker-v2-pinned-read/READ-OPERATIONS-DESIGN.md` were left untouched. The pre-existing PR #20 worktree was also left untouched. Synchronization and verification were performed in separate temporary worktrees under the staging workspace.
+The pre-existing PR #19 worktree and its untracked `.native-probe/broker-v2-pinned-read/READ-OPERATIONS-DESIGN.md` were left untouched. The pre-existing PR #20 worktree was also left untouched.
+
+## Follow-up verification — 2026-12-05
+
+This section supersedes earlier statements in this report about the pending PR #14 CI run and the previous PR #27 head.
+
+### PR #14 corrected design and final CI result
+
+The factual and scope corrections identified in the architecture review were applied to `docs/SHARED-CLIENT-SERVICE-DESIGN.md` on the existing PR #14 branch:
+
+- Commit: `6216bc3e45ac1c4f72a73693bde8d9f8d0e245ef` (`docs: correct shared client isolation design`).
+- The current HTTP transport's `sessionIdGenerator: () => randomUUID()` is now described accurately; the document explicitly says generated IDs do not prove session isolation.
+- Shared ChatGPT + Raya Agent hosting is described as a possible extension requiring separate architecture approval.
+- The current Agent stdio-child lifecycle and the need for a future attach/connect lifecycle are documented; Agent shutdown must not stop an independently owned service.
+- `git diff --check` passed and the isolated worktree was clean after push.
+
+The corrected PR #14 head is open, Draft, unmerged, and mergeable against `main` at `ad3245aa37e826168b0b958fe8be131937010e3c`. GitHub reports no submitted reviews or inline review comments. CI run #129 (`47493770829`) for the exact corrected head completed with conclusion **success**. All eight substantive workflow steps passed, including modular-package/clean-install verification and MCP/format-tool tests. The completed job log is now available; the observed `path_not_allowed` and `feature_disabled` entries are expected negative-probe outcomes, and the Node `punycode` deprecation warning did not fail the run.
+
+The earlier factual and scope corrections are therefore complete. The remaining gates are not documentation fixes: explicit architecture approval for any shared-client deployment, implementation of principal-specific authentication/authorization/session isolation, and independent security and filesystem acceptance. PR #14 remains Draft; CI success is not security approval.
+
+### PRs #15–#20 current research disposition
+
+The synchronized heads remain open Draft PRs targeting the current `main`. Their hosted Windows / Node.js 22 CI runs are successful:
+
+| PR | CI run | Current evidence and limitation |
+|---:|---:|---|
+| #15 | `47491140197` | Read-only HANDLE-relative adapter research. The synchronized hard-link race proves that an admission-time `NumberOfLinks == 1` check can be bypassed between check and read. This is a confirmed negative security result; the adapter is not an acceptable enforcement boundary. |
+| #16 | `47491144068` | Test-only named-pipe DACL and `PIPE_REJECT_REMOTE_CLIENTS` probes. One-host UNC loopback is not a true second-host remote-client test and does not validate production service identity/SDDL. |
+| #17 | `47491148009` | Test-only reciprocal peer PID, TokenUser SID, and TokenSessionId checks. Both processes use the same interactive identity/session; service-token and cross-user/session cases remain untested. |
+| #18 | `47491152154` | Test-only root/parent HANDLE pinning on one Windows NTFS host. It does not cover the full operation matrix or close the hard-link check/use race. |
+| #19 | `47491155415` | Test-only Broker v2 pinned-root read-only vertical slice. Its narrowly scoped elevated acceptance is useful evidence, but it is one fixed root/one read operation and is not full Phase 1 acceptance. |
+| #20 | `47491160372` | Test-only read-operation contracts, frame protocol, root registry, and overlapped message-pipe experiments. Thirteen local native test commands passed; symlink fixtures requiring unavailable local privilege were skipped, not passed. Production integration and the complete acceptance matrix remain incomplete. |
+
+No submitted GitHub reviews or inline review threads were found for PRs #15–#20. The PRs remain research artifacts; green CI and mergeability do not change their security status. In particular, PR #20's CI workflow additions validate its isolated native probes, not a production Broker integration.
+
+### PR #27 report status
+
+This report's current PR #27 head is `4710eda546725d90b18a8f5cd2e7f8e0055ae609`. Hosted Windows / Node.js 22 CI run #128 (`47493018027`) completed with conclusion **success**.
+
+### Updated disposition
+
+- PR #14: corrected design proposal; keep Draft pending architecture approval and independent implementation/security gates.
+- PRs #15–#18: keep Draft as isolated research/test evidence; do not treat as production-ready components.
+- PR #19: keep Draft; its limited prototype acceptance does not complete Phase 1.
+- PR #20: keep Draft; its broad test-only work and CI additions do not constitute production integration or full operation acceptance.
+
+No PR #14–#20 was merged, closed, or promoted. Phase 1 remains **IN PROGRESS / NOT ACCEPTED** and Production remains **NO-GO**. Synchronization and verification were performed in separate temporary worktrees under the staging workspace.
