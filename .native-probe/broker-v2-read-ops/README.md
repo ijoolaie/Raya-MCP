@@ -91,7 +91,7 @@ bounded RAYA_ERROR category and does not suppress the other roots.
   summary, not a continuation/session implementation.
 - The active registry reference prevents shutdown while all roots are processed.
 - raya_workspace_list_free releases every page.
-- The 298-assertion root-registry suite covers two-root listing, separate results,
+- The 276-assertion root-registry suite covers two-root listing, separate results,
   truncation, per-root error isolation, cleanup and active-reference release.
 
 This is not production workspace_list integration: no framed request dispatcher,
