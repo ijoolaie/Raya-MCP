@@ -1156,7 +1156,7 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 ### Workspace and preservation
 - Continue in `C:\Users\Ali\local-mcp-bridge\.worktrees\local-trusted-release-20261205` on branch `raya/local-trusted-release-20261205`, based on `origin/main` / `ad3245aa37e826168b0b958fe8be131937010e3c`.
 - The original checkout remains dirty with 143 pre-existing status entries; do not reset, clean, switch branches in, or stage from it. Existing worktrees remain preserved.
-- Candidate edits are uncommitted. No commit, push, PR, tag, package publication, Release, service restart or runtime credential change has occurred.
+- Candidate commit `270d2488afe7c58413229bdff0ad7b4edceed255` is pushed to `origin/raya/local-trusted-release-20261205`; Draft PR #29 targets `main` (`https://github.com/ijoolaie/Raya-MCP/pull/29`). No tag, package publication, Release, service restart or runtime credential change has occurred.
 
 ### Implemented candidate slice
 - Removed the implicit per-user `DEFAULT_ROOTS` list from `packages/raya-local-mcp/src/server.mjs`. Direct startup now requires non-empty `MCP_ALLOWED_ROOTS`; missing/empty values throw an actionable error before MCP startup.
@@ -1180,7 +1180,7 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 1. Final candidate checks are complete: `npm run lint`, `npm test`, `npm run verify:modular`, `npm audit --omit=dev`, `npm ls --depth=0`, all four `npm pack --dry-run` checks and `git diff --check` passed. The source/package scan found no machine-specific user paths or stale `@raya` package scope in the relevant runtime/package files.
 2. Live Tunnel Client environment inheritance to its configured MCP child remains unverified. Do not start/restart a live tunnel or touch credentials without explicit user authorization; verify the effective `workspace_roots` only in a controlled manual acceptance.
 3. Clean-machine/new-user first-run acceptance, supported MCP client configuration, published-package installation/authentication, and upgrade/rollback remain pending.
-4. Review the final candidate diff and report it. Do not commit, push, open a PR, create a tag, publish packages or release without explicit authorization.
+4. PR #29 is open as Draft. Wait for its CI results, review any failures and resolve them on the same branch. Do not merge, create a tag, publish packages or release without separate explicit authorization.
 
 ### Non-goals / safety boundaries
 - Native Broker Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not integrate IOCP or native prototypes into the first Local Trusted release.

@@ -1,8 +1,8 @@
 # Raya MCP Stack — Integration Status
 
 **Review date:** 2026-12-05\
-**Tree:** release-candidate worktree `raya/local-trusted-release-20261205`, based on GitHub `main` at `ad3245aa37e826168b0b958fe8be131937010e3c`; candidate changes are local and uncommitted\
-**Status:** PR #23 (dependency-security ledger reconciliation), PR #24 (credential recovery), PR #25 (Admin Panel endpoint-profile CRUD), and PR #26 (post-merge documentation reconciliation) are merged. Route C is part of `main`; its manual browser CRUD and live local STDIO connect/discover/invoke/disconnect acceptance passed before merge, and its hosted Windows / Node.js 22 CI workflow #113 passed. The original local checkout remains dirty and is preserved; no local changes were copied into this documentation worktree.
+**Tree:** GitHub Draft PR #29 head `270d2488afe7c58413229bdff0ad7b4edceed255` on `raya/local-trusted-release-20261205`, based on `main` at `ad3245aa37e826168b0b958fe8be131937010e3c`\
+**Status:** Draft PR #29 contains the Local Trusted Mode release candidate on the current main base. PR #23 (dependency-security ledger reconciliation), PR #24 (credential recovery), PR #25 (Admin Panel endpoint-profile CRUD), and PR #26 (post-merge documentation reconciliation) are merged. Route C is part of `main`; its manual browser CRUD and live local STDIO connect/discover/invoke/disconnect acceptance passed before merge, and its hosted Windows / Node.js 22 CI workflow #113 passed. The original local checkout remains dirty and is preserved; no local changes were copied into this documentation worktree.
 
 ## Current route status
 
@@ -100,6 +100,6 @@ Candidate scope: deliver a useful local-first MCP release without claiming OS sa
 - Verified: `npm run lint` PASS; `npm test` PASS (startup fail-closed regression, 42 core smoke assertions, 34 format/config checks, HTTP 401/200, 36 URL/SSRF checks); `npm run verify:modular` PASS (Core 6/6, Bridge 19/19, Stack 3/3, all four clean-install profiles and packed consumer integrations); final `npm audit --omit=dev` reported zero vulnerabilities; all four package `npm pack --dry-run` checks passed after the final startup, Bridge environment and documentation edits.
 - GitHub `main` CI run #47490809179 passed all six workflow steps, including dependency audit, syntax checks, modular package verification and the MCP/format test suite.
 - Not accepted yet: published-package installation/authentication, clean-machine first-run by a new user, upgrade/rollback, external client setup, and any production claim of race-free filesystem confinement. Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO.
-- No commit, push, PR, tag, package publication, Release, live service restart, or change to the original dirty checkout was made.
+- Candidate committed as `270d2488afe7c58413229bdff0ad7b4edceed255` and pushed to `raya/local-trusted-release-20261205`; Draft PR #29 is open. No tag, package publication, Release, live service restart, or change to the original dirty checkout was made.
 
 Historical staging note (2026-11-26): the modularized files were transferred into the source working tree. Fifteen pre-existing collision files were backed up under `C:\Users\Ali\Raya-Local-MCP-staging-20261126\source-collision-backup-20261126` before replacement; the root `package.json` was merged to retain source-only scripts and dependencies. The existing dirty worktree changes were not reset or cleaned. No Git add, commit, push, tag, or release has been created.
