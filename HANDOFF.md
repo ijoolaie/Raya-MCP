@@ -1188,9 +1188,9 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 
 ### Remaining gates / next action
 1. Final candidate checks are complete: `npm run lint`, `npm test`, `npm run verify:modular`, `npm audit --omit=dev`, `npm ls --depth=0`, all four `npm pack --dry-run` checks and `git diff --check` passed. The source/package scan found no machine-specific user paths or stale `@raya` package scope in the relevant runtime/package files.
-2. Candidate-specific live Tunnel Client environment inheritance to its configured MCP child remains unverified. The successful active-runtime check used the legacy local launcher in the original checkout and cannot be attributed to PR #29. Verify the candidate path only in a controlled manual acceptance; do not restart a live tunnel or touch credentials without explicit user authorization.
+2. Candidate-specific Tunnel Client environment inheritance is now verified in an isolated local integration probe: Tunnel Client v0.0.17 `dev proxy` spawned a disposable MCP STDIO child, which received the exact test `MCP_ALLOWED_ROOTS`, explicit PowerShell opt-in and dummy credential while excluding an unrelated sentinel and `OPENAI_API_KEY`. The child completed `initialize`, `notifications/initialized` and `tools/list` successfully (HTTP 200). This is candidate-helper + Tunnel Client child-launch evidence, not a live production-tunnel check; no active service or credential was touched. See `docs/acceptance/TUNNEL-CLIENT-CHILD-ENV-2026-12-05.md`.
 3. Clean-machine/new-user first-run acceptance, supported MCP client configuration, published-package installation/authentication, and upgrade/rollback remain pending.
-4. PR #29 remains open as Draft. Its latest CI run #47525742089 passed. Continue with controlled candidate-specific child-environment acceptance and clean-machine first-run validation; do not restart the active tunnel or touch credentials without explicit user authorization. Do not merge, create a tag, publish packages or release without separate explicit authorization.
+4. PR #29 remains open as Draft. Its latest candidate head is `bb9d97d76b8b1e085de36da5a132d77d104ebb03`; hosted CI run #47528210284 passed. Tunnel Client child-environment propagation is now verified in the isolated probe; clean-machine first-run and published-package install/authentication remain pending. Do not restart the active tunnel or touch credentials without explicit user authorization. Do not merge, create a tag, publish packages or release without separate explicit authorization.
 
 ### Non-goals / safety boundaries
 - Native Broker Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not integrate IOCP or native prototypes into the first Local Trusted release.
@@ -1221,3 +1221,10 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 2. Commit and push the synchronized candidate/documentation update to PR #29 using the already authorized candidate branch.
 3. Recheck PR #29 CI on the new head. Keep it Draft until the two acceptance gates above are completed.
 4. Keep research PRs #14–#20 and #28 separate; Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO.
+
+## Tunnel Client child-environment acceptance — 2026-12-05
+- Hosted CI run #47528210284 for PR #29 completed successfully on candidate head `bb9d97d76b8b1e085de36da5a132d77d104ebb03`.
+- The isolated Tunnel Client v0.0.17 `dev proxy` integration probe passed: five Boolean environment assertions in the MCP child; MCP initialize, initialized notification and tools/list each returned HTTP 200. The test stub advertised zero tools by design.
+- The first probe attempt exposed a command-parser quoting issue: quoted Windows backslashes were removed. Forward-slash Windows paths fixed the test harness; no product source change was needed for this issue.
+- The probe used only an ephemeral loopback listener, in-memory control plane, disposable child and dummy credential. It did not connect to or modify the active tunnel, Admin Panel, production credential store or other services.
+- Remaining release gates: published-package installation/authentication, clean-machine/new-user first-run, client setup and upgrade/rollback. PR #29 remains Draft; no merge, tag, package publication or release is authorized by this acceptance result.
