@@ -60,7 +60,46 @@ No PR in this group should be promoted to Production solely because CI is green.
 
 ## PR #27 — this report
 
-This report is submitted separately as documentation-only PR #27. Its hosted Windows / Node.js 22 CI was still running when this revision was prepared; check the PR's current status before merging.
+This report is submitted separately as documentation-only PR #27.
+
+- Latest head: `3028ced777d0dd437143aec9776871d099cff0ce`.
+- Hosted Windows / Node.js 22 CI run #127 (`47491908497`) completed with conclusion **success**. This supersedes the earlier note that no check was reported for the latest head.
+- The initial report commit also passed CI run #126 (`47491435971`).
+
+## PR #14 — architecture review (2026-12-05)
+
+The design's separation of ingress, authentication, authorization, per-principal roots/capabilities, session identity, audit identity, and service lifecycle is directionally sound. It also correctly keeps production shared access behind independent security and filesystem-confinement acceptance gates. This is still a design proposal; no runtime behavior is implemented by PR #14.
+
+### Alignment with the approved Raya MCP / Raya Agent boundary
+
+The 2026-11-05 architecture decision keeps Raya MCP and Raya Agent as independent products and repositories. Raya MCP owns MCP protocol/transport, tool schemas, host capability adapters and MCP lifecycle; Raya Agent owns planning, orchestration, approvals, context and UX, and must consume MCP through a versioned public protocol rather than importing MCP private internals.
+
+PR #14 is compatible with that boundary only as a future MCP-hosted multi-client service. It adds a new deployment/integration direction—one MCP service shared by ChatGPT and Raya Agent—which was not itself approved by the 2026-11-05 decision. It must not be treated as authorization to expose a shared endpoint or enable remote execution.
+
+The current Raya Agent implementation is not yet a client of such a shared remote service: its `McpRuntimeSupervisor` launches and supervises a local MCP child over stdio, performs initialize and tools/list, and reports `toolExecutionEnabled=false` and `orchestrationEnabled=false`. The current public Agent docs explicitly say no MCP tool invocation is available. Moving to a shared service therefore requires a separately designed Agent attach/connect lifecycle; the Agent must not stop the MCP service when its own client exits.
+
+### Source facts that need correction in PR #14
+
+The PR says the current HTTP transport uses `sessionIdGenerator: undefined`. That statement is stale against current `main` source at `packages/raya-local-mcp/src/server.mjs` (blob `92a92c9885383b3c160da92b983e31778d2e4e25`): it currently creates the transport with `sessionIdGenerator: () => randomUUID()`. The current implementation is therefore session-ID-generating, not the stateless configuration described in the PR.
+
+The remaining key concerns in the proposal are still supported by current source:
+- one process-level MCP server and one Streamable HTTP transport are created for the HTTP listener;
+- a single `MCP_BEARER_TOKEN` is used for every HTTP client, with no distinct server-derived principal or per-client credential profile;
+- `ROOTS` is process-wide and tool registration receives the shared root set, not an immutable per-principal request context;
+- the Origin allowlist is a browser-origin defense, not client authentication or authorization;
+- the listener defaults to loopback, but `MCP_HOST` can override the bind host.
+
+Do not infer from the presence of generated session IDs that session isolation between different principals has been proven. The current single-server/single-transport arrangement needs explicit concurrent multi-session and cross-principal isolation tests before any shared-client production claim.
+
+### Required revisions and acceptance evidence before promotion
+
+1. Correct the stale `sessionIdGenerator` description and distinguish generated session IDs from independently isolated server/transport state.
+2. State explicitly that shared ChatGPT + Agent hosting is a proposed extension requiring owner approval and a compatible Agent connection/lifecycle design.
+3. Define the actual credential issuer/provisioning, audience/resource binding, scope mapping, key rotation, revocation and failure behavior; OAuth compatibility language alone is not an implementation plan.
+4. Add tests for two distinct principals concurrently, wrong/revoked/expired credentials, cross-principal session reuse, root/tool policy separation, session expiry, bounded concurrency, disconnect, restart, and attach-only Agent shutdown.
+5. Keep filesystem Phase 1 NOT ACCEPTED and Production NO-GO until its independent gate passes.
+
+**Disposition:** keep PR #14 Draft. Its architecture is promising but needs the factual correction and explicit integration decision above. No PR #14 review, merge, or runtime change was submitted as part of this review. Its synchronized-head CI run #119 (`47491127878`) passed; that result validates the workflow, not the proposed security architecture.
 
 ## Worktree preservation
 
