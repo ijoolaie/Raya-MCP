@@ -1,15 +1,36 @@
 # @ijoolaie/local-mcp
 
-Raya Local MCP provides local workspace and machine capabilities on top of Raya MCP Core. It can run directly over MCP STDIO or authenticated Streamable HTTP; it does not require Raya Bridge.
+Raya Local MCP provides local workspace and machine capabilities on top of Raya MCP Core. It runs directly over MCP STDIO or an optional authenticated Streamable HTTP endpoint; it does not require Raya Bridge.
 
-## Run
+## Install and run
 
 ```powershell
 npm install @ijoolaie/local-mcp
-node --input-type=module -e "import '@ijoolaie/local-mcp'"
+$env:MCP_ALLOWED_ROOTS = (Resolve-Path "C:\Path\To\Your\Workspace").Path
+node .\node_modules\@ijoolaie\local-mcp\src\server.mjs
 ```
 
-For the normal CLI-style entry point, run `node src/server.mjs` from this package directory. Add `--http` to select Streamable HTTP; HTTP mode requires `MCP_BEARER_TOKEN` with at least 32 characters. `MCP_ALLOWED_ROOTS` can be set to a semicolon-separated list of allowed workspace roots.
+`MCP_ALLOWED_ROOTS` is required and must contain one or more existing, trusted workspace directories separated by semicolons. No home-directory or project-folder defaults are granted. For authenticated Streamable HTTP, set `MCP_BEARER_TOKEN` to a private value of at least 32 characters and run the same entry point with `--http`. HTTP binds to `127.0.0.1` by default; do not expose it directly to the internet.
+
+## MCP client configuration (STDIO)
+
+Add a server entry to the MCP client's configuration and replace both placeholder paths with real paths on the host:
+
+```json
+{
+  "mcpServers": {
+    "raya-local": {
+      "command": "node",
+      "args": ["C:\\Path\\To\\Your\\App\\node_modules\\@ijoolaie\\local-mcp\\src\\server.mjs"],
+      "env": {
+        "MCP_ALLOWED_ROOTS": "C:\\Path\\To\\Your\\Workspace"
+      }
+    }
+  }
+}
+```
+
+For multiple workspaces, separate absolute paths in `MCP_ALLOWED_ROOTS` with semicolons. Do not add `MCP_ENABLE_POWERSHELL` unless you deliberately want to grant shell execution with the Windows account's permissions.
 
 ## Architecture
 
@@ -20,4 +41,4 @@ For the normal CLI-style entry point, run `node src/server.mjs` from this packag
 
 ## Maturity
 
-Version 0.1.0 is the first extracted package boundary. Independent consumer install and full clean-room acceptance are still required before publication.
+Version 0.1.0 is the first extracted package boundary. The repository's `npm run verify:modular` acceptance installs all four consumer profiles and exercises the Local MCP STDIO consumer. Remote GitHub Packages publication and first-use validation from a published package remain pending.

@@ -1,8 +1,8 @@
 # Raya MCP Stack
 
-A modular MCP product family composed of **Raya MCP Core**, **Raya Local MCP**, and **Raya Bridge**. Users can choose an individual component or the integrated Stack. `@ijoolaie/mcp-core@0.1.0`, `@ijoolaie/local-mcp@0.1.0`, `@ijoolaie/bridge@0.1.0` and the `@ijoolaie/stack@0.1.0` meta-package live in `packages/` as separate npm workspace packages. Local MCP and Bridge depend on Core; Bridge does not depend on Local MCP. Bridge's programmatic connector supports STDIO and Streamable HTTP MCP servers. Authenticated Admin Panel endpoint-profile CRUD is merged to `main` through PR #25; manual browser and live fixture acceptance passed, and hosted Windows / Node.js 22 workflow #113 passed. All four install profiles previously passed clean-consumer acceptance. Post-merge `main` CI run #47488605615 completed successfully; GitHub Packages publication and Release 1.0 acceptance remain pending.
+A modular MCP product family composed of **Raya MCP Core**, **Raya Local MCP**, and **Raya Bridge**. Users can choose an individual component or the integrated Stack. `@ijoolaie/mcp-core@0.1.0`, `@ijoolaie/local-mcp@0.1.0`, `@ijoolaie/bridge@0.1.0` and the `@ijoolaie/stack@0.1.0` meta-package live in `packages/` as separate npm workspace packages. Local MCP and Bridge depend on Core; Bridge does not depend on Local MCP. Bridge's programmatic connector supports STDIO and Streamable HTTP MCP servers. Authenticated Admin Panel endpoint-profile CRUD is merged to `main` through PR #25; manual browser and live fixture acceptance passed, and hosted Windows / Node.js 22 workflow #113 passed. All four install profiles passed clean-consumer acceptance again in the isolated 2026-12-05 release candidate after explicit workspace-root enforcement was added. Post-merge `main` CI run #47490809179 completed successfully; GitHub Packages publication and Release 1.0 acceptance remain pending.
 
-The current executable is the **Raya Local MCP** implementation: a Windows-first local MCP server for development workspaces, exposed through STDIO and an optional authenticated Streamable HTTP endpoint.
+The current executable is the **Raya Local MCP** implementation: a Windows-first local MCP server for development workspaces, exposed through STDIO and an optional authenticated Streamable HTTP endpoint. See [the Local MCP package guide](packages/raya-local-mcp/README.md) for installation and a copy-ready STDIO client configuration.
 
 ## Current staging status
 
@@ -48,10 +48,13 @@ From the repository root in a fresh clone:
 npm ci
 npm run check
 npm run verify:modular
+$env:MCP_ALLOWED_ROOTS = (Resolve-Path "C:\Path\To\Your\Workspace").Path
 npm start
 ```
 
-For authenticated Streamable HTTP mode, set `MCP_BEARER_TOKEN` to a private value of at least 32 characters, then run `npm run start:http`. Optional `MCP_HOST` and `MCP_PORT` default to `127.0.0.1` and `8765`.
+`MCP_ALLOWED_ROOTS` is required. Set it to one or more existing, trusted workspace directories separated by semicolons. Raya MCP does not infer or grant access to folders in your user profile. The `start-mcp-stdio.cmd` launcher defaults to its own directory only when `MCP_ALLOWED_ROOTS` is not already set.
+
+For authenticated Streamable HTTP mode, set `MCP_BEARER_TOKEN` to a private value of at least 32 characters and set `MCP_ALLOWED_ROOTS` as above, then run `npm run start:http`. Optional `MCP_HOST` and `MCP_PORT` default to `127.0.0.1` and `8765`.
 
 The Admin Panel supports preconfigured external MCP endpoints through `raya-admin-panel/mcp-endpoints.json`; copy and edit the packaged `mcp-endpoints.example.json` (also present at `raya-admin-panel/mcp-endpoints.example.json`) and keep all secret values in environment variables. The panel and Windows launchers also require machine-local configuration and the separately installed Tunnel Client. See [raya-admin-panel/README.md](raya-admin-panel/README.md). Do not commit `panel-config.json`, `raya-config.json`, API keys, panel tokens, tunnel profiles or other local credentials.
 

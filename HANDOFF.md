@@ -1140,3 +1140,49 @@ Phase 1 filesystem confinement remains IN PROGRESS / NOT ACCEPTED. The native HA
 
 ### Exact next action
 Review the nine-file documentation diff in the detached worktree, resolve any factual or wording issues, run `git diff --check` and documentation consistency checks, then prepare a narrowly scoped documentation PR only after explicit user authorization. Do not merge Draft PRs #13–#20, publish packages, create tags/releases, change credentials, or integrate Native Broker code without separate approval.
+
+## Continuation handoff — Local Trusted Mode release candidate — 2026-12-05
+
+### Current GitHub PR inventory
+- `main` is `ad3245aa37e826168b0b958fe8be131937010e3c`; PR #26 is merged and is the current main commit.
+- Nine Draft PRs remain open: #14–#20, #27 and #28. PR #13 was closed without merge; its Personal Agent proposal was not adopted. PR #27 is documentation-only branch synchronization; PR #28 is a test-only overlapped transport experiment. PR #14 is a shared-client isolation design proposal; #15–#20 remain research/test-only.
+- Main CI run #47490809179 passed. PR #27's latest head did not yet have a reported workflow run at the time of this check; do not infer green CI from its earlier commits.
+
+### Original checkout launcher distinction
+- The original dirty checkout contains an untracked legacy `raya-admin-panel/stdio-launcher.mjs` and `start-mcp-stdio-panel.cmd`. The launcher reads its local panel config, validates the configured roots, and constructs `MCP_ALLOWED_ROOTS` plus `MCP_ENABLE_POWERSHELL` before directly starting the server.
+- That legacy launcher is not present in GitHub `main` or this release-candidate worktree. Its source was inspected only; its panel config was not read and the launcher was not executed. The modified `start-mcp-stdio.cmd` in the original dirty checkout remains untouched.
+- Do not treat the legacy local launcher/config as part of the candidate package or as evidence that the packaged Bridge/Tunnel Client path is accepted.
+
+### Workspace and preservation
+- Continue in `C:\Users\Ali\local-mcp-bridge\.worktrees\local-trusted-release-20261205` on branch `raya/local-trusted-release-20261205`, based on `origin/main` / `ad3245aa37e826168b0b958fe8be131937010e3c`.
+- The original checkout remains dirty with 143 pre-existing status entries; do not reset, clean, switch branches in, or stage from it. Existing worktrees remain preserved.
+- Candidate edits are uncommitted. No commit, push, PR, tag, package publication, Release, service restart or runtime credential change has occurred.
+
+### Implemented candidate slice
+- Removed the implicit per-user `DEFAULT_ROOTS` list from `packages/raya-local-mcp/src/server.mjs`. Direct startup now requires non-empty `MCP_ALLOWED_ROOTS`; missing/empty values throw an actionable error before MCP startup.
+- Replaced machine-specific absolute paths in `start-mcp-stdio.cmd`. It preserves a supplied allowlist and otherwise uses only the launcher's own directory. It does not enable PowerShell.
+- Added `startup-config-test.mjs` to the root `npm test` and `npm run check` chains; updated `http-smoke-test.mjs` to pass an explicit local root.
+- Updated Local MCP package installation instructions with a copy-ready STDIO client configuration, corrected the Bridge README package scope path, and updated `SECURITY-BOUNDARIES.md`, `TEST-COVERAGE.md`, `PROJECT-STATUS.md`, `docs/PROJECT-ROADMAP.md` and `docs/CURRENT-STATUS.md`.
+- Bridge Admin Panel now validates `panel-config.json` roots and forwards `MCP_ALLOWED_ROOTS` plus explicit PowerShell opt-in to the external Tunnel Client process. Actual inheritance to its configured MCP child remains a live acceptance gate.
+- Roadmap now separates Track A Local Trusted Mode from Track B Hardened Broker. Track A does not claim OS sandboxing or race-free filesystem confinement; HTTP remains loopback + bearer auth; no remote tunnel or multi-principal shared service.
+
+### Verified evidence
+- Environment: Windows 11, Node.js 22.23.2, npm 10.9.8.
+- `npm ci --ignore-scripts --no-audit --no-fund`: PASS (209 packages).
+- `npm run lint`: PASS.
+- `npm test`: PASS; startup fail-closed regression, 42 core smoke assertions, 34 format/config checks, HTTP unauthenticated 401 / authenticated 200, 36 URL/SSRF checks.
+- `npm run verify:modular`: PASS; Core 6/6, Bridge 19/19, Stack 3/3, all four clean-install consumer profiles, packed Local MCP STDIO consumer and Bridge/HTTP integrations.
+- `npm audit --omit=dev`: zero vulnerabilities on the final candidate.
+- All four `npm pack --dry-run` package checks passed after the final startup, Bridge environment and documentation edits.
+- GitHub `main` CI run #47490809179: success; Windows / Node.js 22 job completed dependency audit, syntax checks, modular package verification and MCP/format tests.
+
+### Remaining gates / next action
+1. Final candidate checks are complete: `npm run lint`, `npm test`, `npm run verify:modular`, `npm audit --omit=dev`, `npm ls --depth=0`, all four `npm pack --dry-run` checks and `git diff --check` passed. The source/package scan found no machine-specific user paths or stale `@raya` package scope in the relevant runtime/package files.
+2. Live Tunnel Client environment inheritance to its configured MCP child remains unverified. Do not start/restart a live tunnel or touch credentials without explicit user authorization; verify the effective `workspace_roots` only in a controlled manual acceptance.
+3. Clean-machine/new-user first-run acceptance, supported MCP client configuration, published-package installation/authentication, and upgrade/rollback remain pending.
+4. Review the final candidate diff and report it. Do not commit, push, open a PR, create a tag, publish packages or release without explicit authorization.
+
+### Non-goals / safety boundaries
+- Native Broker Phase 1 remains IN PROGRESS / NOT ACCEPTED; Production remains NO-GO. Do not integrate IOCP or native prototypes into the first Local Trusted release.
+- The MCP server runs with the Windows account's permissions. Filesystem path checks are not proven race-free; PowerShell is privileged and disabled unless explicitly enabled.
+- Do not touch the original checkout's config, live tunnels, API key/DPAPI store, or unrelated services.

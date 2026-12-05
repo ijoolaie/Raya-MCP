@@ -23,13 +23,38 @@ Raya MCP remains an independently usable product and repository. Raya Agent is a
 
 ## Current delivery snapshot — 2026-12-05
 
-- **Route A — modular packages:** implemented in `main`; the four packages and consumer profiles were previously validated. Re-run the complete modular suite before release.
+- **Route A — modular packages:** implemented in `main`; revalidated in the isolated release-candidate worktree on 2026-12-05. All four clean-install consumer profiles and packed integrations pass after the explicit-root startup change.
 - **Route B — Native Broker/Provisioner:** Phase 1 filesystem confinement remains **IN PROGRESS / NOT ACCEPTED**; Production remains **NO-GO**. No native research PR or prototype is Production integration.
 - **Route C — Admin Panel endpoint profiles:** implemented and merged through PR #25 (`d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`). Manual browser CRUD and live fixture connect/discover/invoke/disconnect acceptance passed; Bridge tests 18/18 and hosted workflow #113 passed.
-- **Route D — CI/release:** PR #25 hosted CI passed. The post-merge `main` workflow run #47488605615 completed successfully on 2026-12-05. Package publication, version/tag, Release 1.0 acceptance and upgrade/rollback evidence remain pending.
+- **Route D — CI/release:** main CI run #47490809179 passed on Windows / Node.js 22. Local candidate install, lint, test, modular acceptance, audit and package dry-runs passed. GitHub Packages publication, published-package first-use, version/tag, Release acceptance and upgrade/rollback evidence remain pending.
 - PR #23 merged as `884d8737df81ff04d6e040643a92cd5476294a1a`, updating the dependency-security ledger for `minimatch@11.0.10`. The GitHub Dependabot alert state remains unverified; do not infer closure from `npm audit`.
-- Draft PRs #13–#20 remain open and unmerged. PR #13's proposal to keep Raya Agent in this repository conflicts with the approved separate-repository boundary above and must be reconciled before promotion. PR #14 is a design proposal only. PRs #15–#20 are test-only/native research; none changes the Production NO-GO gate.
-- The original dirty local checkout and its existing worktrees are preserved. Do not transfer or clean their uncommitted changes wholesale. This documentation snapshot is prepared in a detached worktree based on `main`.
+- Nine Draft PRs (#14–#20, #27, #28) remain open. PR #13 was closed without merge; its proposal to keep Raya Agent in this repository was not adopted and conflicts with the approved separate-repository boundary above. PR #14 is a shared-client isolation design proposal; PRs #15–#20 are test-only/native research; PR #27 is documentation-only branch synchronization; PR #28 is a test-only overlapped transport experiment. None changes the Production NO-GO gate.
+- The original dirty local checkout and its existing worktrees are preserved. Do not transfer or clean their uncommitted changes wholesale. Current release-candidate changes are isolated and uncommitted in branch worktree `raya/local-trusted-release-20261205`, based on `main` at `ad3245aa37e826168b0b958fe8be131937010e3c`.
+
+## Release tracks — 2026-12-05 scope decision
+
+The first usable release must not wait for the full Native Broker research program, but it must state its trust boundary accurately. The phase map below remains the long-term hardening roadmap; it is not a requirement to implement every advanced security feature before the initial local release.
+
+### Track A — Local Trusted Mode (initial product release)
+
+Target: one trusted Windows user running Raya MCP locally for their own workspace. STDIO is the primary transport. Optional HTTP is authenticated and bound to loopback only. Bridge/Admin Panel may be used for local endpoint management, but the external Tunnel Client and remote exposure are not part of the initial acceptance gate.
+
+Required boundaries:
+- `MCP_ALLOWED_ROOTS` must be explicitly configured for direct server startup; missing/empty values fail closed. The launcher defaults only to its own directory and preserves a user-supplied allowlist.
+- PowerShell stays disabled unless the operator deliberately opts in. The Bridge Admin Panel validates configured roots and forwards them plus the opt-in flag to the external Tunnel Client process; propagation to its MCP child remains a live acceptance gate. Shell/process operations execute with the Windows account's permissions and are not a sandbox.
+- Do not claim OS-level isolation, race-free filesystem confinement, or safety against a hostile process running as the same Windows user. Keep configured roots narrow and their parent directories trusted.
+- Do not expose HTTP outside loopback or use public tunnels in this release.
+
+Track A exit gates:
+1. Explicit-root fail-closed behavior and regression test — implemented and locally tested in the 2026-12-05 candidate.
+2. Clean install, lint, aggregate tests, modular consumer profiles, dependency audit and package dry-runs — passed in the isolated 2026-12-05 candidate; repeat on the final release commit.
+3. First-run instructions and supported MCP client configuration — documentation updated; clean-machine/new-user acceptance remains pending.
+4. Publish the four private packages, install from GitHub Packages using the intended credentials, and verify package visibility/permissions — pending deliberate release authorization.
+5. Release notes with known limitations, recovery instructions, and upgrade/rollback evidence — pending.
+
+### Track B — Hardened Broker and multi-principal security
+
+This is a separate hardening track, not a prerequisite for Track A. Native HANDLE-relative operation adapters, ACL/identity validation, race/concurrency tests, crash/recovery and production integration remain in scope here. Phase 1 remains IN PROGRESS / NOT ACCEPTED and Production remains NO-GO until its own acceptance gates pass. Do not merge research prototypes into Production merely to make the roadmap appear complete.
 
 ## Phase map
 
