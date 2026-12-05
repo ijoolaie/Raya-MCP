@@ -98,8 +98,12 @@ process.stdout.write("REGISTRY_IMPORT_SMOKE_OK\\n");
   await fs.writeFile(smokePath, smoke);
   run(process.execPath, [smokePath], consumerRoot);
 
-  run(process.execPath, [path.join(root, "local-mcp-stdio-consumer-smoke.mjs")], consumerRoot);
-  run(process.execPath, [path.join(root, "bridge-consumer-smoke.mjs")], consumerRoot);
+  for (const smokeName of ["local-mcp-stdio-consumer-smoke.mjs", "bridge-consumer-smoke.mjs"]) {
+    const source = path.join(root, smokeName);
+    const destination = path.join(consumerRoot, smokeName);
+    await fs.copyFile(source, destination);
+    run(process.execPath, [destination], consumerRoot);
+  }
 
   process.stdout.write(JSON.stringify({
     ok: true,

@@ -23,6 +23,8 @@ A tag push remains the only publishing trigger. The Registry acceptance job runs
 
 ## Evidence and limitations
 
-- Local checks can validate script syntax and the existing modular package suite, but cannot prove private Registry access without GitHub Actions credentials.
+- Hosted verify-only run #47536098799 successfully installed all four published v0.1.0 packages with `GITHUB_TOKEN`; the publish job was skipped, so no republish occurred.
+- The first hosted run then failed in the consumer smoke because the smoke scripts were invoked from the repository checkout path. Node resolved imports relative to that path and could not find the SDK dependency in the isolated consumer. The harness was corrected to copy both smoke scripts into the temporary consumer root before execution. This correction is local and awaits a follow-up PR and hosted rerun.
+- A local replay using the existing GitHub CLI credential was denied by GitHub Packages because that credential lacks the required package scopes; no token was exposed or changed. The workflow-scoped `GITHUB_TOKEN` remains the intended test credential.
 - A successful authenticated install proves that the workflow token can read and install the packages. It does not by itself establish package visibility for anonymous users or prove the intended collaborator access list; review package visibility/access settings separately.
 - Clean-machine interactive setup, upgrade/rollback, and external MCP client configuration remain separate acceptance gates.
