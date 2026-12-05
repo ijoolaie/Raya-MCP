@@ -1145,7 +1145,7 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 
 ### Current GitHub PR inventory
 - `main` is `ad3245aa37e826168b0b958fe8be131937010e3c`; PR #26 is merged and is the current main commit.
-- Nine Draft PRs remain open: #14–#20, #27 and #28. PR #13 was closed without merge; its Personal Agent proposal was not adopted. PR #27 is documentation-only branch synchronization; PR #28 is a test-only overlapped transport experiment. PR #14 is a shared-client isolation design proposal; #15–#20 remain research/test-only.
+- Ten Draft PRs remain open: #14–#20 and #27–#29. PR #29 is the Local Trusted Mode release candidate; its CI and live Tunnel Client inheritance acceptance are pending. PR #13 was closed without merge; its Personal Agent proposal was not adopted. PR #27 is documentation-only branch synchronization; PR #28 is a test-only overlapped transport experiment. PR #14 is a shared-client isolation design proposal; #15–#20 remain research/test-only.
 - Main CI run #47490809179 passed. PR #27's latest head did not yet have a reported workflow run at the time of this check; do not infer green CI from its earlier commits.
 
 ### Original checkout launcher distinction
@@ -1156,7 +1156,7 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 ### Workspace and preservation
 - Continue in `C:\Users\Ali\local-mcp-bridge\.worktrees\local-trusted-release-20261205` on branch `raya/local-trusted-release-20261205`, based on `origin/main` / `ad3245aa37e826168b0b958fe8be131937010e3c`.
 - The original checkout remains dirty with 143 pre-existing status entries; do not reset, clean, switch branches in, or stage from it. Existing worktrees remain preserved.
-- Candidate commit `270d2488afe7c58413229bdff0ad7b4edceed255` is pushed to `origin/raya/local-trusted-release-20261205`; Draft PR #29 targets `main` (`https://github.com/ijoolaie/Raya-MCP/pull/29`). No tag, package publication, Release, service restart or runtime credential change has occurred.
+- The Local Trusted Mode candidate is committed and pushed to `origin/raya/local-trusted-release-20261205`; Draft PR #29 targets `main` (`https://github.com/ijoolaie/Raya-MCP/pull/29`). No tag, package publication, Release, service restart or runtime credential change has occurred.
 
 ### Implemented candidate slice
 - Removed the implicit per-user `DEFAULT_ROOTS` list from `packages/raya-local-mcp/src/server.mjs`. Direct startup now requires non-empty `MCP_ALLOWED_ROOTS`; missing/empty values throw an actionable error before MCP startup.
