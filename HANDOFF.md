@@ -1154,7 +1154,7 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 - Do not treat the legacy local launcher/config as part of the candidate package or as evidence that the packaged Bridge/Tunnel Client path is accepted.
 
 ### Workspace and preservation
-- Continue in `C:\Users\Ali\local-mcp-bridge\.worktrees\local-trusted-release-20261205` on branch `raya/local-trusted-release-20261205`, based on `origin/main` / `ad3245aa37e826168b0b958fe8be131937010e3c`.
+- Continue in `C:\Users\Ali\local-mcp-bridge\.worktrees\local-trusted-release-20261205` on branch `raya/local-trusted-release-20261205`; it now includes `origin/main` at `dde25133f734e7c3466ec4602197f5df678685df` plus local synchronization commit `bd1e2b5` and pushed documentation commit `28c157d`.
 - The original checkout remains dirty with 143 pre-existing status entries; do not reset, clean, switch branches in, or stage from it. Existing worktrees remain preserved.
 - The Local Trusted Mode candidate is committed and pushed to `origin/raya/local-trusted-release-20261205`; Draft PR #29 targets `main` (`https://github.com/ijoolaie/Raya-MCP/pull/29`). No tag, package publication, Release, service restart or runtime credential change has occurred.
 
