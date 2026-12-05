@@ -4,7 +4,7 @@
 
 This reconciliation compares current GitHub `main`, the older local feature branch, open PRs, and the original dirty worktree. A separate clean worktree was created from current `origin/main`; Route C was then transferred into that worktree as a narrowly scoped change set.
 
-The original dirty worktree and all pre-existing worktrees were preserved. No existing files were reset, cleaned, deleted, moved, staged, committed, pushed, merged, or published. No PR was merged or closed. No live service, tunnel, API credential, or runtime setting was changed.
+The original dirty worktree and all pre-existing worktrees were preserved without reset, cleanup, deletion, or file movement. Only the explicit Route C allowlist was staged in the separate integration worktree; the disposable `.acceptance/` harness was excluded. No PR was merged or closed. No live service, tunnel, API credential, or runtime setting was changed.
 
 ## Git snapshot
 
@@ -24,11 +24,12 @@ The separate credential-recovery worktree was clean. The separate Stage 5 worktr
 
 ## GitHub PR inventory
 
-Nine PRs are open:
+Ten PRs are open after creating Route C PR #25:
 
 - PR #23 — dependency-security ledger reconciliation; non-Draft, documentation-only, currently mergeable.
 - PRs #13–#20 — eight Draft PRs covering roadmap/security documentation and isolated Broker research/tests. They remain research/test work, not Production acceptance.
 - PR #24 — Admin Panel offline API credential recovery; merged into `main` on 2026-12-04.
+- PR #25 — Admin Panel endpoint-profile CRUD; open, hosted CI running.
 
 PR #24 is already part of current main and was not replayed. PR #23 was not merged as part of this task.
 
@@ -40,7 +41,7 @@ Those unrelated changes were excluded. The isolated Route C transfer retains the
 
 ## Route C transfer into the isolated current-main worktree
 
-Validation worktree: `.worktrees/reconciliation-main-20261205`, detached at `28a9264e52d20529b2718d38767eb1c8adec3378`.
+Validation / PR worktree: `.worktrees/reconciliation-main-20261205`, branch `feature/admin-panel-endpoint-profiles`, commit `c07a4928544126f04d10fa639e0625ba348c21bb`, based on `28a9264e52d20529b2718d38767eb1c8adec3378`.
 
 Transferred only the endpoint-profile and first-run setup slice:
 
@@ -68,23 +69,23 @@ The transfer deliberately did not include the unrelated privileged-helper featur
 - `git diff --check`: PASS.
 - Security boundary check confirmed the Admin Panel server still imports `buildTunnelEnvironment` from `child-env.mjs` and uses it to construct the tunnel child environment.
 
-These are local results on the isolated, uncommitted integration worktree. They do not claim hosted CI, human browser acceptance, Production Broker acceptance, package publication, or Release 1.0.
+These local validation results were completed on the isolated integration worktree before commit. Human browser and live local MCP acceptance also passed. Hosted CI is running on PR #25; these results do not claim Production Broker acceptance, package publication, or Release 1.0.
 
 ## Current route disposition
 
 1. **Route A — modular packages:** present in current main; local clean-consumer verification passed.
 2. **Route B — Native Broker/Provisioner:** Phase 1 remains NOT ACCEPTED; Production remains NO-GO. Draft research PRs and isolated native tests do not change this gate.
-3. **Route C — Admin Panel endpoint-profile CRUD:** implemented in the isolated current-main worktree. Human visual review and manual create/save, edit/save, and delete acceptance passed. A live acceptance run through the authenticated Admin Panel API also passed: a disposable STDIO MCP fixture connected, advertised `ping`, returned `pong` when invoked, disconnected, and its temporary profile was removed. It is not yet committed or merged; hosted CI and a narrow review/merge remain open.
-4. **Route D — CI/release:** local validation passes. Hosted CI for this uncommitted Route C change, package publication, and Release 1.0 acceptance remain pending.
+3. **Route C — Admin Panel endpoint-profile CRUD:** implemented in the isolated current-main worktree. Human visual review and manual create/save, edit/save, and delete acceptance passed. A live acceptance run through the authenticated Admin Panel API also passed: a disposable STDIO MCP fixture connected, advertised `ping`, returned `pong` when invoked, disconnected, and its temporary profile was removed. It is committed as `c07a492` and pushed in PR #25; hosted CI and review/merge remain open.
+4. **Route D — CI/release:** local validation passes. Hosted CI for PR #25, package publication, and Release 1.0 acceptance remain pending.
 
 The roadmap authority mismatch was corrected in `docs/PROJECT-ROADMAP.md`: root `PROJECT-STATUS.md` is the current route/integration snapshot; `docs/CURRENT-STATUS.md` is a historical engineering log.
 
 ## Next safe steps
 
-1. Review the isolated Route C diff once more, then prepare a narrowly scoped PR only after explicit authorization.
-3. Run hosted CI on that PR and review PR #23 independently.
-4. Keep Native Broker research separate; do not connect prototypes to Production handlers or weaken Phase 1 gates.
-5. No commit, push, merge, publish, tag, or deployment has been performed.
+1. Wait for hosted CI on PR #25, then review any failures or requested changes.
+2. Review PR #23 independently; it is unrelated to Route C.
+3. Keep Native Broker research separate; do not connect prototypes to Production handlers or weaken Phase 1 gates.
+4. Do not merge, publish, tag, or deploy without a separate explicit decision.
 
 ## Route C human acceptance session — started 2026-12-05
 
