@@ -1,23 +1,29 @@
 # Shared Raya MCP service: client identity, authorization and session isolation
 
 - Status: design proposal for implementation
-- Target: independent Raya MCP service shared by ChatGPT and Raya Agent
+- Target: a future MCP-hosted multi-client service; shared ChatGPT + Raya Agent hosting is an optional extension requiring explicit architecture approval
 - Related: Raya Agent ADR 0002
 
 ## Objective
 
-Operate one Raya MCP service on the Windows host and let multiple independent clients use it safely. The service is the sole owner of local tool execution. Clients do not share credentials, MCP sessions, approvals, request IDs, cancellation state or audit identity.
+Design a Raya MCP service that can safely support multiple independent clients when such a deployment is explicitly approved. This proposal does not itself approve ChatGPT and Raya Agent sharing one endpoint. The service remains the sole owner of local tool execution. Clients must not share credentials, MCP sessions, approvals, request IDs, cancellation state or audit identity.
 
 ## Existing HTTP mode is not ready for shared production use
 
 The current `server.mjs --http` path:
 - reads one `MCP_BEARER_TOKEN` for every client;
-- creates one `McpServer` and one `StreamableHTTPServerTransport` with `sessionIdGenerator: undefined`;
+- creates one process-level `McpServer` and one `StreamableHTTPServerTransport`; the transport currently generates session IDs with `sessionIdGenerator: () => randomUUID()`; this generates identifiers but does not establish per-principal isolation or prove independent server/transport state;
 - applies a static Origin allowlist but has no client-specific authorization profile;
 - uses process-wide `ROOTS` and process environment for capability configuration;
 - binds to `127.0.0.1` by default.
 
 This is a useful authenticated local prototype, not a multi-principal production service. Do not expose it to ChatGPT or Agent yet. An Origin allowlist is not authentication, and authentication is not authorization.
+
+## Scope and Raya Agent integration boundary
+
+The shared ChatGPT + Raya Agent topology is a proposed extension, not an already-approved deployment target. The separate-product architecture remains in force: Raya MCP owns MCP protocol, transport, tool schemas and host capability adapters; Raya Agent owns planning, orchestration, approvals, context and UX, and must consume MCP through a supported versioned public protocol.
+
+The current Raya Agent implementation is not yet a shared-service client: its supervisor launches and supervises a local stdio MCP child, while MCP tool invocation/orchestration remain disabled. A future attach/connect client lifecycle must be designed and approved separately. Agent shutdown must never stop an independently owned shared MCP service.
 
 ## Target trust model
 
@@ -132,7 +138,7 @@ A service restart invalidates sessions and must be visible to clients as a trans
 4. Implement independent session/transport creation with bounded session registry and cleanup.
 5. Add request/body/rate/concurrency limits and hardened ingress/proxy handling.
 6. Add tests for unauthenticated, expired, revoked, wrong-audience, wrong-scope, cross-principal session reuse, session expiry, server restart, disconnect and graceful shutdown.
-7. Add separate ChatGPT and Agent credentials and verify both connect to the same service without sharing session or policy state.
+7. If shared ChatGPT + Agent hosting is separately approved, add distinct credentials and an Agent attach/connect lifecycle; verify both clients connect without sharing session or policy state.
 8. Only after security review, document the endpoint for production clients.
 
 ## Acceptance gates
