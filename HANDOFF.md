@@ -1176,9 +1176,19 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 - All four `npm pack --dry-run` package checks passed after the final startup, Bridge environment and documentation edits.
 - GitHub `main` CI run #47490809179: success; Windows / Node.js 22 job completed dependency audit, syntax checks, modular package verification and MCP/format tests.
 
+### Live runtime diagnostic follow-up — 2026-12-05
+
+- After the user-managed tunnel restart, read-only checks found the local panel reachable, Tunnel Client v0.0.17 running, /healthz and /readyz returning HTTP 200, and MCP health reporting initialized with a running child.
+- The Tunnel Client health observer still reports tools_list.ok=false, an empty tool_names array, retained_count=0, and complete=false. This is an observer snapshot, not proof that the MCP server has no registered tools.
+- A disposable STDIO consumer smoke test was run independently in both the original checkout and this release-candidate worktree. Both exited 0 and verified 47 tools plus a successful workspace_roots call. The candidate MCP server's registration and basic STDIO protocol are therefore independently verified.
+- The active Raya MCP connector also successfully returned 13 workspace roots, and its powershell_execute tool successfully ran read-only diagnostics. This is behavioral evidence that the active MCP child received effective workspace-root and PowerShell settings.
+- Important runtime boundary: the active panel/tunnel process tree is still running from the original dirty checkout (panel PID 2932 -> tunnel PID 27904 -> cmd PID 35056 -> Node children). Its source/package hashes differ from this candidate; the original checkout contains an untracked legacy raya-admin-panel/stdio-launcher.mjs and panel launcher. The active runtime evidence does not prove that PR #29's buildTunnelEnvironment path has been deployed or that the external Tunnel Client forwards those values to a candidate child.
+- Tunnel Client v0.0.17 is a locally available executable without inspected implementation source. The exact reason its health observer does not retain/confirm tools/list remains unknown. Do not synthesize protocol traffic or restart the healthy tunnel just to force this observer green. Treat this as a Tunnel Client observability limitation; rely on an actual client catalog and successful tool calls for product-level evidence.
+- No live service, process, credential, panel configuration, or original-checkout file was changed during this follow-up. The candidate worktree remains isolated.
+
 ### Remaining gates / next action
 1. Final candidate checks are complete: `npm run lint`, `npm test`, `npm run verify:modular`, `npm audit --omit=dev`, `npm ls --depth=0`, all four `npm pack --dry-run` checks and `git diff --check` passed. The source/package scan found no machine-specific user paths or stale `@raya` package scope in the relevant runtime/package files.
-2. Live Tunnel Client environment inheritance to its configured MCP child remains unverified. Do not start/restart a live tunnel or touch credentials without explicit user authorization; verify the effective `workspace_roots` only in a controlled manual acceptance.
+2. Candidate-specific live Tunnel Client environment inheritance to its configured MCP child remains unverified. The successful active-runtime check used the legacy local launcher in the original checkout and cannot be attributed to PR #29. Verify the candidate path only in a controlled manual acceptance; do not restart a live tunnel or touch credentials without explicit user authorization.
 3. Clean-machine/new-user first-run acceptance, supported MCP client configuration, published-package installation/authentication, and upgrade/rollback remain pending.
 4. PR #29 is open as Draft. Wait for its CI results, review any failures and resolve them on the same branch. Do not merge, create a tag, publish packages or release without separate explicit authorization.
 
