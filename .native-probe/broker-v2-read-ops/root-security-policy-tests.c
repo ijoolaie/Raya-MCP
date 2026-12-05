@@ -321,7 +321,32 @@ static void test_client_read_only_and_hardlink(
     (void)RemoveDirectoryW(destination_path);
     (void)sids;
 }
-static BOOL write_policy_text_file(const wchar_t *path, const char *contents)
+static BOOL set_path_owner(
+    const wchar_t *path, PSID owner_sid, BOOL directory)
+{
+    HANDLE object;
+    DWORD error;
+
+    object = CreateFileW(path, WRITE_OWNER | READ_CONTROL,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING,
+        directory ? FILE_FLAG_BACKUP_SEMANTICS : FILE_ATTRIBUTE_NORMAL,
+        NULL);
+    if (object == INVALID_HANDLE_VALUE)
+        return FALSE;
+
+    error = SetSecurityInfo(object, SE_FILE_OBJECT,
+        OWNER_SECURITY_INFORMATION, owner_sid, NULL, NULL, NULL);
+    CloseHandle(object);
+    if (error != ERROR_SUCCESS) {
+        SetLastError(error);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static BOOL write_policy_text_file(
+    const wchar_t *path, const char *contents, PSID owner_sid)
 {
     HANDLE file;
     DWORD length = (DWORD)strlen(contents);
@@ -335,7 +360,7 @@ static BOOL write_policy_text_file(const wchar_t *path, const char *contents)
     ok = WriteFile(file, contents, length, &written, NULL) &&
         written == length;
     CloseHandle(file);
-    return ok;
+    return ok && set_path_owner(path, owner_sid, FALSE);
 }
 
 static BOOL add_unexpected_everyone_ace(const wchar_t *path, PSID everyone_sid)
@@ -442,18 +467,20 @@ static void test_descendant_security_policy(
 
     CHECK("create inherited nested descendant directory",
         CreateDirectoryW(nested_path, NULL));
+    CHECK("assign service owner to nested descendant directory",
+        set_path_owner(nested_path, sids->service, TRUE));
     CHECK("create inherited nested descendant file",
-        write_policy_text_file(nested_file, "nested-policy"));
+        write_policy_text_file(nested_file, "nested-policy", sids->service));
     CHECK("create child directory with protected explicit DACL",
         create_policy_directory(protected_path, sids, 0));
     CHECK("create file below protected child directory",
-        write_policy_text_file(protected_file, "protected-parent"));
+        write_policy_text_file(protected_file, "protected-parent", sids->service));
     CHECK("create child file for unexpected trustee test",
-        write_policy_text_file(unexpected_file, "unexpected-trustee"));
+        write_policy_text_file(unexpected_file, "unexpected-trustee", sids->service));
     CHECK("add unexpected Everyone ACE to existing child file",
         add_unexpected_everyone_ace(unexpected_file, sids->everyone));
     CHECK("create child file for protected DACL test",
-        write_policy_text_file(protected_leaf, "protected-leaf"));
+        write_policy_text_file(protected_leaf, "protected-leaf", sids->service));
     CHECK("protect existing child file DACL",
         protect_file_dacl(protected_leaf));
 

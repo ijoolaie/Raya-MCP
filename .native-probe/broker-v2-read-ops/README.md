@@ -127,7 +127,7 @@ silently rewritten or normalized: pre-existing nonconforming objects fail
 closed when a request attempts to open them. The file and directory opens request
 `READ_CONTROL` so the same validated HANDLE can supply its security descriptor.
 
-- `build-root-security-policy-tests.cmd`: 66 assertions for the root descriptor,
+- `build-root-security-policy-tests.cmd`: 67 assertions for the root descriptor,
   inherited nested directory/file descriptors, protected child directory and
   file DACLs, an unexpected Everyone trustee, and secure request-path enforcement.
 - The local fixture uses the current process user SID as the test service owner
