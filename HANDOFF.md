@@ -1228,3 +1228,30 @@ Review the nine-file documentation diff in the detached worktree, resolve any fa
 - The first probe attempt exposed a command-parser quoting issue: quoted Windows backslashes were removed. Forward-slash Windows paths fixed the test harness; no product source change was needed for this issue.
 - The probe used only an ephemeral loopback listener, in-memory control plane, disposable child and dummy credential. It did not connect to or modify the active tunnel, Admin Panel, production credential store or other services.
 - Remaining release gates: published-package installation/authentication, clean-machine/new-user first-run, client setup and upgrade/rollback. PR #29 remains Draft; no merge, tag, package publication or release is authorized by this acceptance result.
+## Continuation handoff - GitHub Packages Registry acceptance - 2026-12-05
+
+### Branch and preservation
+- New isolated worktree: .worktrees\post-publish-registry-acceptance-20261205.
+- Branch: feature/post-publish-registry-acceptance-20261205, based exactly on published/main commit 0babf0f90acadcecfba3455cc5d7b9a45406a471.
+- Original checkout C:\Users\Ali\local-mcp-bridge remains dirty and untouched. The documentation reconciliation worktree pre-existing edits were not reused or overwritten. No active tunnel, panel, service, credentials, or configuration was changed.
+
+### Implemented
+- Added scripts/verify-published-packages.mjs: creates a fresh temporary consumer and npm cache, installs the four exact-version packages from the configured @ijoolaie GitHub Packages scope, checks package identity/version, imports Core / Bridge / Stack, runs the packaged Local MCP STDIO smoke, and runs the Bridge Admin Panel/connector consumer smoke. Cleanup is in finally; the GitHub token is never printed and is redacted from captured npm errors.
+- Added registry_acceptance after successful tag publishing, with packages: read only. Added workflow_dispatch.verify_only so the already-published v0.1.0 packages can be tested without a second publish. Tag pushes remain the only publish trigger.
+- Added docs/operations/GITHUB-PACKAGES-ACCEPTANCE.md and updated package publishing guidance and the three core status/handoff records.
+
+### Local evidence
+- node --check scripts/verify-published-packages.mjs: PASS.
+- npm ci --ignore-scripts: PASS (209 packages).
+- npm run verify:modular: PASS (Core 6/6, Bridge 19/19, Stack 3/3, four local consumer profiles).
+- git diff --check: PASS.
+- The authenticated Registry install itself is intentionally not claimed as locally tested: anonymous access returned HTTP 401, and no user token was requested or exposed. Hosted GITHUB_TOKEN acceptance must run after this branch is merged.
+
+### Exact next action
+Review the diff and run the workflow/static validation. Then request explicit authorization to push this branch and open a Draft PR. After merge, dispatch publish-github-packages.yml with verify_only=true to test the already-published v0.1.0 packages. Do not push a new package tag, republish, create a GitHub Release, or change package visibility as part of this follow-up.
+
+### Remaining gates
+- Authenticated Registry installation and consumer smoke: implemented, hosted run pending.
+- Package visibility and collaborator access: not verified.
+- Clean-machine/new-user first-run, external client setup, upgrade/rollback: pending.
+- Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO.
