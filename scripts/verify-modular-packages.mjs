@@ -110,10 +110,10 @@ try {
     const packedFiles = packResult[0].files?.map(file => file.path) ?? [];
     assert.ok(packedFiles.length > 0, `empty package file list for ${name}`);
     for (const file of packedFiles) {
-      assert.ok(!/\\.(?:exe|dll|node|pdb|obj)$/i.test(file), `native/binary artifact included in ${name}: ${file}`);
-      assert.ok(!/(^|\\/)privileged-helper(\\/|$)/i.test(file), `privileged helper directory included in ${name}: ${file}`);
+      assert.ok(!/\.(?:exe|dll|node|pdb|obj)$/i.test(file), `native/binary artifact included in ${name}: ${file}`);
+      assert.ok(!/(^|\/)privileged-helper(\/|$)/i.test(file), `privileged helper directory included in ${name}: ${file}`);
     }
-    process.stdout.write(`PACKAGE_CONTENT_OK ${name} files=${packedFiles.length}\\n`);
+    process.stdout.write(`PACKAGE_CONTENT_OK ${name} files=${packedFiles.length}\n`);
   }
   const tarballNames = { "raya-mcp-core": "ijoolaie-mcp-core", "raya-local-mcp": "ijoolaie-local-mcp", "raya-bridge": "ijoolaie-bridge", "raya-stack": "ijoolaie-stack" };
   const tarball = name => path.join(packs, `${tarballNames[name]}-0.1.0.tgz`);
