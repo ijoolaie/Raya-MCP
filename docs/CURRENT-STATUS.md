@@ -534,3 +534,11 @@ Formal status: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BL
 - The isolated clean mainline worktree `.worktrees/main-clean-reconciliation-20261206` was fetched and fast-forwarded with `--ff-only` to `4cf23861765459b034c3f281a7a298c09a615feb`. Verified `HEAD == origin/main`; working tree clean; `git diff --check` passed; diff against `origin/main` is empty.
 - The canonical checkout remains on its pre-existing dirty branch with tracked and untracked work preserved. No reset, clean, prune, deletion, staging, local build/test, or cleanup script was run. AI-Employee remains out of scope.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO.
+
+## PR #48 merge and post-merge CI checkpoint — 2026-12-06
+
+- Documentation-only PR #48 was squash-merged to `main` as `adb9c93a98db5c1c0a39694fb3299ba94d22ad46`. It records the successful PR #47 post-merge CI and mainline reconciliation; no runtime/source/features/tests/builds were added by the PR.
+- Post-merge `main` CI run `47693721907` completed successfully. All Windows / Node.js 22 steps passed, including modular package boundary/clean-install verification and MCP/format tests.
+- A new isolated clean mainline branch `reconcile/clean-mainline-20261206-2` was created from `origin/main` at the PR #48 squash result. Its working tree is clean and `git diff --check` passes. The earlier reconciliation branch and PR branch were preserved; no history rewrite or forced merge was used.
+- The canonical checkout remains on `security/hardlink-alias-policy-probe` with its existing tracked and untracked changes preserved. No reset, clean, prune, deletion, staging, local build/test, or cleanup script was run. AI-Employee remains out of scope.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
