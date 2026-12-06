@@ -27,6 +27,7 @@ The peer-verification helpers therefore demonstrate prototype behavior in test h
 5. Bootstrap startup may return false while retaining a live Worker or cleanup resources in a DEGRADED supervisor. Callers must inspect and drain/close the object; false does not imply no child was created.
 6. The Adapter diagnostic callback runs while the Worker lock is held and then acquires the Adapter lock. The reviewed paths that separately take these locks did not show an obvious reverse nested order, but this inspection is not a complete global lock-order/concurrency proof.
 7. The diagnostic-pending list is append-only in the reviewed implementation and blocks Adapter destruction while non-empty. It is diagnostic quarantine, not a recovery receipt or permission to release resources.
+8. `raya_peer_verify_pipe_client` has a tri-state result: `1` verified, `0` rejected/error, `-1` when `RevertToSelf` fails. A future caller must require `result == 1`; generic truthiness would misread `-1` as success. Existing test `CHECK(expr)` macros use truthiness and do not inject a `RevertToSelf` failure, so this exceptional path is documented but not test-proven. No production caller currently exists.
 
 ## Validation boundary
 
@@ -42,7 +43,7 @@ This was source reading and bounded text search only. No build, native test, ser
 - Phase 1: NOT ACCEPTED.
 - Production: NO-GO.
 
-These findings reinforce the existing non-promotion decision. No PR or merge of Stage 5 source is recommended. Any future promotion requires a separately reviewed production caller, real OS peer-verification wiring before protocol decode/dispatch, approved service identity and mapping ACL policy, explicit architecture policy, complete lifecycle/recovery design, and current independent acceptance evidence.
+These findings reinforce the existing non-promotion decision. No PR or merge of Stage 5 source is recommended. Any future promotion requires a separately reviewed production caller, real OS peer-verification wiring before protocol decode/dispatch, approved service identity and mapping ACL policy, explicit architecture policy, complete lifecycle/recovery design, and independent current acceptance evidence.
 
 ## Test-harness cleanup safety scan
 
