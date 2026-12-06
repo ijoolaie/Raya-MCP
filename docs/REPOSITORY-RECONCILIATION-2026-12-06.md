@@ -8,7 +8,7 @@
 - PR #40 (npm package artifact boundary) is merged as `1343cad5e74773f41255be2e9910ef0b4ed7c987`. PR CI run `47648109478` and post-merge `main` run `47649708545` succeeded.
 - PR #41 (dated Admin Panel backup ignore rule) is merged as `27977dc4d10bb33da687a91cb497438145ec8e68`. PR CI run `47649908751` succeeded. Latest post-merge `main` CI run `47650881554` completed successfully, including package-boundary verification, clean-install profiles, MCP tests and format tests.
 - The remote `.gitignore` now includes `raya-admin-panel/panel-config.json.backup-*`.
-- Open Draft research PRs remain #15–#20 and #28. They are intentionally not merged: comparison with current `main` shows the PR branches are #15 +7/-10, #16 +7/-4, #17 +7/-3, #18 +7/-3, #19 +7/-13 and #20 +7/-39 commits ahead/behind relative to `main`. PR #28 is three commits ahead of its PR #20 research base. These are research/test branches, not production acceptance.
+- Open Draft research PRs remain #15–#20 and #28. They are intentionally not merged: comparing `main` as base with each PR branch as head shows #15 +10/-7, #16 +4/-7, #17 +3/-7, #18 +3/-7, #19 +13/-7 and #20 +39/-7 commits ahead/behind relative to `main`. PR #28 is three commits ahead of its PR #20 research base. These are research/test branches, not production acceptance.
 - The GitHub branch listing reports `main` as unprotected. This is a repository-governance observation, not a change made in this reconciliation.
 
 ## 2. Canonical local checkout
