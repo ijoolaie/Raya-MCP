@@ -1,7 +1,7 @@
 # Raya MCP Stack — Integration Status
 
 **Review date:** 2026-12-06\
-**Tree:** GitHub `main` at `9340724fcdeb213570111b465adc355859e82615` (2026-12-06; PR #36 merge). The documentation-only branch `docs/local-trusted-mode-readiness-2026-12-06` is published in Draft PR #37 against this main commit; a small follow-up documentation reconciliation remains uncommitted locally. The original dirty checkout and all pre-existing worktrees remain preserved.\\
+**Tree:** GitHub `main` at `9340724fcdeb213570111b465adc355859e82615` (2026-12-06; PR #36 merge). Documentation-only PR #37 is open against this main commit at head `8fbcd37408253958c3a7558bf70aa4187bba98b2`; CI run #184 passed for this head; final handoff/status checkpoint edits are pending a follow-up commit. The original dirty checkout and all pre-existing worktrees remain preserved.\\
 **Status:** The four v0.1.0 packages are published; authenticated hosted Registry consumer acceptance passed (run #47537526562), and post-merge `main` CI run #47540016043 passed. PR #14 and PR #36 are merged; PR #36 post-merge CI run #180 passed. Seven Draft research PRs remain open (#15–#20 and #28) and are intentionally unmerged because they do not establish Production Broker acceptance. Local Trusted Mode is a conditional GO only for single-user, trusted-host, local STDIO use with narrow explicit roots. It is not an OS sandbox, race-free filesystem boundary, shared multi-principal service, or approved public/remote endpoint. Remaining release gates: package visibility/access review, clean-machine first run, external MCP-client setup, release notes, and upgrade/rollback. No GitHub Release currently exists. See [Local Trusted Mode readiness](docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md) and [first-run acceptance checklist](docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md); the latter is planned and NOT RUN.
 
 ## Current documentation synchronization — 2026-12-06
@@ -29,7 +29,7 @@ This checkpoint supersedes older SHA, PR-count and merge-status statements in th
 
 - The readiness and workspace-reconciliation documentation is committed as `1d4c4a1e3395854c8f2604110ffb91e9291529ed` on `docs/local-trusted-mode-readiness-20261206` and pushed to origin.
 - Draft PR #37 targets `main`. Hosted CI run #181 (`47625018958`) was queued at the latest check; do not merge until the required checks complete successfully and the exact PR diff is reviewed.
-- Follow-up documentation reconciliation commits `c44f5fb` and `8b18388` are part of the PR branch and correct the mainline, workspace and handoff evidence. PR #37 remains Draft; CI run #181 passed for the initial head and run #183 is in progress for the current head.
+- Follow-up documentation reconciliation commits `c44f5fb`, `8b18388`, and `8fbcd37` are part of the PR branch and correct the mainline, workspace and handoff evidence. PR #37 remains Draft; CI run #181 passed for the initial head and run #184 passed for head `8fbcd37408253958c3a7558bf70aa4187bba98b2`. A final handoff/status checkpoint update is being prepared as a follow-up.
 - The seven research Draft PRs (#15–#20 and #28) remain unmerged. PR #37 is documentation-only and does not change product behavior.
 
 
