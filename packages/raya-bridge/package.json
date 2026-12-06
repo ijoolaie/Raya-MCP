@@ -9,7 +9,10 @@
     "./connector/config": "./src/connector/config.mjs"
   },
   "files": [
-    "src",
+    "src/admin-panel/*.mjs",
+    "src/admin-panel/*.ps1",
+    "src/admin-panel/*.html",
+    "src/connector/*.mjs",
     "README.md",
     "mcp-endpoints.example.json",
     "panel-config.example.json",
