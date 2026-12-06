@@ -1,8 +1,18 @@
 # Repository Reconciliation — 2026-12-05
 
-> **Historical snapshot note:** The original reconciliation below records the state before PR #23 and PR #25 were merged. The following post-merge addendum is authoritative for the repository state after those merges.
+> **Historical snapshot note:** The original reconciliation below records earlier pre-publication states. PRs #23–#32 have since merged; all four v0.1.0 packages were published and hosted Registry consumer acceptance passed. The current authoritative state is in root `PROJECT-STATUS.md`, `docs/PROJECT-ROADMAP.md`, and `HANDOFF.md`. Preserve the dated evidence below; do not follow superseded PR counts, SHAs, or release instructions.
 
-## Post-merge update — 2026-12-05
+## Final publication update — 2026-12-05
+
+- GitHub `main` after PR #32: `b6e8703b616d752f10f6d658a172458b58f56050`.
+- PRs #29–#32 are merged. Tag `packages-v0.1.0` published all four packages (Actions #47533407391).
+- Authenticated Registry installation and packaged consumer smoke acceptance passed in verify-only run #47537526562; publish was skipped and no republish occurred.
+- Post-merge `main` CI run #47540016043 passed.
+- Eight Draft PRs remain open: #14–#20 and #28. Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO.
+- No GitHub Release exists. Package visibility/access review, clean-machine first run, external client setup, release notes, and upgrade/rollback remain open.
+- The original dirty local checkout and all research worktrees remain preserved. The current documentation/decision/workspace work is isolated under `.worktrees/docs-release-status-reconciliation-20261205`.
+
+## Earlier post-merge update — 2026-12-05
 
 - GitHub `main` is `884d8737df81ff04d6e040643a92cd5476294a1a`.
 - PR #25 (Admin Panel endpoint-profile CRUD) merged as `d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`. Its manual browser CRUD and live local STDIO fixture acceptance had passed before merge; hosted Windows / Node.js 22 workflow #113 passed.
