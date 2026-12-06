@@ -1,15 +1,15 @@
 # Raya Local MCP — Test and Evidence Map
 
-**Snapshot:** 2026-11-25\
-**Method:** Static inspection of package.json and the four standard test programs.\
-**Tests executed during this documentation pass:** None.\
-**Important:** This matrix describes what the source code intends to assert; it does not report a current passing test run.
+**Snapshot:** 2026-12-05\
+**Method:** Source inspection plus execution in the isolated release-candidate worktree on Windows / Node.js 22.\
+**Tests executed:** `npm run lint`, `npm test`, and `npm run verify:modular` passed after the explicit-root startup change.\
+**Important:** This matrix describes test scope and records the candidate run; it is not a security certification. Native exploit/race and production Broker acceptance were not performed.
 
 ## 1. Test entry points
 
 | Command | What it does | Side effects / interpretation |
 |---|---|---|
-| npm test | Runs smoke-test.mjs, format-smoke-test.mjs, http-smoke-test.mjs, url-security-test.mjs in order. | Not read-only. Starts child processes, creates temporary directories/files and a local HTTP listener. The format test calls set_config_value and persists search.maxDepth=8 to raya-config.json; it does not restore the prior value. Do not run against a valuable live config without an isolated copy or explicit approval. |
+| npm test | Runs startup-config-test.mjs, smoke-test.mjs, format-smoke-test.mjs, http-smoke-test.mjs, url-security-test.mjs in order. | Not read-only. Starts child processes, creates temporary directories/files and a local HTTP listener. The format test calls set_config_value and persists search.maxDepth=8 to raya-config.json; it does not restore the prior value. Do not run against a valuable live config without an isolated copy or explicit approval. |
 | npm run check | Executes a long node --check chain over production modules, standard test files and many .native-probe files. | Syntax checks only; does not execute tests. |
 | npm run lint | Alias for npm run check. | Not ESLint and not a separate lint engine. |
 | npm run start | Starts node server.mjs. | Starts an MCP server; not a test. |
@@ -19,11 +19,15 @@
 
 ## 2. Standard test programs
 
-### A. smoke-test.mjs — base + advanced MCP tool behavior
+### A. startup-config-test.mjs — explicit workspace-root fail-closed behavior
+
+Starts the Local MCP server with `MCP_ALLOWED_ROOTS` removed from the child environment. The test requires a non-zero exit and the actionable `MCP_ALLOWED_ROOTS is required` diagnostic. It does not access or modify user configuration or workspace files.
+
+### B. smoke-test.mjs — base + advanced MCP tool behavior
 
 The program starts a fresh stdio MCP server child, connects an SDK client, enumerates tools, creates a temporary fixture directory and an outside-root fixture, then removes those fixtures in finally.
 
-The source contains **52 named check assertions**:
+The current candidate run reported **42 named check assertions**:
 
 1. Tool inventory, configured roots and expected config limits.
 2. Outside-root path rejection.
@@ -48,7 +52,7 @@ The source contains **52 named check assertions**:
 - The finally block removes fixture paths, but abrupt host shutdown can interrupt cleanup.
 - The initial inventory array asserts 30 names (8 base + 22 advanced). set_config_value and give_feedback_to_desktop_commander are not in that array, but both are invoked later by the standard tests. The inventory check is not proof of live Connector discovery.
 
-### B. format-smoke-test.mjs — Office/PDF adapters and selected URL/config gates
+### C. format-smoke-test.mjs — Office/PDF adapters and selected URL/config gates
 
 The source contains **19 check call sites**. The tool-inventory call iterates over 16 required tool names, so a normal full run reaches 34 assertion invocations (16 inventory checks + 18 other checks):
 - Declaration check iterates over these 16 names: set_config_value, read_url, excel_read_workbook, excel_write_cells, excel_read_range, excel_search_workbook, docx_search, pdf_merge, docx_replace_text, excel_set_formula, pdf_add_text, docx_read, docx_create, pdf_extract_text, pdf_info and pdf_create.
@@ -60,7 +64,7 @@ The source contains **19 check call sites**. The tool-inventory call iterates ov
 
 **Important persistent side effect:** the last check calls set_config_value({key:"search.maxDepth", value:8}). That writes raya-config.json through the real MCP server. The test does not restore the original value. Its format fixtures are placed in a temporary directory and removed in finally.
 
-### C. http-smoke-test.mjs — HTTP transport authentication
+### D. http-smoke-test.mjs — HTTP transport authentication
 
 - Spawns server.mjs --http as a child on 127.0.0.1:18766.
 - Generates an ephemeral 48-byte random bearer token.
@@ -70,7 +74,7 @@ The source contains **19 check call sites**. The tool-inventory call iterates ov
 
 This is a local HTTP transport smoke test, not a full remote Connector, OAuth or tunnel test. It uses a fixed local port, so a port conflict can cause a false failure or prevent startup.
 
-### D. url-security-test.mjs — URL safety unit tests
+### E. url-security-test.mjs — URL safety unit tests
 
 - Registers read_url against a fake MCP server.
 - Replaces https.request with a mock and restores it after each case.
