@@ -516,3 +516,12 @@ The latest authoritative repository checkpoint is GitHub `main` at `27977dc4d10b
 - **Gate F:** still blocked; PR #6 is closed/unmerged and not suitable for wholesale merge. PR #45 was documentation-only and did not promote Stage 5 source.
 
 Formal status: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Do not repeat completed prototype tests just to recreate reports. Preserve dirty worktrees and untracked evidence. No feature/source changes, tests/builds, cleanup or research-PR merges are authorized by this reconciliation. See HANDOFF.md section 19 and PROJECT-STATUS.md for detailed evidence and limits.
+
+
+## PR #46 merge and post-merge CI checkpoint — 2026-12-06
+
+- Documentation-only PR #46, `docs: reconcile Phase 1 and Stage 5 acceptance evidence`, was squash-merged to `main` as `0b99c8e73715777949198d12f0b265c48cc77fce`. It synchronizes `HANDOFF.md`, `PROJECT-STATUS.md`, `docs/CURRENT-STATUS.md` and `docs/PROJECT-ROADMAP.md` with the evidence reconciliation. No runtime/source/features/tests/builds were added or run by this PR.
+- PR-head CI run `47671206349` passed. Post-merge `main` CI run `47671990740` (workflow run #218) also completed successfully; all Windows / Node.js 22 steps passed, including modular package boundary/clean-install verification and MCP/format tests.
+- The isolated clean mainline worktree `.worktrees/main-clean-reconciliation-20261206` was fetched and fast-forwarded with `--ff-only`. Verified `HEAD == origin/main == 0b99c8e73715777949198d12f0b265c48cc77fce`; working tree clean; `git diff --check` passed; diff against `origin/main` is empty.
+- The canonical checkout remains dirty and untouched apart from additive documentation updates. All other dirty worktrees, untracked evidence, stale worktree registration and archives remain preserved. No reset, clean, prune, deletion, staging, build, local test, or cleanup script was run. AI-Employee remains out of scope.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
