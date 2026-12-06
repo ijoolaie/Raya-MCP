@@ -26,10 +26,10 @@ console.log(listStackProfiles());
 console.log(getStackProfile("bridge-only"));
 ```
 
-The versioned manifest is also available from `@ijoolaie/stack/manifest`. It records exact component versions and profile selections. The current manifest is a local compatibility declaration, not a claim that packages have been published to a registry.
+The versioned manifest is also available from `@ijoolaie/stack/manifest`. It records exact component versions and profile selections. The v0.1.0 package set was published to GitHub Packages on 2026-12-05, and hosted authenticated consumer acceptance passed (run #47537526562).
 
 ## Current limitations
 
-- Registry publication and automated release promotion are not configured.
-- Stack 0.1.0 pins the current 0.1.0 component set; compatibility policy and changelog/deprecation policy remain to be finalized.
+- The v0.1.0 component set is published; future versions must preserve compatible component pins and follow an explicit release/tag process.
+- Compatibility policy and changelog/deprecation policy remain to be finalized.
 - Tunnel Client remains an external optional integration for the Bridge Admin Panel.
