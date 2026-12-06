@@ -503,3 +503,16 @@ PR #33, #34 and #35 are merged. GitHub `main` and clean local worktree `.worktre
 ## Repository reconciliation addendum — 2026-12-06
 
 The latest authoritative repository checkpoint is GitHub `main` at `27977dc4d10bb33da687a91cb497438145ec8e68`. PRs #39–#41 are merged; PR #41 CI run `47649908751` and post-merge main CI run `47650881554` passed. Older checkpoint entries above remain historical evidence and must not be read as current PR status. The canonical local checkout and several research worktrees contain substantial uncommitted changes; no reset, cleanup, promotion or bulk synchronization is authorized. See `docs/REPOSITORY-RECONCILIATION-2026-12-06.md` for exact counts and dispositions. Open research PRs #15–#20 and #28 remain Draft; Production filesystem confinement and Native Broker remain NO-GO.
+
+
+## Phase 1 / Stage 5 acceptance evidence reconciliation — 2026-12-06
+
+**Correction:** substantial Stage 5 implementation and prototype tests were completed. The NOT ACCEPTED status is about the boundary between isolated evidence, Production integration and formal acceptance—not absence of all prior work.
+
+- **Production Phase 1:** the 15-operation/mode filesystem matrix remains NOT ACCEPTED. Existing handlers remain path-based; a reviewed held-handle/single-link adapter is not integrated through complete operation/commit boundaries.
+- **Stage 5.20 prototype:** Reviews 40–44 establish bounded prototype evidence. Stage 1.1, 1.2, 1.4–1.8 are complete for the isolated prototype; 1.3 is partial. Cross-session access denial does not prove simultaneous Writer contention.
+- **Producer/Writer:** the test-only vertical slice has nine process scenarios (72 harness checks) plus a 35-assertion RYJ2 scanner suite. It is not production ingestion or a production-authenticated trust boundary.
+- **Gate E:** still blocked by missing production identity/policy binding, role separation, live ingestion, durable multi-producer sequencing, keyed integrity/anti-rollback, full crash/storage-fault evidence, recipient-authenticated receipts/idempotency, privacy/retention approval and required assurance. The 33-case review promoted no case to full PASS.
+- **Gate F:** still blocked; PR #6 is closed/unmerged and not suitable for wholesale merge. PR #45 was documentation-only and did not promote Stage 5 source.
+
+Formal status: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Do not repeat completed prototype tests just to recreate reports. Preserve dirty worktrees and untracked evidence. No feature/source changes, tests/builds, cleanup or research-PR merges are authorized by this reconciliation. See HANDOFF.md section 19 and PROJECT-STATUS.md for detailed evidence and limits.
