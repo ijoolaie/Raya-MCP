@@ -6,9 +6,9 @@ Local MCP and Bridge depend on Core; Bridge does not depend on Local MCP. Bridge
 
 The current executable is the **Raya Local MCP** implementation: a Windows-first local MCP server for development workspaces, exposed through STDIO and an optional authenticated Streamable HTTP endpoint. See [the Local MCP package guide](packages/raya-local-mcp/README.md) for installation and a copy-ready STDIO client configuration.
 
-## Current staging status
+## Current delivery status
 
-The current curated staging state and phase-by-phase evidence are maintained in [PROJECT-STATUS.md](PROJECT-STATUS.md), [docs/IMPORT-REVIEW.md](docs/IMPORT-REVIEW.md), and [docs/ACCEPTANCE-RESULTS.md](docs/ACCEPTANCE-RESULTS.md). Historical dated audit notes elsewhere in this repository describe the source tree at their stated snapshot dates; do not treat them as a current release declaration.
+The current project delivery state and phase-by-phase evidence are maintained in [PROJECT-STATUS.md](PROJECT-STATUS.md), [docs/IMPORT-REVIEW.md](docs/IMPORT-REVIEW.md), and [docs/ACCEPTANCE-RESULTS.md](docs/ACCEPTANCE-RESULTS.md). Historical dated audit notes elsewhere in this repository describe the source tree at their stated snapshot dates; do not treat them as a current release declaration.
 
 The Stack meta-package pins all three components at compatible versions and exposes Core-only, Local-MCP-only, Bridge-only and Full-Stack profiles through its manifest. See [the Stack package guide](packages/raya-stack/README.md).
 

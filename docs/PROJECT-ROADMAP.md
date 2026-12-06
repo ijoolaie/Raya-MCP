@@ -1,7 +1,7 @@
 # Project Roadmap — Raya Local MCP Bridge
 
-Last updated: 2026-12-05
-Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` is the authoritative current delivery snapshot; `docs/CURRENT-STATUS.md` is a historical engineering log; `HANDOFF.md` is the chronological transfer record.
+Last updated: 2026-12-06
+Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` is the current delivery snapshot; root `HANDOFF.md` is the current authoritative continuation handoff; `docs/archive/HANDOFF-HISTORY-2026-12-05.md` preserves the previous chronological handoff history; `docs/CURRENT-STATUS.md` is a historical engineering log.
 
 ## Mission
 Deliver a reliable, secure, useful Windows local MCP bridge with practical Desktop Commander-like outcomes. Preserve least privilege, compatibility, bounded operations, lifecycle cleanup, and truthful security claims.
@@ -21,15 +21,26 @@ Raya MCP remains an independently usable product and repository. Raya Agent is a
 9. If a phase fails acceptance, keep it open, record failures, fix them, and rerun the full relevant suite. Do not hide or waive failures merely to advance.
 10. Do not modify unrelated workspaces, services, tunnels, credentials, or runtime settings. Preserve existing fixtures whose provenance/targets are uncertain. Never invent Git commits, branches, or PRs.
 
+## User-directed consolidation policy — 2026-12-05
+
+This policy governs the current documentation/workspace/synchronization pass and supersedes the normal per-phase test cadence above until consolidation is complete:
+
+- Scope is Raya MCP and its dependent modules only; AI-Employee is a separate repository and is excluded.
+- Feature freeze: do not add new product capabilities, APIs, tools, UI behavior, runtime features, or Production Broker functionality.
+- Complete documentation, decision records, workspace organization and source/branch reconciliation before running tests. Run one integrated final validation pass at the end, in an isolated clean worktree, against existing supported behavior only.
+- Do not delete files, folders, backups, logs, branches, worktrees or research artifacts. No `git reset`, `git clean`, destructive checkout or force-push.
+- Canonical local Git root is `C:\Users\Ali\local-mcp-bridge`; remote is `ijoolaie/Raya-MCP`. New active worktrees belong under `.worktrees/`.
+- Preserve the historical staging workspace if relocating it would break its Git worktree metadata. See [docs/PROJECT-DECISIONS-2026-12-05.md](PROJECT-DECISIONS-2026-12-05.md) and [docs/WORKSPACE-ORGANIZATION-2026-12-05.md](WORKSPACE-ORGANIZATION-2026-12-05.md).
+
 ## Current delivery snapshot — 2026-12-05
 
 - **Route A — modular packages:** implemented in `main`; revalidated in the isolated release-candidate worktree on 2026-12-05. All four clean-install consumer profiles and packed integrations pass after the explicit-root startup change.
 - **Route B — Native Broker/Provisioner:** Phase 1 filesystem confinement remains **IN PROGRESS / NOT ACCEPTED**; Production remains **NO-GO**. No native research PR or prototype is Production integration.
 - **Route C — Admin Panel endpoint profiles:** implemented and merged through PR #25 (`d49623b16a0b2e6107c74fe50e9af5e1a2821d0e`). Manual browser CRUD and live fixture connect/discover/invoke/disconnect acceptance passed; Bridge tests 18/18 and hosted workflow #113 passed.
-- **Route D — CI/release:** main CI run #47490809179 passed on Windows / Node.js 22. Local candidate install, lint, test, modular acceptance, audit and package dry-runs passed. GitHub Packages publication, published-package first-use, version/tag, Release acceptance and upgrade/rollback evidence remain pending.
+- **Route D — CI/release:** all four packages were published at `0.1.0` under tag `packages-v0.1.0` (Actions #47533407391). Hosted verify-only Registry acceptance #47537526562 installed all four packages and passed consumer smoke tests without republishing. Post-merge `main` CI #47540016043 passed. Remaining gates: package visibility/access review, clean-machine first run, external client setup, release notes, and upgrade/rollback. No GitHub Release exists.
 - PR #23 merged as `884d8737df81ff04d6e040643a92cd5476294a1a`, updating the dependency-security ledger for `minimatch@11.0.10`. The GitHub Dependabot alert state remains unverified; do not infer closure from `npm audit`.
-- Nine Draft PRs (#14–#20, #28–#29) remain open. PR #29 is the Local Trusted Mode release candidate; its latest PR CI is successful, while clean-machine first-run acceptance and candidate-specific Tunnel Client child-environment propagation remain pending. PR #13 was closed without merge; its proposal to keep Raya Agent in this repository was not adopted and conflicts with the approved separate-repository boundary above. PR #14 is a shared-client isolation design proposal; PRs #15–#20 are test-only/native research; PR #27's documentation-only branch synchronization is merged; PR #28 is a test-only overlapped transport experiment. None changes the Production NO-GO gate.
-- The original dirty local checkout and its existing worktrees are preserved. Do not transfer or clean their uncommitted changes wholesale. Current release-candidate changes are isolated in branch worktree `raya/local-trusted-release-20261205`. The branch was synchronized locally with `origin/main` at `dde25133f734e7c3466ec4602197f5df678685df`; candidate-specific validation and the latest push status are recorded in `HANDOFF.md`.
+- Eight Draft PRs (#14–#20 and #28) remain open. PRs #14–#20 are design/test-only Broker or security research; PR #28 is a stacked test-only overlapped transport experiment targeting PR #20's research branch. PR #29 and PRs #30–#32 are merged. PR #13 was closed without merge; the separate-product/repository boundary remains in force. None of the open research PRs changes the Production NO-GO gate.
+- The original dirty local checkout and its existing worktrees are preserved. Do not transfer or clean their uncommitted changes wholesale. Current documentation reconciliation is isolated in `.worktrees/docs-release-status-reconciliation-20261205`, branch `docs/release-status-reconciliation-20261205`, based on fetched GitHub `main` at `b6e8703b616d752f10f6d658a172458b58f56050`. No source/native-probe changes were copied into this worktree.
 
 ## Release tracks — 2026-12-05 scope decision
 
@@ -47,9 +58,9 @@ Required boundaries:
 
 Track A exit gates:
 1. Explicit-root fail-closed behavior and regression test — implemented and locally tested in the 2026-12-05 candidate.
-2. Clean install, lint, aggregate tests, modular consumer profiles, dependency audit and package dry-runs — passed in the isolated 2026-12-05 candidate; repeat on the final release commit.
+2. Clean install, lint, aggregate tests, modular consumer profiles, dependency audit and package dry-runs — passed in the isolated 2026-12-05 release candidate; the candidate was merged through PR #29. The post-merge `main` CI run #47540016043 passed.
 3. First-run instructions and supported MCP client configuration — documentation updated; clean-machine/new-user acceptance remains pending.
-4. Publish the four private packages, install from GitHub Packages using the intended credentials, and verify package visibility/permissions — pending deliberate release authorization.
+4. Publish the four packages and install from GitHub Packages using workflow-scoped credentials — completed for v0.1.0; authenticated consumer acceptance passed in run #47537526562. Package visibility and collaborator access still need a separate review.
 5. Release notes with known limitations, recovery instructions, and upgrade/rollback evidence — pending.
 
 ### Track B — Hardened Broker and multi-principal security
@@ -301,15 +312,15 @@ The identity-conditional replacement decision above remains unchanged: existing-
 Next: continue the remaining operation-family acceptance work with the same test-only discipline. Keep existing-file atomic edit unsupported unless a filesystem/provider-specific identity-conditional transaction or a separately approved weaker cooperative/in-place contract is proven; do not weaken the threat model. The Windows rename API exposes replace/no-replace and POSIX replacement semantics, but no expected-target-FileId compare-and-swap contract; do not implement existing-file atomic edit until that gap is resolved. A separate test-only atomic create-if-absent publish primitive is now implemented and verified (9 checks). The publish test, existing rename stress (5 rounds / 20 workers / 120 assertions), npm run lint, and npm test all exited 0. See .native-probe/mutation-adapter-contract.md. This primitive does not replace existing files; no Production handlers, native source, ROOTS, runtime settings, services, tunnels, or permissions were changed.
 
 
-## Release package Registry acceptance gate - 2026-12-05
+## Release package Registry acceptance gate — 2026-12-05
 
-Track A package-release acceptance now has a dedicated post-publish gate: a clean consumer install from GitHub Packages using the workflow token, exact-version checks for all four packages, Core / Bridge / Stack import smoke, Local MCP STDIO smoke, and Bridge Admin Panel/connector smoke. This gate runs after successful tag publication; an explicit verify_only=true workflow dispatch can validate an existing published version without publishing again. This is not a Broker security acceptance gate and does not change the Native Broker Production NO-GO boundary.
+Track A package-release acceptance has completed for v0.1.0. Tag `packages-v0.1.0` published all four packages in Actions run #47533407391. Hosted verify-only run #47537526562 installed all four exact package versions with authenticated Registry access and passed Core / Bridge / Stack import smoke, Local MCP STDIO smoke, and Bridge Admin Panel/connector consumer smoke. The publish job was skipped; no republish occurred. Post-merge `main` CI run #47540016043 passed.
 
-Remaining release gates after this implementation: hosted authenticated Registry acceptance, manual package visibility/collaborator-access review, clean-machine first-run, external client setup, and upgrade/rollback.
+Remaining release gates: manual package visibility/collaborator-access review, clean-machine first-run, external client setup, release notes, and upgrade/rollback. This is not a Broker security acceptance gate and does not change the Native Broker Production NO-GO boundary.
 
 ## Admin Panel credential recovery vertical slice — 2026-12-04
 
-Status: implemented and locally tested; PR/release acceptance pending.
+Status: implemented, merged, and included in the current `main` line. The Admin Panel recovery and diagnostics tests are included in the final modular package suite; live credential rotation/restart remains a separately authorized operational action.
 
 The Admin Panel can start independently of the Runtime API credential. DPAPI credential reads are deferred until tunnel start; replacement is available from Settings with encrypted round-trip verification, backup and serialized restart handling. A separate Troubleshooting view reports independent diagnostics without exposing credential material. Windows / Node 22 validation passed (`npm run check`, `npm test`); live credential rotation and restart acceptance require explicit user authorization and are not part of automated tests. Scope and evidence: `docs/ADMIN-PANEL-CREDENTIAL-RECOVERY-2026-12-04.md`.
 
