@@ -372,6 +372,14 @@ This addendum corrects the earlier broad blocker framing. Substantial Stage 5 pr
 - The canonical checkout remains on its pre-existing dirty branch with tracked and untracked work preserved. No reset, clean, prune, deletion, staging, local build/test, or cleanup script was run. AI-Employee remains out of scope.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO.
 
+## PR #49 merge and post-merge CI checkpoint — 2026-12-06
+
+- Documentation-only PR #49, `docs: record PR 48 post-merge CI and mainline sync`, was squash-merged to `main` as `0a09714dba491963b1ee75a7f30cb0a49cf1aeef`. Its scope was limited to `HANDOFF.md`, `PROJECT-STATUS.md`, `docs/CURRENT-STATUS.md` and `docs/PROJECT-ROADMAP.md`; no runtime/source/features/tests/builds were added.
+- PR-head CI run `47696304044` passed all Windows / Node.js 22 steps. Post-merge `main` CI run `47697404214` also completed successfully; dependency installation/audit, syntax checks, modular package boundary and clean-install verification, and MCP/format tests all passed.
+- A new isolated worktree `.worktrees/mainline-after-pr49-20261206` on branch `reconcile/clean-mainline-after-pr49-20261206` was created from `origin/main`. Verified `HEAD == origin/main == 0a09714dba491963b1ee75a7f30cb0a49cf1aeef`; `git status` is clean and `git diff --check` passes. Earlier worktrees and branches were preserved.
+- The canonical checkout remains on its pre-existing dirty branch; its tracked and untracked changes remain preserved. No reset, clean, prune, deletion, staging, local build/test, or cleanup script was run. AI-Employee remains out of scope.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO.
+
 ## PR #48 merge and post-merge CI checkpoint — 2026-12-06
 
 - Documentation-only PR #48 was squash-merged to `main` as `adb9c93a98db5c1c0a39694fb3299ba94d22ad46`. It records the successful PR #47 post-merge CI and mainline reconciliation; no runtime/source/features/tests/builds were added by the PR.
