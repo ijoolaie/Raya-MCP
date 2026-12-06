@@ -459,3 +459,22 @@ This candidate is committed and pushed to `raya/local-trusted-release-20261205`,
 Implemented a post-publish GitHub Packages consumer acceptance job. It uses a fresh temporary consumer and npm cache, authenticated by the workflow GITHUB_TOKEN with packages: read, installs all four exact-version packages, verifies package identities, imports Core / Bridge / Stack, and runs the packaged Local MCP STDIO and Bridge Admin Panel consumer smoke tests. A workflow_dispatch input verify_only=true allows the already-published v0.1.0 set to be tested without republishing. Tag pushes remain the only publishing trigger.
 
 Local syntax and modular package verification passed. PR #30 was squash-merged as `f4591383d15d7292407ecf2613d1b21e38022387`. Hosted verify-only run #47536098799 installed all four published v0.1.0 packages but exposed a consumer smoke script module-resolution issue. PR #31 fixed the harness by copying both smoke scripts into the isolated consumer root; its CI passed and it was squash-merged as `224d6d5b80517c70879708d13af82017c90d501f`. Post-merge verify-only run #47537526562 completed successfully: modular verification and authenticated Registry consumer installation plus Local MCP/Bridge smoke checks passed; the publish job was skipped, so no republish occurred. The workflow-scoped GITHUB_TOKEN successfully read the published packages. Package visibility/access-list verification, clean-machine first run, external client setup, and upgrade/rollback remain open.
+
+## PR branch synchronization — 2026-12-06
+
+Reconciled all eight remaining Draft PR branches independently in isolated worktrees, using regular non-force merge commits and preserving their intended diff scopes:
+
+- PR #14 → `249737873586bdbf31a76f7497ff9c217c55ffe6` (documentation-only).
+- PR #15 → `25533c3bf10e06a4c9ab4f69c107acf20bd237af` (root-relative read-only / hard-link race probe).
+- PR #16 → `8831ff906914d42228c24a18f6c914821f22a083` (named-pipe DACL probe).
+- PR #17 → `547a8b7a15f01b15e86cc0011b7c9a92d0f0a9e2` (peer PID/token/session probe).
+- PR #18 → `d26a8093f012aa04c7d37a6f174f5d784c483f53` (root/parent HANDLE pinning probe).
+- PR #19 → `9a1c89252e7a48f847f6c75d6537db39e4b0a516` (pinned-root read-only Broker slice).
+- PR #20 → `9681daa25fc82fc4895bb1046c141ab82be233b9` (Broker v2 read-path research, acceptance matrix and native CI).
+- PR #28 → `af86c5a09c4b282a737471910f6673f3a1e4cfd0` (stacked overlapped framed-response follow-up, synchronized with the updated PR #20 base).
+
+All eight PRs remain Draft and unmerged; GitHub reports `mergeable: true` for each. The PR #20 and #28 diffs remain research/test-only; no Production handler or runtime integration was introduced. PR #15's hard-link check/use race remains a negative finding. PR #19's elevated service/ACL setup scripts were not executed during this sync.
+
+Hosted CI runs #160–#167 all completed successfully. PRs #15–#19 passed the standard Windows / Node.js 22 workflow. PR #20 (run #166, `47613504781`) and PR #28 (run #167, `47613550801`) passed all 13 native research test steps plus modular/package and MCP/format checks. PR #14's final documentation commit `50c452b` is covered by new CI run #168 (`47614429235`), currently in progress.
+
+PR #33, #34 and #35 are merged. GitHub `main` and clean local worktree `.worktrees/main-verified-pr35-20261206` match `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9`. The new documentation reconciliation is isolated in `.worktrees/docs-pr-sync-20261206`. No product feature, production code, live service, ACL, root, tunnel, panel, credential or runtime setting was changed. The original dirty checkout and legacy worktrees remain preserved.

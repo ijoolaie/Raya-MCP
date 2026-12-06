@@ -49,15 +49,24 @@ The Bridge depends on Core public APIs, not Local MCP. Local MCP depends on Core
 
 ## 4. Current GitHub pull requests
 
-Eight Draft PRs remain open:
+**Checkpoint: 2026-12-06.** GitHub `main` is `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9`. PRs #33, #34 and #35 are merged. Eight Draft PRs remain open; all eight branches have been synchronized with their current base and GitHub reports `mergeable: true`. None has been marked Ready or merged.
 
-- #14 — shared-client isolation design.
-- #15–#20 — test-only/native Broker and security research.
-- #28 — stacked test-only overlapped framed transport experiment based on PR #20's research branch.
+| PR | Scope / current diff | Synchronized head | Hosted CI |
+|---:|---|---|---|
+| #14 | Shared-client isolation design; documentation only, 1 file | `50c452b479d84b401d020cc7cefc104814b7013d` | Run #160 (`47613231373`) passed for the pre-review sync; final documentation commit is covered by run #168 (`47614429235`), in progress |
+| #15 | Root-relative read-only adapter and hard-link race probe; 5 test-only files | `25533c3bf10e06a4c9ab4f69c107acf20bd237af` | Run #161 (`47613288135`) passed |
+| #16 | Named-pipe DACL / remote-client rejection probe; 3 test-only files | `8831ff906914d42228c24a18f6c914821f22a083` | Run #162 (`47613328552`) passed |
+| #17 | Reciprocal named-pipe peer PID/token/session probe; 3 test-only files | `547a8b7a15f01b15e86cc0011b7c9a92d0f0a9e2` | Run #163 (`47613365552`) passed |
+| #18 | Root/parent HANDLE pinning probe; 3 test-only files | `d26a8093f012aa04c7d37a6f174f5d784c483f53` | Run #164 (`47613406796`) passed |
+| #19 | Pinned-root Broker v2 read-only vertical slice; 8 test-only files | `9a1c89252e7a48f847f6c75d6537db39e4b0a516` | Run #165 (`47613458572`) passed |
+| #20 | Broker v2 read-path research, acceptance matrix and native CI; 43 files | `9681daa25fc82fc4895bb1046c141ab82be233b9` | Run #166 (`47613504781`) passed; all 13 native test steps and remaining Node/package/MCP checks passed |
+| #28 | Stacked overlapped framed-response transport follow-up; 5 files, based on PR #20 | `af86c5a09c4b282a737471910f6673f3a1e4cfd0` | Run #167 (`47613550801`) passed; all 13 native test steps and remaining Node/package/MCP checks passed |
 
-Review each PR independently. Do not bulk-merge or promote research to Production.
+PRs #15–#20 and #28 remain test-only research; none is Production integration. PR #15 preserves the demonstrated post-check hard-link race as a negative result. PR #19 contains elevated setup/cleanup scripts that can create a disposable Windows service and alter fixture ACLs; those scripts were not executed during this synchronization. No service, ACL, root, tunnel, panel, credential or live runtime setting was changed.
 
-Merged PRs #29–#32 delivered Local Trusted Mode and the post-publication Registry acceptance/fix/documentation sequence. The current `main` SHA at the start of this consolidation was `b6e8703b616d752f10f6d658a172458b58f56050`.
+Review each PR independently. Do not bulk-merge or promote research to Production. Wait for the current hosted CI runs to finish before making any readiness decision.
+
+Merged PRs #29–#32 delivered Local Trusted Mode and the post-publication Registry acceptance/fix/documentation sequence. PRs #33–#35 completed documentation/organization and merge-evidence synchronization. The original dirty checkout and legacy worktrees remain preserved.
 
 ## 5. Security and Broker boundary
 
@@ -158,8 +167,12 @@ Record exact commands, environment, results, skipped/blocked checks, and residua
 - Integrated local validation completed in this isolated Windows worktree on Node.js 22: `npm ci --ignore-scripts` PASS (209 packages); `npm audit` PASS (0 vulnerabilities); `npm run lint` PASS; `npm test` PASS (42 Local MCP smoke checks, 34 format/config checks, HTTP auth checks, 36 URL/SSRF checks and fail-closed startup); `npm run verify:modular` PASS (Core 6/6, Bridge 19/19, Stack 3/3, all four clean-consumer profiles, packaged consumer smoke, `RAYA_MODULAR_PACKAGE_ACCEPTANCE_OK`); `git diff --check` PASS after correcting trailing whitespace in this handoff. No native Broker prototype tests were run; they are outside supported Production acceptance.
 - All test commands ran inside `.worktrees/docs-release-status-reconciliation-20261205`, not the original dirty checkout, live runtime or active service configuration. No tunnel, panel, service, credential, ACL or production runtime setting was changed.
 - GitHub `main` advanced to merge commit `872ebc2979836b8b1edaa13fbe8f5896f0a59c38` after PR #33 was squash-merged.
-- PR #34 (`docs: record PR 33 merge and CI evidence`) was marked Ready for review and squash-merged with explicit user authorization. Hosted CI run `47610641447` passed all Windows / Node.js 22 steps (dependency install, audit, syntax, modular package verification, MCP and format tests). Merge commit: `66d918a614cf150667376714620242db18415363`; GitHub `main` now points to this SHA. The clean local worktree `.worktrees/main-verified-20261206` was fast-forwarded to the same SHA and a new isolated documentation branch was created for this post-merge handoff record. The original dirty checkout and live runtime remain untouched. The documentation-only consolidation is committed as `d201a3e4ab7e54704b3298cf98aa6be2686faf69` on `docs/release-status-reconciliation-20261205` and pushed to origin. PR #33 (16 files; documentation / ignore rules / research organization only, no product source changes) was squash-merged into `main`: https://github.com/ijoolaie/Raya-MCP/pull/33. Hosted CI run `47609892322` completed successfully; all Windows / Node.js 22 job steps passed. Eight other open Draft PRs remain: #14–#20 and #28. The local clean worktree `.worktrees/main-after-pr33-20261206` was created from fetched `origin/main` at the merge commit. The original dirty checkout remains untouched.
+- PR #33 (documentation/ignore/research organization; no product source changes) was squash-merged as `872ebc2979836b8b1edaa13fbe8f5896f0a59c38`; hosted CI run `47609892322` passed. PR #34 (HANDOFF merge-evidence update) was squash-merged as `66d918a614cf150667376714620242db18415363`; hosted CI run `47610641447` passed. PR #35 (PR #34 merge-evidence follow-up) was squash-merged as `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9`; hosted CI run `47611427388` and post-merge `main` CI run `47612355672` passed. Clean local worktree `.worktrees/main-verified-pr35-20261206` matches `origin/main` at that SHA and is clean. The original dirty checkout and live runtime remain untouched. All eight remaining Draft PRs (#14–#20 and #28) have now been synchronized with their current base in isolated worktrees; details and pending hosted CI status are recorded in sections 4 and 11.
 
 ## 11. Exact next action
 
-PR #33 and the documentation-only follow-up PR #34 have both been squash-merged with explicit user authorization; both hosted CI runs passed. GitHub `main` and the clean local worktree are synchronized at `66d918a614cf150667376714620242db18415363`. The original dirty checkout and all legacy worktrees remain preserved. Next, continue the independent review of the remaining Draft PRs (#14–#20 and #28); do not bulk-merge research or promote Broker prototypes to Production.
+PRs #33, #34 and #35 are merged. GitHub `main` and the clean local worktree `.worktrees/main-verified-pr35-20261206` are synchronized at `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9`. The original dirty checkout and all legacy worktrees remain preserved.
+
+All eight remaining PRs (#14–#20 and #28) have been independently synchronized with their current base using non-force merge commits in isolated worktrees. GitHub reports each as mergeable and each remains Draft. Hosted CI runs #160–#167 all completed successfully. PRs #15–#19 passed the standard Windows / Node.js 22 CI; PRs #20 and #28 passed all 13 native research test steps plus the remaining Node/package/MCP checks. PR #14's final documentation commit (`50c452b`) has a new hosted CI run #168 (`47614429235`) in progress.
+
+Next: wait for PR #14's final CI run #168 to finish, then complete the design review and assess each research PR's scope and evidence. CI runs #160–#167 all passed. Do not mark any PR Ready or merge it without explicit user authorization. Do not mark any PR Ready or merge it without explicit user authorization. Do not run PR #19's elevated service/ACL setup scripts or modify live services, ACLs, tunnels, panel configuration or credentials. Keep Broker Phase 1 NOT ACCEPTED / Production NO-GO. AI-Employee remains out of scope.
