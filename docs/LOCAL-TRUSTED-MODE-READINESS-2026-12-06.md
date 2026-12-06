@@ -1,7 +1,7 @@
 # Raya MCP — Local Trusted Mode Readiness Assessment
 
 **Date:** 2026-12-06
-**Reviewed source:** GitHub `main`, commit `c835f3e8ced6ac92325798fdc333ee0254198a49`; documentation-only follow-up commit `9340724fcdeb213570111b465adc355859e82615` (one commit ahead; CI run #180 passed)
+**Reviewed source:** GitHub `main`, commit `9340724fcdeb213570111b465adc355859e82615` (PR #36 merge; post-merge CI run #180 passed)
 **Worktree:** `.worktrees/local-trusted-mode-readiness-20261206` (isolated; original dirty checkout untouched)
 **Scope:** Raya MCP / Local MCP / Bridge only. AI-Employee remains a separate project and is excluded.
 
@@ -49,13 +49,13 @@ This is runtime evidence for the currently connected tool host only. It is not a
 3. **HTTP bind guard:** operational instructions must require loopback only. The current source defaults to loopback but permits an operator-supplied non-loopback `MCP_HOST`; do not use that override for Local Trusted Mode.
 4. **Filesystem security boundary:** retain the explicit limitation that path-based checks are not race-free. Do not promote Native Broker prototypes or PR research to Production without the full Phase 1 acceptance decision.
 5. **Distribution acceptance:** finish package visibility/access review, clean-machine first-run, external MCP-client setup, release notes, and upgrade/rollback.
-6. **Documentation synchronization:** the root `PROJECT-STATUS.md` and portions of `docs/CURRENT-STATUS.md` still contain older main SHAs and historical PR counts. This assessment is the dated readiness addendum for commit `9340724`; reconcile the older status headers before the next release declaration.
+6. **Documentation synchronization:** `docs/CURRENT-STATUS.md` remains a historical 2026-11-27 engineering log and is explicitly not the live status source. Root `PROJECT-STATUS.md` and `HANDOFF.md` have a 2026-12-06 current checkpoint at main commit `9340724`; older dated entries below it are historical snapshots.
 
 ## Validation performed for this assessment
 
 - Retrieved the available Raya MCP Local tool declarations and ran `workspace_roots`.
 - Read the live non-secret `get_config` response.
-- Fetched `origin/main` and created this detached-source worktree from commit `9340724`; then created a documentation-only working branch.
+- The isolated documentation worktree is based on commit `9340724`, which GitHub explicitly confirms as the current `main` head; the documentation-only working branch was created from that commit. A later local `git fetch origin main` attempt timed out, so the live GitHub API read and commit comparison are the authoritative remote evidence for this checkpoint.
 - Inspected current Local MCP server source, Core factory, Bridge Admin Panel source/environment builder, package READMEs/manifests, security-boundary documentation and test-coverage map.
 - **No unit/integration test suite was run during this assessment.** The aggregate `npm test` has documented side effects, including persisting `search.maxDepth=8` to `raya-config.json` and starting a local listener. The documentation-only continuation subsequently ran `npm run lint` successfully (syntax checks only) and `git diff --check` successfully. Prior integrated validation is recorded in the project handoff; no claim is made that this assessment freshly reran the test suites.
 - The clean-machine first-run acceptance protocol is documented in `docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md`; it remains NOT RUN because no disposable clean Windows profile/VM was available in this execution.

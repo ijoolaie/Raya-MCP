@@ -1,7 +1,7 @@
 # Raya MCP Stack — Integration Status
 
 **Review date:** 2026-12-06\
-**Tree:** GitHub `main` at `c835f3e8ced6ac92325798fdc333ee0254198a49` (2026-12-06). Documentation follow-up commit `9340724fcdeb213570111b465adc355859e82615` is one commit ahead of `main`, with CI run #180 passed; this isolated branch also contains uncommitted readiness documentation. The original dirty checkout and all pre-existing worktrees remain preserved.\
+**Tree:** GitHub `main` at `9340724fcdeb213570111b465adc355859e82615` (2026-12-06; PR #36 merge). The documentation-only branch `docs/local-trusted-mode-readiness-2026-12-06` is published in Draft PR #37 against this main commit; a small follow-up documentation reconciliation remains uncommitted locally. The original dirty checkout and all pre-existing worktrees remain preserved.\\
 **Status:** The four v0.1.0 packages are published; authenticated hosted Registry consumer acceptance passed (run #47537526562), and post-merge `main` CI run #47540016043 passed. PR #14 and PR #36 are merged; PR #36 post-merge CI run #180 passed. Seven Draft research PRs remain open (#15–#20 and #28) and are intentionally unmerged because they do not establish Production Broker acceptance. Local Trusted Mode is a conditional GO only for single-user, trusted-host, local STDIO use with narrow explicit roots. It is not an OS sandbox, race-free filesystem boundary, shared multi-principal service, or approved public/remote endpoint. Remaining release gates: package visibility/access review, clean-machine first run, external MCP-client setup, release notes, and upgrade/rollback. No GitHub Release currently exists. See [Local Trusted Mode readiness](docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md) and [first-run acceptance checklist](docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md); the latter is planned and NOT RUN.
 
 ## Current documentation synchronization — 2026-12-06
@@ -19,11 +19,19 @@
 
 This checkpoint supersedes older SHA, PR-count and merge-status statements in the historical status sections below.
 
-- GitHub `main`: `c835f3e8ced6ac92325798fdc333ee0254198a49` (PR #14 documentation-only merge; PR #36 was already merged at this commit). Documentation follow-up commit `9340724fcdeb213570111b465adc355859e82615` is one commit ahead of `main`; hosted CI run #180 passed for that commit. It is not yet part of `main`.
+- GitHub `main`: `9340724fcdeb213570111b465adc355859e82615` (PR #36 merge). PR #14 was merged immediately before it as `c835f3e8ced6ac92325798fdc333ee0254198a49`. Post-merge CI run #180 passed for the current `main` commit.
 - PR #14 and PR #36 are merged. Seven Draft research PRs remain open: #15–#20 and #28. They remain unmerged because they do not constitute accepted Production Broker functionality.
 - Post-merge CI run #180 completed successfully, including dependency install/audit, syntax checks, modular package-boundary verification and MCP/format tests.
 - Local Trusted Mode is suitable only as a conditional single-user, trusted-host, local workflow. It is not an OS sandbox, not race-free filesystem confinement, and not approved for shared multi-principal or public remote exposure.
 - The dated source/runtime assessment and evidence matrix are in [LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md](docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md).
+
+## Documentation PR checkpoint — 2026-12-06
+
+- The readiness and workspace-reconciliation documentation is committed as `1d4c4a1e3395854c8f2604110ffb91e9291529ed` on `docs/local-trusted-mode-readiness-20261206` and pushed to origin.
+- Draft PR #37 targets `main`. Hosted CI run #181 (`47625018958`) was queued at the latest check; do not merge until the required checks complete successfully and the exact PR diff is reviewed.
+- The isolated worktree has follow-up documentation reconciliation edits after the PR head. Any such edits must be reviewed and submitted as a follow-up commit; the PR head remains the committed SHA above.
+- The seven research Draft PRs (#15–#20 and #28) remain unmerged. PR #37 is documentation-only and does not change product behavior.
+
 
 ## Historical route status snapshot
 
