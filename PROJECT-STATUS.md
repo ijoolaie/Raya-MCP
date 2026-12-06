@@ -29,7 +29,7 @@ This checkpoint supersedes older SHA, PR-count and merge-status statements in th
 
 - The readiness and workspace-reconciliation documentation is committed as `1d4c4a1e3395854c8f2604110ffb91e9291529ed` on `docs/local-trusted-mode-readiness-20261206` and pushed to origin.
 - Draft PR #37 targets `main`. Hosted CI run #181 (`47625018958`) was queued at the latest check; do not merge until the required checks complete successfully and the exact PR diff is reviewed.
-- The isolated worktree has follow-up documentation reconciliation edits after the PR head. Any such edits must be reviewed and submitted as a follow-up commit; the PR head remains the committed SHA above.
+- Follow-up documentation reconciliation commits `c44f5fb` and `8b18388` are part of the PR branch and correct the mainline, workspace and handoff evidence. PR #37 remains Draft; CI run #181 passed for the initial head and run #183 is in progress for the current head.
 - The seven research Draft PRs (#15–#20 and #28) remain unmerged. PR #37 is documentation-only and does not change product behavior.
 
 
