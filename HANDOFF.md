@@ -230,3 +230,15 @@ Next: continue the independent review of PR #20/#28 evidence and preserve the re
 - The final integrated test pass remains deferred until the planned end-of-project checkpoint. No runtime services, credentials, ACLs, tunnel, or live panel configuration were changed in this continuation.
 
 **Next safe action:** monitor PR #41 CI and the PR #40 post-merge `main` run. Merge PR #41 only after all required checks pass. Then reconcile the remote handoff checkpoint with a clean local documentation worktree, preserving the dirty canonical checkout and all existing worktrees.
+
+
+## 16. Repository reconciliation checkpoint — 2026-12-06
+
+- PR #39 is merged as `fc013ebc3a4e424cf9f1456a1f1482504722ef0d`; PR #40 is merged as `1343cad5e74773f41255be2e9910ef0b4ed7c987`; PR #41 is merged as `27977dc4d10bb33da687a91cb497438145ec8e68`.
+- PR #41 CI run `47649908751` passed. Latest post-merge `main` CI run `47650881554` passed all Windows / Node.js 22 steps, including modular package boundaries, clean-install profiles, MCP and format tests. This supersedes the pending/in-progress statements in sections 14–15.
+- The dated backup ignore rule is now on remote `main` and was added additively to the dirty local `.gitignore`. The dated backup file was preserved.
+- The current local/remote divergence inventory is recorded in `docs/REPOSITORY-RECONCILIATION-2026-12-06.md`. The canonical checkout remains on `security/hardlink-alias-policy-probe` with 30 modified tracked files and 175 untracked files at initial inventory (174 currently visible after the backup ignore rule); linked worktree exceptions and archive/staging paths remain preserved. No local dirty worktree was synchronized or cleaned.
+- The remaining open PRs #15–#20 and #28 are Draft research/test branches and remain unmerged. Production Broker/filesystem acceptance remains NO-GO.
+- No product feature was added; no files were deleted; final integrated tests remain deferred. AI-Employee remains strictly out of scope.
+
+**Next safe action:** preserve the dirty workspaces and review uncommitted Admin Panel/helper and Stage 5 artifacts in isolation before considering any separate, evidence-backed PR.

@@ -159,3 +159,8 @@ Local validation on the isolated branch from `0babf0f90acadcecfba3455cc5d7b9a454
 - Added a workflow-level concurrency group keyed by PR number, falling back to `github.ref` for push runs, with `cancel-in-progress: true`.
 - This prevents obsolete CI runs from continuing after a newer commit is pushed to the same PR while keeping distinct PRs and main-branch pushes in separate groups.
 - Scope is `.github/workflows/ci.yml` plus this documentation; no product/runtime capability is changed. Branch `ci/concurrency-group-20261206` is pending hosted PR CI and review.
+
+
+## Authoritative repository reconciliation — 2026-12-06
+
+PR #39, #40 and #41 are merged. Latest main commit: `27977dc4d10bb33da687a91cb497438145ec8e68`. PR #41 CI run `47649908751` and post-merge main CI run `47650881554` passed. The dated Admin Panel backup ignore rule is present on main. This supersedes the earlier statement that PR #39 is pending. The canonical local checkout remains on the closed, unmerged PR #2 branch with 30 modified tracked files and 175 untracked files at initial inventory (174 currently visible after the backup ignore rule); preserve it and all linked worktrees. Full divergence inventory: `docs/REPOSITORY-RECONCILIATION-2026-12-06.md`. Open research PRs #15–#20 and #28 remain Draft and are not production-accepted.
