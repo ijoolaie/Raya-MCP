@@ -62,3 +62,9 @@ Do not delete these items as part of cleanup. Do not stage them merely because t
 ## Exclusions and boundaries
 
 AI-Employee is a separate project and is not included in this repository organization. The current Codex/Raya MCP runtime configuration and active Tunnel Client/Panel are machine-local; this workspace reorganization does not change them.
+
+## Continuation update — 2026-12-06
+
+- The clean linked worktree previously located at `C:\Users\Ali\Raya-MCP-pr-modular-20261126` was moved using Git's worktree-aware move operation to `.worktrees/raya-mcp-pr-modular-20261126`. Before the move, branch `feature/modular-packages-pr-20261126` had a clean working tree at `11b8eb0d181ff3055ece8865e116533cada23fa2` (five commits behind its remote-tracking branch). After the move, `git worktree list --porcelain` reports the destination path, the source path is absent, and the destination has the same branch/HEAD and remains clean.
+- The broken/prunable worktree registration under `node_modules/.cache/raya-pr-validation-20261126` remains untouched; Git reports its worktree gitdir pointer refers to a missing location. It is not safe to relocate or prune without recovering its original metadata.
+- `D:\Work\project\Raya-MCP` remains a non-Git research archive containing the Broker prototype corpus and `TLAPlus/tla2tools.jar`. The legacy staging workspace at `C:\Users\Ali\Raya-Local-MCP-staging-20261126` remains in place because its linked worktree metadata refers to staging-internal Git paths. Neither archive was moved, copied or deleted.

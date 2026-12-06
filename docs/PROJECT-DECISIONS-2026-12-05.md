@@ -57,3 +57,11 @@ This record captures the user's binding execution decisions for the current Raya
 - The current authoritative handoff belongs at the top of root `HANDOFF.md`; preserve historical handoff entries below it.
 - The same current handoff and decision record must be present in the local canonical working tree and the GitHub repository.
 - A repository is synchronized only when the relevant local commit, remote branch/PR, and resulting `main` commit are explicitly recorded. Do not claim synchronization while uncommitted local changes remain unaccounted for.
+
+## 9. Continuation decisions — 2026-12-06
+
+- Treat `D:\Work\project\Raya-MCP` as a preserved research archive, not a second Git checkout: inspection found no `.git` repository at that path; its visible contents include the Broker prototype corpus and `TLAPlus/tla2tools.jar`. Do not bulk-copy generated traces, binaries or model-checking outputs into the distributable repository.
+- Treat `docs/CURRENT-STATUS.md` as a historical 2026-11-27 engineering log, as its own heading states. Do not rewrite historical evidence merely to make it look current; current status belongs in root `PROJECT-STATUS.md`, the dated readiness assessment and `HANDOFF.md`.
+- The isolated readiness branch must remain based on the verified `origin/main` SHA and be submitted through a Draft PR. Do not write into the original dirty checkout until its pre-existing edits have been separately inventoried and preserved.
+- Clean-machine first-run remains NOT RUN until a disposable Windows profile/VM is available. Never substitute the currently connected live MCP runtime for clean-machine acceptance.
+- The seven open Draft PRs #15–#20 and #28 remain research-only. Passing research CI is not a reason to merge them or claim Production Broker acceptance.

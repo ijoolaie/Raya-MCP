@@ -22,7 +22,9 @@
 
 AI-Employee is a separate product/repository. It is explicitly out of scope and must not be imported, merged, reorganized, or treated as a Raya MCP module.
 
-Detailed binding decisions: [docs/PROJECT-DECISIONS-2026-12-05.md](docs/PROJECT-DECISIONS-2026-12-05.md).
+`D:\Work\project\Raya-MCP` was inspected on 2026-12-06 and is not a Git repository; it currently contains standalone Broker prototype research and a TLA+ tools directory. Do not treat it as a second clone or mirror, and preserve both directories pending provenance/dependency review. See [the 2026-12-06 decision addendum](docs/PROJECT-DECISIONS-2026-12-06.md).
+
+Detailed binding decisions: [docs/PROJECT-DECISIONS-2026-12-06.md](docs/PROJECT-DECISIONS-2026-12-06.md) (latest addendum); [docs/PROJECT-DECISIONS-2026-12-05.md](docs/PROJECT-DECISIONS-2026-12-05.md) (original binding decisions).
 
 ## 2. Product composition
 
@@ -49,7 +51,7 @@ The Bridge depends on Core public APIs, not Local MCP. Local MCP depends on Core
 
 ## 4. Current GitHub pull requests
 
-**Checkpoint: 2026-12-06.** GitHub `main` is `c835f3e8ced6ac92325798fdc333ee0254198a49`. PRs #14, #33, #34 and #35 are merged. Seven Draft PRs remain open (#15–#20 and #28); all have been synchronized with their current base and GitHub reports `mergeable: true`.
+**Checkpoint: 2026-12-06.** GitHub `main` is `9340724fcdeb213570111b465adc355859e82615`; PRs #14 and #36 are merged, and PR #36 post-merge CI run #180 passed. Seven Draft PRs remain open (#15–#20 and #28); they are research-only and intentionally unmerged. Local Trusted Mode is conditional GO for single-user local STDIO only; see `docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md`. The clean-machine first-run protocol is documented at `docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md` and remains NOT RUN.
 
 | PR | Scope / current diff | Synchronized head | Hosted CI |
 |---:|---|---|---|
@@ -67,6 +69,15 @@ PRs #15–#20 and #28 remain test-only research; none is Production integration.
 Independent PR #20/#28 review (2026-12-06): PR #20's acceptance matrix enumerates 15 production filesystem operations/modes; every row remains NOT ACCEPTED (some have partial/test-only research evidence, several have no native implementation). The secure root/descendant owner-DACL validator and 13 native CI suites are useful research evidence, but the registry is not connected to authenticated pipe-peer identity, trusted client policy, production ROOTS, Node handlers or a production dispatcher. Directory enumeration is not a snapshot, and the hard-link count check remains admission-time and raceable. PR #20 CI run #166 (`47613504781`) passed all 13 native research steps plus dependency audit, syntax, modular-package, MCP and format checks. PR #28 adds a test-only overlapped server-side RESPONSE_HEADER/DATA/END exchange with per-frame ACKs, payload/backpressure/disconnect/cancellation coverage; its peer remains synchronous and it does not supply a production dispatcher, authenticated request context, shared reaper or IOCP integration. PR #28 CI run #167 (`47613550801`) passed the full native and Node/package/MCP/format workflow. Both PRs remain Draft, research-only and unmerged; Broker Phase 1 remains NOT ACCEPTED and Production remains NO-GO.\n\nReview each PR independently. Do not bulk-merge or promote research to Production. Wait for the current hosted CI runs to finish before making any readiness decision.
 
 Merged PRs #29–#32 delivered Local Trusted Mode and the post-publication Registry acceptance/fix/documentation sequence. PRs #33–#35 completed documentation/organization and merge-evidence synchronization. The original dirty checkout and legacy worktrees remain preserved.
+
+## 4A. Current Local Trusted Mode readiness checkpoint — 2026-12-06
+
+- Current source baseline: GitHub `main` at `9340724fcdeb213570111b465adc355859e82615`.
+- Readiness decision: conditional GO for one trusted Windows user, local STDIO and narrowly scoped explicit workspace roots.
+- NO-GO: OS sandbox claims, race-free filesystem confinement, shared/multi-principal hosting, non-loopback/public HTTP, or tunnel exposure as an identity boundary.
+- The connected Raya MCP Local runtime was observed with 14 configured workspace roots, `arbitraryPowerShell=true`, and `shellIsSandboxed=false`. This is a runtime observation, not a product-default guarantee. No runtime configuration was changed.
+- The published-package first-run checklist is documented but NOT RUN on a clean machine. Package visibility/access, external MCP-client setup, release notes and upgrade/rollback remain release gates.
+- Detailed evidence: `docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md`; acceptance protocol: `docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md`.
 
 ## 5. Security and Broker boundary
 
@@ -176,3 +187,16 @@ PRs #33, #34 and #35 are merged. GitHub `main` and the clean local worktree `.wo
 All eight remaining PRs (#14–#20 and #28) have been independently synchronized with their current base using non-force merge commits in isolated worktrees. GitHub reports each as mergeable and each remains Draft. Hosted CI runs #160–#168 all completed successfully. PR #14's final documentation commit passed run #168 (`47614429235`). PRs #15–#19 passed the standard Windows / Node.js 22 CI; PRs #20 and #28 passed all 13 native research test steps plus the remaining Node/package/MCP checks. PR #15's independent review confirms the deterministic hard-link check/use race is a negative security result, not an enforceable boundary.
 
 Next: continue the independent review of PR #20/#28 evidence and preserve the research-only disposition. PR #14 documentation-only design proposal was squash-merged as `c835f3e8ced6ac92325798fdc333ee0254198a49` after CI run #172 (`47615493030`) passed. This merge records a future design proposal only; it does not enable shared clients or change runtime behavior. PR #36 documentation commits passed run #169 (`47614636618`), #171 (`47615361406`), #173 (`47615774589`) and #174 (`47615888842`). Latest PR #36 head is `e95c0772c9d87bc9bcfcdd76f510536abfa607a8`; CI runs #175 (`47616651588`) and #176 (`47616757637`) both completed successfully, including dependency audit, modular package verification, MCP tests and format checks. The documentation-only PR #36 remains under final CI review; its latest head is `c135f6ec384355bdf4a8e2a8bc1730a48d68448b` and run #177 (`47617351923`) is in progress. Do not run PR #19's elevated service/ACL setup scripts or modify live services, ACLs, tunnels, panel configuration or credentials. Keep Broker Phase 1 NOT ACCEPTED / Production NO-GO. AI-Employee remains out of scope.
+
+## 12. Latest continuation checkpoint — 2026-12-06
+
+- Reconnected to the authorized Raya Local MCP workspace. `workspace_roots` confirmed the canonical Git checkout at `C:\Users\Ali\local-mcp-bridge` and the separate `D:\Work\project\Raya-MCP` archive path.
+- `D:\Work\project\Raya-MCP` is **not a Git repository**. Its inspected top-level contents are the preserved `broker-prototype-v2-20261106/` research corpus and `TLAPlus/tla2tools.jar`. It is an archival research directory, not a second clone/mirror. No files were moved, copied or deleted.
+- An explicit GitHub read of `ref=main` and a `main...9340724` compare confirmed `main` at `9340724fcdeb213570111b465adc355859e82615`. Draft PR #37 was created from commit `1d4c4a1e3395854c8f2604110ffb91e9291529ed`; follow-up documentation reconciliation commits `c44f5fb`, `8b18388`, and `8fbcd37` are on the same branch. CI run #181 (`47625018958`) passed for the initial PR head; run #184 (`47625620222`) passed for head `8fbcd37408253958c3a7558bf70aa4187bba98b2`. The final handoff/status checkpoint update is being prepared as a follow-up commit. A local `git fetch origin main` attempt timed out; the explicit GitHub API read remains authoritative for `main`.
+- Live GitHub issue lookups on 2026-12-06 confirmed PRs #15–#20 and #28 are open Drafts; PR #36 is closed/merged. PR #14's merge is recorded at `c835f3e`. Research PRs remain unmerged by design; no new merge was performed.
+- `docs/CURRENT-STATUS.md` is explicitly labeled a historical 2026-11-27 engineering log. It is not the live status source and should remain preserved; use root `PROJECT-STATUS.md` plus the dated Local Trusted Mode readiness assessment for current status.
+- The readiness assessment and first-run checklist remain documentation only. Clean-machine acceptance is still NOT RUN. The one integrated final validation pass was already completed in `.worktrees/docs-release-status-reconciliation-20261205` on 2026-12-06 and is recorded in `PROJECT-STATUS.md`; no full suite was repeated during this documentation-only continuation. No runtime configuration, process, service, ACL, tunnel, panel, credential, product source or feature was changed.
+- The documentation-only PR #37 contains 10 documentation files across four commits; the latest branch head is `8fbcd37408253958c3a7558bf70aa4187bba98b2`, pushed to `origin/docs/local-trusted-mode-readiness-20261206`. `git diff --check` passed and the isolated worktree is clean. CI run #181 (`47625018958`) passed for the initial PR head; run #184 (`47625620222`) passed for the latest published head. The final handoff/status checkpoint update will receive its own PR CI run. No merge has occurred.
+- The original canonical checkout at `C:\Users\Ali\local-mcp-bridge` remains on its pre-existing dirty branch; its root `HANDOFF.md` contains the 2026-12-06 authoritative checkpoint. The clean linked worktree `feature/modular-packages-pr-20261126` was moved to `.worktrees/raya-mcp-pr-modular-20261126` with `git worktree move`; post-move verification confirmed the source path absent, destination registered, branch and HEAD unchanged, and working tree clean. The separate legacy staging workspace remains preserved in place because its linked worktree metadata refers to internal paths. AI-Employee remains untouched.
+
+**Next safe action:** review the final handoff/status checkpoint diff, push it as a follow-up commit, then merge PR #37 only after its new head passes all required CI checks and the documentation-only scope remains clean. Do not repeat the integrated test suite for documentation-only edits; clean-machine first-run acceptance remains a separate NOT RUN release gate.

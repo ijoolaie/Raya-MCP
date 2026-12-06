@@ -6,6 +6,14 @@ Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` 
 ## Mission
 Deliver a reliable, secure, useful Windows local MCP bridge with practical Desktop Commander-like outcomes. Preserve least privilege, compatibility, bounded operations, lifecycle cleanup, and truthful security claims.
 
+## Current release-closeout track — 2026-12-06
+
+The four v0.1.0 packages are published and hosted Registry consumer acceptance passed. Local Trusted Mode is a **conditional GO** only for a single trusted Windows user using local STDIO with a narrow explicit workspace allowlist. It is not an OS sandbox or a race-free filesystem boundary; shared/multi-principal hosting, public/non-loopback HTTP and tunnel exposure remain NO-GO. Native Broker Phase 1 remains NOT ACCEPTED.
+
+The next delivery gate is first-run acceptance of the published Local MCP package on a clean Windows user profile or disposable VM. The protocol is documented in [LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md](operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md); it is **NOT RUN** until evidence is recorded from that environment. Package visibility/access, external MCP-client setup, release notes, and upgrade/rollback remain open. The dated evidence matrix is [LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md](LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md).
+
+No new product capabilities are authorized as part of this closeout. Keep all work documentation/acceptance-focused; do not change live services, tunnel, panel, credentials, ACLs or runtime configuration without a separate explicit authorization.
+
 ## Approved product boundary — 2026-11-05
 Raya MCP remains an independently usable product and repository. Raya Agent is a separate product/repository, initially bootstrapped only from a reviewed source inventory/import manifest. Raya Agent owns agent planning, orchestration, approvals, context and UX, and consumes Raya MCP through a versioned public MCP contract. Do not copy the dirty working tree or treat agent orchestration as part of the Raya MCP release.
 

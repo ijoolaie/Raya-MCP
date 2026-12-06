@@ -6,6 +6,7 @@ Use this directory as the first stop for troubleshooting. For repository orienta
 
 - [Modular product architecture](../architecture/MODULAR-PRODUCT-ARCHITECTURE.md) — approved Core / Local MCP / Bridge product boundaries, dependency rules, adoption profiles and migration gates.
 - [Project status](../../PROJECT-STATUS.md) — current staging state, architecture modules, validation and release limits.
+- [Project decisions — 2026-12-06](../PROJECT-DECISIONS-2026-12-06.md) — latest Local Trusted Mode release boundary, repository separation, and preservation decisions.
 - [Architecture](../../ARCHITECTURE.md) — three logical module boundaries and current source mapping.
 - [Import review](../IMPORT-REVIEW.md) — relative import completeness, package findings and Admin Panel prerequisites.
 - [Acceptance results](../ACCEPTANCE-RESULTS.md) — phase-4 commands and outcomes.
@@ -13,6 +14,8 @@ Use this directory as the first stop for troubleshooting. For repository orienta
 ## Operational documents
 
 - [GitHub Packages publishing](GITHUB-PACKAGES-PUBLISHING.md) — private package scope, registry metadata, publishing workflow, token permissions and first-release checklist.
+- [Local Trusted Mode first-run acceptance](LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md) — clean-machine published-package installation, least-privilege roots, external STDIO client, positive/negative smoke checks, and upgrade/rollback evidence. This is a planned checklist; results remain NOT RUN until executed on a disposable machine.
+- [Local Trusted Mode readiness assessment](../LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md) — current evidence matrix, conditional GO/NO-GO boundaries and release gates.
 1. [Runtime and dependency graphs](RUNTIME-DEPENDENCY-GRAPHS.md) — Mermaid graphs for request flow, process ancestry, key inheritance, Docker boundary, and triage decisions.
 2. [Repository inventory](REPOSITORY-INVENTORY.md) — verified paths, source/tool families, launchers, security research areas, Git baseline and recorded runtime snapshots.
 3. [Diagnostic runbook](DIAGNOSTIC-RUNBOOK.md) — safe, read-only diagnostic sequence and symptom-to-layer mapping.
