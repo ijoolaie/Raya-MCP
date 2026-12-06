@@ -27,7 +27,7 @@ For Streamable HTTP, call `connectHttp({ id, url, headers })`. Use HTTPS for rem
 
 ## Admin Panel
 
-The loopback Admin Panel manages the configured Raya tunnel process, workspace allowlist, selected runtime settings and preconfigured external MCP endpoints. It does not require Raya Local MCP to be installed just to run the panel.
+The loopback Admin Panel manages the configured Raya tunnel process, workspace allowlist, selected runtime settings and preconfigured external MCP endpoints. Before starting the external Tunnel Client, it validates `allowedRoots` and passes them as `MCP_ALLOWED_ROOTS`; it passes `MCP_ENABLE_POWERSHELL=true` only when `powershellEnabled` is explicitly enabled. The external Tunnel Client must preserve these variables to its configured STDIO MCP child; verify the effective roots with `workspace_roots` after a live start. The panel does not require Raya Local MCP to be installed just to run the panel.
 
 ### Runtime API credential recovery
 
@@ -89,7 +89,7 @@ Start from a workspace/configuration root:
 ```powershell
 $env:RAYA_WORKSPACE_ROOT = (Get-Location).Path
 $env:RAYA_PANEL_NO_BROWSER = "true" # optional for headless use
-node .\node_modules\@raya\bridge\src\admin-panel\server.mjs
+node .\node_modules\@ijoolaie\bridge\src\admin-panel\server.mjs
 ```
 
 The panel binds to loopback only. It prints a one-time token URL unless a local token is provided. The panel and MCP endpoint configuration files are external to this package:
