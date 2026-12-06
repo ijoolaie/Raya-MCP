@@ -70,6 +70,7 @@ raya-tool-test-temp/
 raya-local.yaml*
 raya-admin-panel/panel-config.json
 raya-admin-panel/panel-config.*.json
+raya-admin-panel/panel-config.json.backup-*
 *.dpapi
 panel-token.txt
 *.tar.gz
