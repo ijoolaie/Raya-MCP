@@ -4,6 +4,12 @@
 **Tree:** GitHub `main` at `b6e8703b616d752f10f6d658a172458b58f56050` (2026-12-05). Local reconciliation is isolated in branch `docs/release-status-reconciliation-20261205`; the original dirty checkout and prior worktrees remain untouched.\
 **Status:** Local Trusted Mode was merged through PR #29. The `packages-v0.1.0` tag published all four packages (`@ijoolaie/mcp-core`, `@ijoolaie/local-mcp`, `@ijoolaie/bridge`, `@ijoolaie/stack`) at `0.1.0` through Actions run #47533407391. PRs #30–#32 added and verified the authenticated Registry consumer acceptance; post-merge verify-only run #47537526562 passed without republishing, and post-merge `main` CI run #47540016043 passed. Remaining release gates: package visibility/access review, clean-machine first run, external MCP-client setup, release notes, and upgrade/rollback evidence. No GitHub Release currently exists. Native Broker Phase 1 remains NOT ACCEPTED / Production NO-GO. Eight Draft PRs remain open: #14–#20 and #28; do not merge research drafts in bulk.
 
+## Current documentation synchronization — 2026-12-06
+
+- Documentation/organization commit: `d201a3e4ab7e54704b3298cf98aa6be2686faf69` on `docs/release-status-reconciliation-20261205`.
+- Draft PR #33: https://github.com/ijoolaie/Raya-MCP/pull/33; 16 files, documentation/ignore rules/research organization only. GitHub reports mergeable; hosted CI had not yet reported a run at the time of this update.
+- Remote `main` remains `b6e8703b616d752f10f6d658a172458b58f56050`. Final mainline synchronization awaits review and explicit merge authorization. Other open Draft PRs #14–#20 and #28 remain unchanged.
+
 ## Current route status
 
 **User-directed consolidation (2026-12-05; final validation 2026-12-06):** feature freeze; no new product capabilities; no file deletion; all active worktrees under `.worktrees/`; AI-Employee excluded; original dirty research checkout and legacy staging worktrees preserved. The single integrated final validation pass completed successfully in the isolated worktree; detailed results are below. Binding decisions: [docs/PROJECT-DECISIONS-2026-12-05.md](docs/PROJECT-DECISIONS-2026-12-05.md). Workspace map: [docs/WORKSPACE-ORGANIZATION-2026-12-05.md](docs/WORKSPACE-ORGANIZATION-2026-12-05.md).
