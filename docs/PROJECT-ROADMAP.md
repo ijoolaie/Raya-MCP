@@ -335,7 +335,7 @@ Status: implemented, merged, and included in the current `main` line. The Admin 
 
 The Admin Panel can start independently of the Runtime API credential. DPAPI credential reads are deferred until tunnel start; replacement is available from Settings with encrypted round-trip verification, backup and serialized restart handling. A separate Troubleshooting view reports independent diagnostics without exposing credential material. Windows / Node 22 validation passed (`npm run check`, `npm test`); live credential rotation and restart acceptance require explicit user authorization and are not part of automated tests. Scope and evidence: `docs/ADMIN-PANEL-CREDENTIAL-RECOVERY-2026-12-04.md`.
 
-Offline recovery is also available through `raya-credential-recovery.ps1` when the panel UI cannot be opened; `Status` checks DPAPI, `Diagnose` checks API authentication when a key is present, and `Replace` uses a secure prompt without shell-history disclosure. CLI replacement verifies DPAPI storage/backup without requiring network access.aya-credential-recovery.ps1 when the panel UI cannot be opened; the secure prompt avoids shell-history disclosure. Its replacement path verifies DPAPI storage/backup only; online authentication and tunnel health remain separate diagnostics.
+Offline recovery is also available through `raya-credential-recovery.ps1` when the panel UI cannot be opened; `Status` checks DPAPI, `Diagnose` checks API authentication when a key is present, and `Replace` uses a secure prompt without shell-history disclosure. CLI replacement verifies DPAPI storage/backup without requiring network access.
 
 ## Repository reconciliation checkpoint — 2026-12-06
 
