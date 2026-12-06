@@ -379,14 +379,15 @@ async function startTunnel() {
     return { started: false, reason, pid: tunnelChild.pid };
   }
   const apiKey = readRuntimeApiKey();
-  await validateRootSet((await readConfig()).allowedRoots);
+  const config = await readConfig();
+  const allowedRoots = await validateRootSet(config.allowedRoots);
   await fs.access(TUNNEL_EXE);
   const existing = await probe("http://127.0.0.1:8080/healthz");
   if (existing.ok) throw new Error("یک تونل از قبل روی پورت 8080 فعال است و تحت مدیریت این پنل نیست. ابتدا آن را از پنجره PowerShell قبلی با Ctrl+C متوقف کن.");
   tunnelExit = null;
   tunnelState = "starting";
   const child = spawn(TUNNEL_EXE, ["run", "--profile", TUNNEL_PROFILE], {
-    cwd: ROOT, env: buildTunnelEnvironment({ ...process.env, CONTROL_PLANE_API_KEY: apiKey }), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], shell: false
+    cwd: ROOT, env: buildTunnelEnvironment({ ...process.env, CONTROL_PLANE_API_KEY: apiKey }, { allowedRoots, powershellEnabled: config.powershellEnabled }), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], shell: false
   });
   tunnelChild = child;
   tunnelStartedAt = new Date().toISOString();

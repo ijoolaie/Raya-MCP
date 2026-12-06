@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const token = randomBytes(48).toString("base64");
 const child = spawn(process.execPath, [path.join(here, "server.mjs"), "--http"], {
   cwd: here,
-  env: { ...process.env, MCP_BEARER_TOKEN: token, MCP_HOST: "127.0.0.1", MCP_PORT: "18766" },
+  env: { ...process.env, MCP_ALLOWED_ROOTS: here, MCP_BEARER_TOKEN: token, MCP_HOST: "127.0.0.1", MCP_PORT: "18766" },
   windowsHide: true,
   stdio: ["ignore", "pipe", "pipe"]
 });
