@@ -200,3 +200,10 @@ Next: continue the independent review of PR #20/#28 evidence and preserve the re
 - The original canonical checkout at `C:\Users\Ali\local-mcp-bridge` remains on its pre-existing dirty branch; its root `HANDOFF.md` contains the 2026-12-06 authoritative checkpoint. The clean linked worktree `feature/modular-packages-pr-20261126` was moved to `.worktrees/raya-mcp-pr-modular-20261126` with `git worktree move`; post-move verification confirmed the source path absent, destination registered, branch and HEAD unchanged, and working tree clean. The separate legacy staging workspace remains preserved in place because its linked worktree metadata refers to internal paths. AI-Employee remains untouched.
 
 **Next safe action:** review the final handoff/status checkpoint diff, push it as a follow-up commit, then merge PR #37 only after its new head passes all required CI checks and the documentation-only scope remains clean. Do not repeat the integrated test suite for documentation-only edits; clean-machine first-run acceptance remains a separate NOT RUN release gate.
+## 14. CI concurrency policy — 2026-12-06
+
+- The GitHub Actions workflow previously had no `concurrency` group, so every `pull_request` event (`opened`, `synchronize`, `reopened`) could run concurrently for the same PR.
+- The CI policy change adds a workflow-scoped group keyed by PR number (or `github.ref` for non-PR runs) and enables `cancel-in-progress: true`. New commits supersede older runs for the same PR; different PRs and the `main` push stream remain separate groups.
+- This changes CI scheduling only. It adds no product capability, runtime behavior, API, tool, service, ACL or credential change.
+- Implemented on branch `ci/concurrency-group-20261206`, based on `origin/main` `3a82027`; pending review and hosted CI. Do not merge until the exact workflow diff and required checks pass.
+- The original dirty checkout, existing worktrees, research archives and AI-Employee remain untouched.
