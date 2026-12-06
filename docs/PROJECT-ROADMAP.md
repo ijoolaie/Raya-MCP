@@ -340,3 +340,16 @@ Offline recovery is also available through `raya-credential-recovery.ps1` when t
 ## Repository reconciliation checkpoint — 2026-12-06
 
 The project is in repository/documentation reconciliation, not feature expansion. PRs #39–#41 are merged and latest main CI run `47650881554` passed. Preserve the canonical dirty checkout, all dirty research worktrees, staging snapshots and D-drive Broker/TLA+ archives. Do not synchronize over uncommitted work or promote research prototypes. The complete inventory is in `docs/REPOSITORY-RECONCILIATION-2026-12-06.md`. Final integrated tests remain deferred until the project-end checkpoint.
+
+
+## Phase 1 / Stage 5 acceptance evidence reconciliation — 2026-12-06
+
+This addendum corrects the earlier broad blocker framing. Substantial Stage 5 prototype implementation and testing has been completed; NOT ACCEPTED does not mean the work was never done. Keep two tracks distinct:
+
+- **Phase 1 Production filesystem confinement:** the 2026-11-22 acceptance matrix covers 15 registered Production filesystem operations/modes. All 15 remain NOT ACCEPTED because current handlers are path-based and no reviewed held-handle/single-link adapter is integrated through complete operation/commit boundaries. No merged PR through PR #45 promoted such a Production adapter.
+- **Stage 5.20 Stage 1 security-boundary prototype:** Reviews 40–44 provide real, bounded evidence. Items 1.1, 1.2, 1.4, 1.5, 1.6, 1.7 and 1.8 are complete for the isolated prototype only; 1.3 remains partial because pre-start same-user object creation and empirical boot/startup ordering remain untested. Distinct-session access denial is not proof of simultaneous cross-session Writer contention.
+- **Producer/Writer:** a test-only vertical slice exists, with nine process scenarios (72 harness checks) and a 35-assertion RYJ2 scanner suite. It is not a production ingestion runtime or authenticated producer trust boundary.
+- **Gate E remains BLOCKED:** production principal-to-producer/event binding, role separation, live ingestion, durable multi-producer sequencing/checkpointing, keyed integrity and anti-rollback, full crash/storage-fault evidence, recipient-authenticated receipts/idempotency, privacy/retention approval and required assurance remain unresolved. The 33-case reconciliation promoted no case to full PASS.
+- **Gate F remains BLOCKED:** Stage 5 branch PR #6 is closed/unmerged and not eligible for wholesale retarget/merge. PR #45 merged only a documentation call-site review, not Stage 5 source.
+
+**Current disposition:** Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Do not rerun completed prototype tests merely to recreate evidence. Preserve all dirty/untracked worktrees and artifacts. No feature, source change, test/build, cleanup or research-PR merge is authorized by this reconciliation. Detailed artifact-by-artifact evidence is in HANDOFF.md section 19 and PROJECT-STATUS.md's Phase 1 / Stage 5 reconciliation addendum.
