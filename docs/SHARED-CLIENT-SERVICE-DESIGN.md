@@ -35,10 +35,12 @@ There are three separate boundaries:
 
 The service must fail closed if any layer is absent or ambiguous.
 
+**Host OS identity boundary:** application principals are not Windows security principals. Unless the service deliberately launches work under distinct Windows tokens/accounts or isolated processes, every tool call still runs with the Windows identity and OS permissions of the Raya MCP service process. Per-principal root/tool policy is an application-layer authorization boundary, not OS-level isolation or a sandbox. If mutually untrusted clients require OS-enforced separation, use separate service identities/process boundaries (or a separately accepted Broker design); do not imply that a principal ID alone provides it.
+
 ## Authentication model
 
 Preferred model for remote Streamable HTTP clients:
-- Implement the MCP HTTP authorization specification using OAuth 2.1-compatible authorization/resource-server behavior where the client platform supports it.
+- Implement the current MCP HTTP authorization specification using its OAuth 2.1-based authorization/resource-server profile where the client platform supports it. Pin the exact specification revision and required OAuth/RFC profiles in the implementation ADR; implement the specification's protected-resource metadata discovery and `WWW-Authenticate` challenge behavior rather than treating generic bearer-token validation as complete MCP authorization.
 - Validate issuer, audience/resource, expiry, not-before, scopes, signature and key rotation.
 - Support revocation and short-lived access tokens. Never trust a client-supplied principal header unless a trusted gateway strips external copies and injects a verified identity.
 - Require HTTPS for traffic leaving the Windows host. Do not put credentials in query parameters, URL paths, MCP tool arguments or logs.
@@ -75,7 +77,7 @@ Authorization is evaluated server-side for every tool call. Suggested dimensions
 
 Start with least privilege. A new principal gets no write, process-control or PowerShell permissions by default. PowerShell remains disabled unless separately enabled by a server administrator. Raya Agent's own policy and approval prompt are a second gate; they cannot elevate the server-side grant.
 
-The server must not expose all host roots to all principals. Refactor global `ROOTS` and process-wide capability configuration into an immutable per-principal request context passed to tool handlers. Tool handlers must resolve paths against the principal's server-owned root set, never against a caller-supplied root list.
+The server must not expose all host roots to all principals. Refactor global `ROOTS` and process-wide capability configuration into an immutable per-principal request context passed to tool handlers. Tool handlers must resolve paths against the principal's server-owned root set, never against a caller-supplied root list. Inventory every mutable process-wide capability store (for example upload registries, managed-process sessions, search sessions, cancellation controllers, caches, counters and temporary-file ownership). Partition it by principal/session or prove that it contains no cross-principal data or authority; creating a separate MCP transport alone does not isolate these globals.
 
 ## MCP session isolation
 
@@ -99,7 +101,7 @@ Keep service audit records authoritative for server-side allow/deny and executio
 
 ## Ingress and network
 
-- Keep the MCP listener loopback-only by default.
+- Keep the MCP listener loopback-only by default. The current `MCP_HOST` override can select a different interface, so a default value is not an enforcement boundary: startup must reject non-loopback binding unless a separately approved deployment profile explicitly enables it behind reviewed HTTPS ingress, trusted proxy controls and host/firewall restrictions.
 - ChatGPT cloud connectivity requires a separately secured HTTPS ingress/tunnel. The tunnel must not turn a local bearer-token endpoint into a publicly reusable shared-secret service.
 - Enforce host allowlisting and trusted proxy configuration; reject spoofed forwarding headers from untrusted peers.
 - Restrict methods and routes to the MCP endpoint and any explicitly documented health endpoint.
@@ -150,6 +152,8 @@ Do not enable shared production access until all of the following are true:
 - per-principal tool/root/capability authorization is enforced server-side;
 - no mutable session state is shared across clients;
 - resource limits and bounded shutdown are tested;
-- the HTTPS ingress and trusted proxy boundary are reviewed;
+- the HTTPS ingress and trusted proxy boundary are reviewed, and non-loopback listener binding is rejected unless separately approved;
+- the shared service's Windows process identity and the limits of application-level principal isolation are explicit; any required OS-level separation is independently implemented and accepted;
+- all process-wide mutable capability state is partitioned or proven safe across principals;
 - filesystem confinement Phase 1 is separately accepted;
 - independent security review and integration tests pass.
