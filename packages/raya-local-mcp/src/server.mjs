@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
@@ -11,18 +10,12 @@ import { registerAdvancedTools } from "./advanced-tools.mjs";
 import { registerFormatTools } from "./format-tools.mjs";
 import { registerUrlTools } from "./url-tools.mjs";
 
-const HOME = process.env.USERPROFILE || os.homedir();
-const DEFAULT_ROOTS = [
-  path.join(HOME, "AI-Employee"),
-  path.join(HOME, "IranPriceScout"),
-  path.join(HOME, "Nova-Audit-pr2-clean-check"),
-  path.join(HOME, "imoxy-net-review-worktree"),
-  path.join(HOME, "local-mcp-bridge"),
-  path.join(HOME, "IranPriceScout-integration")
-];
-const ROOTS = (process.env.MCP_ALLOWED_ROOTS
-  ? process.env.MCP_ALLOWED_ROOTS.split(";").filter(Boolean)
-  : DEFAULT_ROOTS).map(p => path.resolve(p));
+const configuredRoots = (process.env.MCP_ALLOWED_ROOTS || "")
+  .split(";").map(root => root.trim()).filter(Boolean);
+if (configuredRoots.length === 0) {
+  throw new Error("MCP_ALLOWED_ROOTS is required. Set it to one or more trusted workspace directories separated by semicolons.");
+}
+const ROOTS = configuredRoots.map(root => path.resolve(root));
 const MAX_READ_BYTES = 256 * 1024;
 const MAX_WRITE_BYTES = 256 * 1024;
 const MAX_COMMAND_OUTPUT = 64 * 1024;

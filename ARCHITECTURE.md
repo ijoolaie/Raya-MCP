@@ -2,7 +2,7 @@
 
 The approved target architecture is a modular product family: Raya MCP Core, Raya Local MCP and Raya Bridge. The full decision, dependency rules, adoption profiles and migration gates are documented in [MODULAR-PRODUCT-ARCHITECTURE.md](docs/architecture/MODULAR-PRODUCT-ARCHITECTURE.md).
 
-**Implementation status:** Core (`@ijoolaie/mcp-core@0.1.0`), Local MCP (`@ijoolaie/local-mcp@0.1.0`) and Bridge (`@ijoolaie/bridge@0.1.0`) are separate npm workspace packages, and `@ijoolaie/stack@0.1.0` is the integrated meta-package. Local MCP and Bridge both depend on Core's public APIs; Bridge does not depend on Local MCP. Bridge now provides a programmatic MCP client connector for STDIO and Streamable HTTP; registry publication and full Stack release remain pending.
+**Implementation status:** Core (`@ijoolaie/mcp-core@0.1.0`), Local MCP (`@ijoolaie/local-mcp@0.1.0`) and Bridge (`@ijoolaie/bridge@0.1.0`) are separate npm workspace packages, and `@ijoolaie/stack@0.1.0` is the integrated meta-package. Local MCP and Bridge both depend on Core's public APIs; Bridge does not depend on Local MCP. Bridge provides a programmatic MCP client connector for STDIO and Streamable HTTP. All four packages were published at `0.1.0` under `packages-v0.1.0`; authenticated Registry installation and packaged consumer smoke tests passed in hosted verify-only run #47537526562. Remaining release gates are package visibility/access review, clean-machine first run, external client setup, release notes, and upgrade/rollback. No GitHub Release exists yet.
 
 ## Current package and source mapping
 
