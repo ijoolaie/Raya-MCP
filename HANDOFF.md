@@ -51,7 +51,7 @@ The Bridge depends on Core public APIs, not Local MCP. Local MCP depends on Core
 
 ## 4. Current GitHub pull requests
 
-**Checkpoint: 2026-12-06.** GitHub `main` is `9340724fcdeb213570111b465adc355859e82615`; PRs #14 and #36 are merged, and PR #36 post-merge CI run #180 passed. Seven Draft PRs remain open (#15–#20 and #28); they are research-only and intentionally unmerged. Local Trusted Mode is conditional GO for single-user local STDIO only; see `docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md`. The clean-machine first-run protocol is documented at `docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md` and remains NOT RUN.
+**Checkpoint: 2026-12-06.** GitHub `main` is `3a82027c8157c25fa4dc749a76c41b6ee13156b1`; PRs #14, #36 and #37 are merged. PR #37 was squash-merged after final PR-head CI run #185 passed. Post-merge `main` CI run #186 is in progress. Seven Draft PRs remain open (#15–#20 and #28); they are research-only and intentionally unmerged. Local Trusted Mode is conditional GO for single-user local STDIO only; see `docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md`. The clean-machine first-run protocol is documented at `docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md` and remains NOT RUN.
 
 | PR | Scope / current diff | Synchronized head | Hosted CI |
 |---:|---|---|---|
@@ -199,4 +199,13 @@ Next: continue the independent review of PR #20/#28 evidence and preserve the re
 - The documentation-only PR #37 contains 10 documentation files across four commits; the latest branch head is `8fbcd37408253958c3a7558bf70aa4187bba98b2`, pushed to `origin/docs/local-trusted-mode-readiness-20261206`. `git diff --check` passed and the isolated worktree is clean. CI run #181 (`47625018958`) passed for the initial PR head; run #184 (`47625620222`) passed for the latest published head. The final handoff/status checkpoint update will receive its own PR CI run. No merge has occurred.
 - The original canonical checkout at `C:\Users\Ali\local-mcp-bridge` remains on its pre-existing dirty branch; its root `HANDOFF.md` contains the 2026-12-06 authoritative checkpoint. The clean linked worktree `feature/modular-packages-pr-20261126` was moved to `.worktrees/raya-mcp-pr-modular-20261126` with `git worktree move`; post-move verification confirmed the source path absent, destination registered, branch and HEAD unchanged, and working tree clean. The separate legacy staging workspace remains preserved in place because its linked worktree metadata refers to internal paths. AI-Employee remains untouched.
 
-**Next safe action:** review the final handoff/status checkpoint diff, push it as a follow-up commit, then merge PR #37 only after its new head passes all required CI checks and the documentation-only scope remains clean. Do not repeat the integrated test suite for documentation-only edits; clean-machine first-run acceptance remains a separate NOT RUN release gate.
+**Next safe action:** monitor post-merge `main` CI run #186, then complete the merge-evidence synchronization and keep the clean-machine first-run gate explicitly NOT RUN. Do not repeat the integrated test suite for documentation-only edits.
+
+## 13. PR #37 merge checkpoint — 2026-12-06
+
+- PR #37 was squash-merged into `main` as `3a82027c8157c25fa4dc749a76c41b6ee13156b1` after its final PR-head CI run #185 (`47626463273`) passed.
+- The merged PR contains 10 documentation-only files across five commits. It adds the Local Trusted Mode evidence matrix and clean-machine first-run protocol, reconciles the handoff/status/decision records, and records the verified workspace organization. No product capabilities, APIs, tools, runtime behavior, credentials, services or ACLs were changed; no files were deleted.
+- Post-merge `main` CI run #186 (`47626989672`) passed.
+- Local Trusted Mode remains Conditional GO only for one trusted Windows user using local STDIO with narrow explicit workspace roots. OS sandboxing, race-free filesystem confinement, shared multi-principal hosting, public/non-loopback HTTP and Native Broker production remain NO-GO.
+- Clean-machine first-run acceptance remains **NOT RUN** because no disposable Windows profile/VM is established. Do not run the protocol against the live user profile/configuration.
+- The canonical local checkout remains dirty and preserved. The old modular-packages linked worktree is now under `.worktrees/raya-mcp-pr-modular-20261126`, with branch/HEAD unchanged and clean after relocation. The D-drive research archive and stale/prunable cache registration remain preserved. AI-Employee remains out of scope.
