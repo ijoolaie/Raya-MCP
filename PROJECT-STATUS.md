@@ -1,16 +1,16 @@
 # Raya MCP Stack — Integration Status
 
 **Review date:** 2026-12-06\
-**Tree:** GitHub `main` at `9340724fcdeb213570111b465adc355859e82615` (2026-12-06; PR #36 merge). Documentation-only PR #37 is open against this main commit at head `8fbcd37408253958c3a7558bf70aa4187bba98b2`; CI run #184 passed for this head; final handoff/status checkpoint edits are pending a follow-up commit. The original dirty checkout and all pre-existing worktrees remain preserved.\\
-**Status:** The four v0.1.0 packages are published; authenticated hosted Registry consumer acceptance passed (run #47537526562), and post-merge `main` CI run #47540016043 passed. PR #14 and PR #36 are merged; PR #36 post-merge CI run #180 passed. Seven Draft research PRs remain open (#15–#20 and #28) and are intentionally unmerged because they do not establish Production Broker acceptance. Local Trusted Mode is a conditional GO only for single-user, trusted-host, local STDIO use with narrow explicit roots. It is not an OS sandbox, race-free filesystem boundary, shared multi-principal service, or approved public/remote endpoint. Remaining release gates: package visibility/access review, clean-machine first run, external MCP-client setup, release notes, and upgrade/rollback. No GitHub Release currently exists. See [Local Trusted Mode readiness](docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md) and [first-run acceptance checklist](docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md); the latter is planned and NOT RUN.
+**Tree:** GitHub `main` at `3a82027c8157c25fa4dc749a76c41b6ee13156b1` (2026-12-06; PR #37 squash merge). PRs #14, #36 and #37 are merged; PR #37 head CI run #185 passed and post-merge main CI run #186 passed. The original dirty checkout and all pre-existing worktrees remain preserved.\\
+**Status:** The four v0.1.0 packages are published; authenticated hosted Registry consumer acceptance passed (run #47537526562), and post-merge `main` CI run #47540016043 passed. PR #14, PR #36 and PR #37 are merged; PR #36 post-merge CI run #180 and PR #37 final PR-head CI run #185 passed. Post-merge main CI run #186 passed. Seven Draft research PRs remain open (#15–#20 and #28) and are intentionally unmerged because they do not establish Production Broker acceptance. Local Trusted Mode is a conditional GO only for single-user, trusted-host, local STDIO use with narrow explicit roots. It is not an OS sandbox, race-free filesystem boundary, shared multi-principal service, or approved public/remote endpoint. Remaining release gates: package visibility/access review, clean-machine first run, external MCP-client setup, release notes, and upgrade/rollback. No GitHub Release currently exists. See [Local Trusted Mode readiness](docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md) and [first-run acceptance checklist](docs/operations/LOCAL-TRUSTED-MODE-FIRST-RUN-ACCEPTANCE.md); the latter is planned and NOT RUN.
 
 ## Current documentation synchronization — 2026-12-06
 
 - PR #33 (16 documentation/ignore/research-organization files) was squash-merged; CI run `47609892322` passed.
 - PR #34 (HANDOFF merge-evidence update) was squash-merged; CI run `47610641447` passed.
 - PR #35 (PR #34 merge-evidence follow-up) was squash-merged; CI run `47611427388` passed and post-merge `main` CI run `47612355672` passed.
-- GitHub `main` is now `c835f3e8ced6ac92325798fdc333ee0254198a49`; PR #14 was squash-merged as a documentation-only design proposal after CI run #172 passed.
-- PR #14 is merged as a documentation-only design proposal; PRs #15–#20 and #28 remain Draft, unmerged and research-only.
+- GitHub `main` is now `3a82027c8157c25fa4dc749a76c41b6ee13156b1`; PR #14 was squash-merged as a documentation-only design proposal after CI run #172 passed, PR #36 was merged as `9340724`, and PR #37 was squash-merged as `3a82027` after CI run #185 passed. Post-merge `main` CI run #186 passed.
+- PRs #14, #36 and #37 are merged. PRs #15–#20 and #28 remain Draft, unmerged and research-only.
 - Hosted CI runs #160–#174 all completed successfully. PRs #15–#19 passed the standard Windows / Node.js 22 workflow; PRs #20 and #28 passed all 13 native research test steps plus modular/package and MCP/format checks. PR #14's final documentation commit `50c452b` passed CI run #168 (`47614429235`). Its independent review clarified Windows process-identity limits, non-loopback bind controls, and process-wide capability-state isolation. Latest PR #14 documentation commit `aac2d86` inventories actual global stores `activeUploads`, `sessions`, `searches`, `recentCalls` and `stats`, plus usage/recent-call views and process-wide quotas; CI run #172 (`47615493030`) passed. PR #15's deterministic test demonstrates that the single-link count check is raceable after admission; it is negative security evidence, not an accepted enforcement boundary. PR #36 documentation CI runs #169 (`47614636618`), #171 (`47615361406`), #173 (`47615774589`) and #174 (`47615888842`) passed. Latest PR #36 head `c135f6ec384355bdf4a8e2a8bc1730a48d68448b` is undergoing CI run #177 (`47617351923`); runs #175 and #176 passed.
 - PR #19's elevated cleanup scripts were independently reviewed but not executed: they can delete a fixed-name service without checking its image/account and change ACLs/delete fixed ProgramData fixture paths without proving ownership. Do not run them against a live machine without identity/ownership guards or a disposable VM snapshot.
 - No product capabilities were added. No live service, tunnel, panel, credential, ACL, root or runtime configuration was changed.
@@ -19,17 +19,17 @@
 
 This checkpoint supersedes older SHA, PR-count and merge-status statements in the historical status sections below.
 
-- GitHub `main`: `9340724fcdeb213570111b465adc355859e82615` (PR #36 merge). PR #14 was merged immediately before it as `c835f3e8ced6ac92325798fdc333ee0254198a49`. Post-merge CI run #180 passed for the current `main` commit.
-- PR #14 and PR #36 are merged. Seven Draft research PRs remain open: #15–#20 and #28. They remain unmerged because they do not constitute accepted Production Broker functionality.
-- Post-merge CI run #180 completed successfully, including dependency install/audit, syntax checks, modular package-boundary verification and MCP/format tests.
+- GitHub `main`: `3a82027c8157c25fa4dc749a76c41b6ee13156b1` (PR #37 squash merge). PR #14 was merged as `c835f3e8ced6ac92325798fdc333ee0254198a49`; PR #36 as `9340724fcdeb213570111b465adc355859e82615`. PR #37 final PR-head CI run #185 passed; post-merge `main` CI run #186 passed.
+- PR #14, PR #36 and PR #37 are merged. Seven Draft research PRs remain open: #15–#20 and #28. They remain unmerged because they do not constitute accepted Production Broker functionality.
+- Post-merge CI runs #180 and #186 completed successfully, including dependency install/audit, syntax checks, modular package-boundary verification and MCP/format tests.
 - Local Trusted Mode is suitable only as a conditional single-user, trusted-host, local workflow. It is not an OS sandbox, not race-free filesystem confinement, and not approved for shared multi-principal or public remote exposure.
 - The dated source/runtime assessment and evidence matrix are in [LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md](docs/LOCAL-TRUSTED-MODE-READINESS-2026-12-06.md).
 
 ## Documentation PR checkpoint — 2026-12-06
 
-- The readiness and workspace-reconciliation documentation is committed as `1d4c4a1e3395854c8f2604110ffb91e9291529ed` on `docs/local-trusted-mode-readiness-20261206` and pushed to origin.
-- Draft PR #37 targets `main`. Hosted CI run #181 (`47625018958`) was queued at the latest check; do not merge until the required checks complete successfully and the exact PR diff is reviewed.
-- Follow-up documentation reconciliation commits `c44f5fb`, `8b18388`, and `8fbcd37` are part of the PR branch and correct the mainline, workspace and handoff evidence. PR #37 remains Draft; CI run #181 passed for the initial head and run #184 passed for head `8fbcd37408253958c3a7558bf70aa4187bba98b2`. A final handoff/status checkpoint update is being prepared as a follow-up.
+- The readiness and workspace-reconciliation documentation was committed in five commits on `docs/local-trusted-mode-readiness-20261206`, pushed to origin, and squash-merged as `3a82027c8157c25fa4dc749a76c41b6ee13156b1`.
+- PR #37 was squash-merged as `3a82027c8157c25fa4dc749a76c41b6ee13156b1`; its final PR-head CI run #185 (`47626463273`) and post-merge `main` CI run #186 (`47626989672`) passed.
+- PR #37 contained five documentation-only commits (initial `1d4c4a1`, follow-ups `c44f5fb`, `8b18388`, `8fbcd37`, and `6134548`) and was squash-merged as `3a82027`. CI run #185 passed for its final head and post-merge `main` CI run #186 passed. The PR added no product capability.
 - The seven research Draft PRs (#15–#20 and #28) remain unmerged. PR #37 is documentation-only and does not change product behavior.
 
 
