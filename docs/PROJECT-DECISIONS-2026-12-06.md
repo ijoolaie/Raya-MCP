@@ -33,3 +33,11 @@ This dated addendum records decisions and repository-boundary findings made duri
 ## 4. Preservation rule
 
 No files or directories were deleted, no production runtime was changed, and no existing dirty checkout was overwritten during this continuation. Any future workspace consolidation must be copy/verify-first and preserve the source until content, Git metadata, and external path dependencies are proven recoverable.
+
+## 5. CI run concurrency - 2026-12-06
+
+- Decision: serialize the newest CI run per pull request by using a concurrency group based on `${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}` and `cancel-in-progress: true`.
+- Rationale: a `synchronize` event for each pushed commit otherwise starts another workflow run, while the workflow had no concurrency policy. Canceling superseded runs avoids wasting CI capacity and makes the newest commit's result authoritative.
+- Different pull requests receive different groups. Pushes to `main` use the branch ref and therefore do not share a PR group.
+- This is CI scheduling policy only; no product capability, runtime behavior, API, tool, service, ACL or credential is changed.
+- Implementation branch `ci/concurrency-group-20261206` is based on `3a82027` and remains pending PR review/hosted CI. Merge only after the exact diff and required checks pass.

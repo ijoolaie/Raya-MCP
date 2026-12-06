@@ -199,13 +199,21 @@ Next: continue the independent review of PR #20/#28 evidence and preserve the re
 - The documentation-only PR #37 contains 10 documentation files across four commits; the latest branch head is `8fbcd37408253958c3a7558bf70aa4187bba98b2`, pushed to `origin/docs/local-trusted-mode-readiness-20261206`. `git diff --check` passed and the isolated worktree is clean. CI run #181 (`47625018958`) passed for the initial PR head; run #184 (`47625620222`) passed for the latest published head. The final handoff/status checkpoint update will receive its own PR CI run. No merge has occurred.
 - The original canonical checkout at `C:\Users\Ali\local-mcp-bridge` remains on its pre-existing dirty branch; its root `HANDOFF.md` contains the 2026-12-06 authoritative checkpoint. The clean linked worktree `feature/modular-packages-pr-20261126` was moved to `.worktrees/raya-mcp-pr-modular-20261126` with `git worktree move`; post-move verification confirmed the source path absent, destination registered, branch and HEAD unchanged, and working tree clean. The separate legacy staging workspace remains preserved in place because its linked worktree metadata refers to internal paths. AI-Employee remains untouched.
 
-**Next safe action:** monitor post-merge `main` CI run #186, then complete the merge-evidence synchronization and keep the clean-machine first-run gate explicitly NOT RUN. Do not repeat the integrated test suite for documentation-only edits.
+**Next safe action:** complete review and hosted CI for PR #39, merge only after all required checks pass, then continue the independent evidence review of research PRs #20 and #28. Keep clean-machine first-run acceptance explicitly NOT RUN until a disposable Windows profile/VM exists.
 
-## 13. PR #37 merge checkpoint — 2026-12-06
+## 13. PR #37 merge checkpoint - 2026-12-06
 
-- PR #37 was squash-merged into `main` as `3a82027c8157c25fa4dc749a76c41b6ee13156b1` after its final PR-head CI run #185 (`47626463273`) passed.
-- The merged PR contains 10 documentation-only files across five commits. It adds the Local Trusted Mode evidence matrix and clean-machine first-run protocol, reconciles the handoff/status/decision records, and records the verified workspace organization. No product capabilities, APIs, tools, runtime behavior, credentials, services or ACLs were changed; no files were deleted.
+- PR #37 was squash-merged into `main` as `3a82027c8157c25fa4dc749a76c41b6ee13156b1` after final PR-head CI run #185 (`47626463273`) passed.
+- The merged PR contains 10 documentation-only files across five commits. It adds the Local Trusted Mode evidence matrix and clean-machine first-run protocol, reconciles handoff/status/decision records, and records verified workspace organization. No product capabilities, APIs, tools, runtime behavior, credentials, services or ACLs were changed; no files were deleted.
 - Post-merge `main` CI run #186 (`47626989672`) passed.
 - Local Trusted Mode remains Conditional GO only for one trusted Windows user using local STDIO with narrow explicit workspace roots. OS sandboxing, race-free filesystem confinement, shared multi-principal hosting, public/non-loopback HTTP and Native Broker production remain NO-GO.
 - Clean-machine first-run acceptance remains **NOT RUN** because no disposable Windows profile/VM is established. Do not run the protocol against the live user profile/configuration.
 - The canonical local checkout remains dirty and preserved. The old modular-packages linked worktree is now under `.worktrees/raya-mcp-pr-modular-20261126`, with branch/HEAD unchanged and clean after relocation. The D-drive research archive and stale/prunable cache registration remain preserved. AI-Employee remains out of scope.
+
+## 14. CI concurrency policy - 2026-12-06
+
+- The GitHub Actions workflow previously had no `concurrency` group, so every `pull_request` event (`opened`, `synchronize`, `reopened`) could run concurrently for the same PR.
+- The CI policy change adds a workflow-scoped group keyed by PR number (or `github.ref` for non-PR runs) and enables `cancel-in-progress: true`. New commits supersede older runs for the same PR; different PRs and the `main` push stream remain separate groups.
+- This changes CI scheduling only. It adds no product capability, runtime behavior, API, tool, service, ACL or credential change.
+- Implemented on branch `ci/concurrency-group-20261206`; PR #39 is open and hosted CI is running. Do not merge until the exact workflow diff and required checks pass.
+- The original dirty checkout, existing worktrees, research archives and AI-Employee remain untouched.
