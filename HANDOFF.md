@@ -217,3 +217,16 @@ Next: continue the independent review of PR #20/#28 evidence and preserve the re
 - This changes CI scheduling only. It adds no product capability, runtime behavior, API, tool, service, ACL or credential change.
 - Implemented on branch `ci/concurrency-group-20261206`; PR #39 is open and hosted CI is running. Do not merge until the exact workflow diff and required checks pass.
 - The original dirty checkout, existing worktrees, research archives and AI-Employee remain untouched.
+
+## 15. Package artifact boundary and local backup ignore checkpoint — 2026-12-06
+
+- PR #39 (`ci: cancel superseded workflow runs per PR`) was squash-merged as `fc013ebc3a4e424cf9f1456a1f1482504722ef0d`; its PR and post-merge CI runs passed.
+- PR #40 (`build: constrain bridge npm package contents`) passed all hosted CI steps, including actual `npm pack --json` manifest checks for all modular packages and MCP/format tests. It was squash-merged as `1343cad5e74773f41255be2e9910ef0b4ed7c987`. Post-merge `main` CI run `47649708545` was still in progress at this checkpoint; do not report it as passed until confirmed.
+- The package manifest now uses explicit top-level admin-panel and connector source globs. The modular-package verifier rejects binary/native extensions and any nested `privileged-helper` directory in generated package manifests. The dated artifact-boundary decision is in `docs/PACKAGE-ARTIFACT-BOUNDARY-2026-12-06.md`.
+- A local dirty checkout contained an untracked `raya-admin-panel/panel-config.json.backup-20261105`; this was preserved. The existing ignore patterns did not match the `.backup-<date>` suffix. PR #41 adds the narrow ignore pattern `raya-admin-panel/panel-config.json.backup-*` and records the rationale in `docs/LOCAL-CONFIG-BACKUP-IGNORE-2026-12-06.md`. PR #41 CI is pending; do not merge until all required checks pass.
+- Read-only inspection confirmed `raya-admin-panel/server.mjs` is a compatibility adapter importing `@ijoolaie/bridge/admin-panel/server`; the package README documents the Bridge package as the implementation source. No duplicate implementation migration or file movement was performed.
+- The canonical local checkout remains dirty on `security/hardlink-alias-policy-probe` with pre-existing modifications and untracked research/config artifacts. It was not reset, staged, committed, cleaned, or synchronized from remote. Local `.gitignore` is itself already modified in that checkout; do not overwrite it as part of remote reconciliation.
+- PowerShell remains enabled in the local MCP configuration and is not sandboxed. This is a high-risk configuration; it was not changed without explicit authorization. Do not use arbitrary PowerShell for routine work. `AI-Employee` remains strictly out of scope and untouched.
+- The final integrated test pass remains deferred until the planned end-of-project checkpoint. No runtime services, credentials, ACLs, tunnel, or live panel configuration were changed in this continuation.
+
+**Next safe action:** monitor PR #41 CI and the PR #40 post-merge `main` run. Merge PR #41 only after all required checks pass. Then reconcile the remote handoff checkpoint with a clean local documentation worktree, preserving the dirty canonical checkout and all existing worktrees.
