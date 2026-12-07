@@ -34,6 +34,14 @@ Status: The independent-config revision passed elevated runtime acceptance on 20
 - One fixed root and one read-only operation only. Not wired into `server.mjs` or `advanced-tools.mjs`; existing handlers remain unchanged.
 - No second-host, different-user/session, full protocol, Supervisor/Worker lifecycle, crash/restart/tamper recovery, or provider portability acceptance.
 
+## Required cleanup remediation before any elevated rerun
+
+- Generate a unique run ID and derive the service name plus every ProgramData fixture path from it. Persist a protected run manifest that records each resource only after this run successfully creates it; a pre-existing collision must cause a refusal and must never authorize cleanup.
+- The PowerShell runner must invoke cleanup only for resources recorded as owned by the current run. Remove unconditional cleanup from the outer `finally`; failure before resource acquisition must be a no-op. Cleanup errors must preserve the original setup failure and report retained resources without broadening deletion.
+- Before stopping/deleting a service, require a current-run ownership record and verify its queried service account, service-SID configuration, and configured image path against the run manifest. If any value differs or cannot be queried, refuse to modify it.
+- In C, replace path-based `SetNamedSecurityInfoW` plus `DeleteFileW`/`RemoveDirectoryW` cleanup with handle-based validation and deletion. Reopen without following reparse points, verify volume/file ID, object type, expected owner/DACL and run marker against the manifest, then change security/delete through the validated HANDLE. Pin and validate the parent directory as well; do not rely on a path check followed by a second path operation.
+- Add failure-injection tests for pre-existing service/path collisions, setup failure before and after each resource creation, same-name object replacement, reparse-point substitution, service configuration mismatch, and cleanup failure at each step. Each test must prove unrelated objects retain their identity, contents, owner and DACL. Validate first in a disposable VM snapshot; no elevated acceptance until the full matrix passes.
+
 Phase 1 remains IN PROGRESS / NOT ACCEPTED. Production remains NO-GO.
 
 No runtime package imports this directory.
