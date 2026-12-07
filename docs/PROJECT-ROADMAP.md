@@ -387,3 +387,12 @@ This addendum corrects the earlier broad blocker framing. Substantial Stage 5 pr
 - A new isolated clean mainline branch `reconcile/clean-mainline-20261206-2` was created from `origin/main` at the PR #48 squash result. Its working tree is clean and `git diff --check` passes. The earlier reconciliation branch and PR branch were preserved; no history rewrite or forced merge was used.
 - The canonical checkout remains on `security/hardlink-alias-policy-probe` with its existing tracked and untracked changes preserved. No reset, clean, prune, deletion, staging, local build/test, or cleanup script was run. AI-Employee remains out of scope.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
+
+
+## PR #50 merge and post-merge CI checkpoint — 2026-12-06
+
+- Documentation-only PR #50, `docs: record PR 49 post-merge CI and mainline sync`, was squash-merged to `main` as `136f9d6141dd3488f247b404d53c1080b6b69a7b`. Its scope was limited to `HANDOFF.md`, `PROJECT-STATUS.md`, `docs/CURRENT-STATUS.md` and `docs/PROJECT-ROADMAP.md`; PR head was `410919b7935f4d72ad1ae26b7e5fce38cac1532d`. No runtime/source/features/tests/builds were changed.
+- PR-head CI run `47698568283` passed. Post-merge `main` CI run `47699273841` first encountered a DPAPI credential-test PowerShell timeout; rerunning that workflow completed successfully with every Windows / Node.js 22 step passing. No code change was needed between the failed attempt and successful rerun.
+- A new isolated worktree `.worktrees/mainline-after-pr50-20261206` on branch `reconcile/clean-mainline-after-pr50-20261206` was created from `origin/main` at `136f9d6141dd3488f247b404d53c1080b6b69a7b`. Its working tree is clean and `git diff --check` passes; earlier worktrees and branches were preserved.
+- The canonical checkout remains on its pre-existing dirty branch; its existing tracked and untracked changes were preserved while this checkpoint was appended. No reset, clean, prune, deletion, staging, local build/test, or cleanup script was run. AI-Employee remains out of scope.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
