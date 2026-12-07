@@ -2,7 +2,7 @@
 **Snapshot date:** 2026-12-07 (UTC)
 **Repository:** `ijoolaie/Raya-MCP`
 **Canonical remote:** `origin/main`
-**Current verified mainline:** `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8` (PR #56 squash merge; PR CI run `47761599157` passed; post-merge CI run `47800215372` is in progress at snapshot update)
+**Current verified mainline:** `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8` (PR #56 squash merge; PR CI run `47761599157` passed; post-merge CI run `47800215372` passed at `2026-12-07T10:32:32Z`)
 ## Purpose and operating rules
 This register preserves the purpose, Git identity, observed working-tree state, and disposition of every worktree returned by `git worktree list --porcelain` on the snapshot date. It is an index, not a replacement for Git objects, commits, branches, or the actual files.
 - Do not delete, prune, reset, clean, rebase, or force-update a worktree/branch merely to make it resemble `main`.
@@ -57,7 +57,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 | 33 | `node_modules/.cache/raya-pr-validation-20261126` | detached HEAD | `11b8eb0d181ff3055ece8865e116533cada23fa2` | Git reports: `prunable gitdir file points to non-existent location`. | **PRESERVE / INVESTIGATE LATER.** No prune or deletion authorized. |
 ## Mainline and recent integration checkpoint
 - PR #54: merged by squash at `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
-- PR #56: merged by squash at `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`; PR CI run `47761599157` passed. Post-merge main CI run `47800215372` was in progress at the inventory update.
+- PR #56: merged by squash at `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`; PR CI run `47761599157` passed. Post-merge main CI run `47800215372` passed at `2026-12-07T10:32:32Z`; all Windows / Node.js 22 steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.
 - PR #55: merged by squash at `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02`; PR CI run `47759152394` passed at `2026-12-07T05:59:51Z`. Post-merge main CI run `47760393183` completed successfully at `2026-12-07T06:05:25Z`; all Windows / Node.js 22 steps passed.
 - PR #54 head CI: run `47755600708`, Windows / Node.js 22 passed.
 - Post-merge main CI: run `47756668950`, completed successfully at `2026-12-07T05:36:11Z`; all steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.

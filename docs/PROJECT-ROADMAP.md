@@ -5,7 +5,7 @@ Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` 
 
 ## Current synchronization checkpoint — 2026-12-07
 
-- PR #56 was squash-merged as `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`; PR CI `47761599157` passed. Post-merge `main` CI `47800215372` was running at this update. PR #55 (`138d1aa`) and its PR/post-merge CI runs `47759152394` / `47760393183` both passed; PR #54 and its post-merge CI also passed.
+- PR #56 was squash-merged as `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`; PR CI `47761599157` and post-merge `main` CI `47800215372` both passed; post-merge CI completed at `2026-12-07T10:32:32Z`. PR #55 (`138d1aa`) and its PR/post-merge CI runs `47759152394` / `47760393183` both passed; PR #54 and its post-merge CI also passed.
 - The 33-entry worktree preservation inventory is maintained at root [WORKTREE-INVENTORY.md](../WORKTREE-INVENTORY.md). It distinguishes active dirty work, historical clean worktrees, divergent documentation branches, detached snapshots and the prunable cache registration. A divergence addendum records the canonical checkout's closed PR #1/#2 ancestry and Stage 5 / research branch divergence. PR #56 brings the inventory and current branch state into sync with the latest mainline.
 - The fast synchronization path is evidence-driven: preserve historical worktrees instead of rebasing them all; review only dirty or uniquely divergent work; batch documentation checkpoints; do not create a PR solely to record each CI result.
 - Seven open Draft research PRs (#15–#20 and #28) have successful latest CI but remain unmerged. Gate E/F, Stage 5.20 and Phase 1 remain blocked/not accepted; Production remains NO-GO.
