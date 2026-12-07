@@ -242,6 +242,230 @@ static BOOL read_message_with_deadline(
     SetLastError(error);
     return FALSE;
 }
+static BOOL read_message_sync(HANDLE pipe, uint8_t *buffer, DWORD capacity, DWORD *received, DWORD *error);
+
+/* Overlapped write counterpart to read_message_with_deadline. The OVERLAPPED
+   and caller buffer stay alive until terminal completion, including timeout. */
+static BOOL write_message_with_deadline(
+    HANDLE pipe,
+    const uint8_t *buffer,
+    DWORD length,
+    const raya_deadline *deadline,
+    DWORD per_frame_timeout_ms,
+    read_outcome *outcome)
+{
+    OVERLAPPED operation;
+    DWORD transferred = 0;
+    DWORD error = ERROR_SUCCESS;
+    DWORD wait_result;
+    BOOL started;
+
+    if (outcome == NULL || deadline == NULL || buffer == NULL || length == 0) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    ZeroMemory(outcome, sizeof(*outcome));
+    ZeroMemory(&operation, sizeof(operation));
+    operation.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (operation.hEvent == NULL)
+        return FALSE;
+
+    started = WriteFile(pipe, buffer, length, NULL, &operation);
+    if (started) {
+        if (GetOverlappedResult(pipe, &operation, &transferred, FALSE)) {
+            outcome->bytes = transferred;
+            outcome->io_error = ERROR_SUCCESS;
+            outcome->terminal_error = ERROR_SUCCESS;
+            CloseHandle(operation.hEvent);
+            if (transferred == length)
+                return TRUE;
+            SetLastError(ERROR_WRITE_FAULT);
+            return FALSE;
+        }
+        error = GetLastError();
+        outcome->io_error = error;
+        outcome->terminal_error = error;
+        outcome->bytes = transferred;
+        CloseHandle(operation.hEvent);
+        SetLastError(error);
+        return FALSE;
+    }
+
+    error = GetLastError();
+    if (error != ERROR_IO_PENDING) {
+        outcome->io_error = error;
+        outcome->terminal_error = error;
+        CloseHandle(operation.hEvent);
+        SetLastError(error);
+        return FALSE;
+    }
+
+    outcome->budget_ms = raya_deadline_frame_budget_ms(
+        deadline, GetTickCount64(), per_frame_timeout_ms);
+    if (outcome->budget_ms == 0) {
+        outcome->io_error = WAIT_TIMEOUT;
+        (void)CancelIoEx(pipe, &operation);
+        (void)WaitForSingleObject(operation.hEvent, INFINITE);
+        if (!GetOverlappedResult(pipe, &operation, &transferred, FALSE))
+            outcome->terminal_error = GetLastError();
+        else
+            outcome->terminal_error = ERROR_SUCCESS;
+        outcome->bytes = transferred;
+        CloseHandle(operation.hEvent);
+        SetLastError(WAIT_TIMEOUT);
+        return FALSE;
+    }
+
+    wait_result = WaitForSingleObject(operation.hEvent, outcome->budget_ms);
+    if (wait_result == WAIT_OBJECT_0) {
+        if (GetOverlappedResult(pipe, &operation, &transferred, FALSE)) {
+            outcome->bytes = transferred;
+            outcome->io_error = ERROR_SUCCESS;
+            outcome->terminal_error = ERROR_SUCCESS;
+            CloseHandle(operation.hEvent);
+            if (transferred == length)
+                return TRUE;
+            SetLastError(ERROR_WRITE_FAULT);
+            return FALSE;
+        }
+        error = GetLastError();
+        outcome->bytes = transferred;
+        outcome->io_error = error;
+        outcome->terminal_error = error;
+        CloseHandle(operation.hEvent);
+        SetLastError(error);
+        return FALSE;
+    }
+
+    if (wait_result == WAIT_TIMEOUT) {
+        outcome->io_error = WAIT_TIMEOUT;
+        (void)CancelIoEx(pipe, &operation);
+        (void)WaitForSingleObject(operation.hEvent, INFINITE);
+        if (GetOverlappedResult(pipe, &operation, &transferred, FALSE))
+            outcome->terminal_error = ERROR_SUCCESS;
+        else
+            outcome->terminal_error = GetLastError();
+        outcome->bytes = transferred;
+        CloseHandle(operation.hEvent);
+        SetLastError(WAIT_TIMEOUT);
+        return FALSE;
+    }
+
+    error = GetLastError();
+    outcome->io_error = error;
+    (void)CancelIoEx(pipe, &operation);
+    (void)WaitForSingleObject(operation.hEvent, INFINITE);
+    if (!GetOverlappedResult(pipe, &operation, &transferred, FALSE))
+        outcome->terminal_error = GetLastError();
+    else
+        outcome->terminal_error = ERROR_SUCCESS;
+    outcome->bytes = transferred;
+    CloseHandle(operation.hEvent);
+    SetLastError(error);
+    return FALSE;
+}
+
+static BOOL transfer_response_with_overlapped_server(
+    uint32_t total_bytes, uint32_t chunk_size, unsigned suffix)
+{
+    static uint8_t body[RAYA_MAX_RESPONSE_BYTES];
+    uint8_t wire[RAYA_FRAME_WIRE_CAPACITY];
+    uint8_t incoming[RAYA_FRAME_WIRE_CAPACITY];
+    uint8_t ack_wire[RAYA_FRAME_HEADER_SIZE + 4u];
+    HANDLE server = INVALID_HANDLE_VALUE;
+    HANDLE client = INVALID_HANDLE_VALUE;
+    raya_response_tx tx;
+    raya_response_rx rx;
+    raya_deadline deadline;
+    read_outcome io;
+    uint32_t offset = 0;
+    unsigned frames = 0;
+    BOOL success = FALSE;
+
+    for (uint32_t i = 0; i < total_bytes; ++i)
+        body[i] = (uint8_t)(i * 17u + 0x53u);
+
+    if (!create_message_pipe_pair(&server, &client, suffix) ||
+        !raya_response_tx_init(&tx, total_bytes, chunk_size) ||
+        !raya_deadline_init(&deadline, GetTickCount64(), 15000))
+        goto done;
+    raya_response_rx_init(&rx);
+
+    while (!tx.complete) {
+        raya_frame_view outgoing;
+        raya_frame_view received;
+        raya_frame_view ack;
+        raya_frame_view received_ack;
+        size_t wire_length = 0;
+        size_t ack_length = 0;
+        DWORD received_length = 0;
+        DWORD io_error = ERROR_SUCCESS;
+        uint32_t data_length = 0;
+        const uint8_t *data = NULL;
+
+        if (tx.header_sent && tx.sent_bytes < tx.total_bytes) {
+            uint32_t remaining = tx.total_bytes - tx.sent_bytes;
+            data_length = remaining < tx.chunk_size ? remaining : tx.chunk_size;
+            data = body + offset;
+        }
+
+        if (!raya_response_tx_next(&tx, data, data_length, &outgoing) ||
+            !raya_frame_encode(&outgoing, wire, sizeof(wire), &wire_length) ||
+            !write_message_with_deadline(server, wire, (DWORD)wire_length,
+                &deadline, 3000, &io))
+            goto done;
+
+        if (!read_message_sync(client, incoming, sizeof(incoming),
+                &received_length, &io_error) ||
+            !raya_frame_decode(incoming, received_length, &received) ||
+            !raya_response_rx_accept(&rx, &received))
+            goto done;
+
+        if (received.type == RAYA_FRAME_DATA) {
+            if (received.payload_length != data_length ||
+                memcmp(received.payload, body + offset, data_length) != 0)
+                goto done;
+            offset += data_length;
+        }
+
+        if (!raya_response_rx_make_ack(&rx, &ack) ||
+            !raya_frame_encode(&ack, ack_wire, sizeof(ack_wire), &ack_length) ||
+            !write_message(client, ack_wire, (DWORD)ack_length))
+            goto done;
+
+        if (!read_message_with_deadline(server, incoming, sizeof(incoming),
+                &deadline, 3000, &io) ||
+            !raya_frame_decode(incoming, io.bytes, &received_ack) ||
+            !raya_response_tx_accept_ack(&tx, &received_ack))
+            goto done;
+
+        ++frames;
+    }
+
+    success = rx.ended && rx.received_bytes == total_bytes &&
+        offset == total_bytes && frames <= RAYA_MAX_DATA_FRAMES + 2u &&
+        tx.complete && !tx.awaiting_ack;
+done:
+    if (client != INVALID_HANDLE_VALUE)
+        CloseHandle(client);
+    if (server != INVALID_HANDLE_VALUE)
+        CloseHandle(server);
+    return success;
+}
+
+static void test_complete_overlapped_server_frame_exchange(void)
+{
+    CHECK("overlapped server completes zero-byte header and END exchange",
+        transfer_response_with_overlapped_server(0,
+            RAYA_MAX_FRAME_PAYLOAD, 21));
+    CHECK("overlapped server completes chunk-plus-one DATA/ACK exchange",
+        transfer_response_with_overlapped_server(
+            RAYA_MAX_FRAME_PAYLOAD + 1u, RAYA_MAX_FRAME_PAYLOAD, 22));
+    CHECK("overlapped server completes maximum 256 KiB DATA/ACK exchange",
+        transfer_response_with_overlapped_server(
+            RAYA_MAX_RESPONSE_BYTES, RAYA_MAX_FRAME_PAYLOAD, 23));
+}
 static DWORD WINAPI delayed_writer(void *parameter)
 {
     delayed_write *write = (delayed_write *)parameter;
@@ -965,6 +1189,73 @@ cleanup:
     if (server != INVALID_HANDLE_VALUE)
         CloseHandle(server);
 }
+static void test_overlapped_write_disconnect(void)
+{
+    HANDLE server = INVALID_HANDLE_VALUE;
+    HANDLE client = INVALID_HANDLE_VALUE;
+    uint8_t payload[32] = { 0x52, 0x41, 0x59, 0x41 };
+    raya_deadline deadline;
+    read_outcome outcome;
+
+    CHECK("create pipe for overlapped write disconnect",
+        create_message_pipe_pair(&server, &client, 24));
+    if (server == INVALID_HANDLE_VALUE || client == INVALID_HANDLE_VALUE)
+        goto cleanup;
+
+    CloseHandle(client);
+    client = INVALID_HANDLE_VALUE;
+    CHECK("initialize disconnected-write deadline",
+        raya_deadline_init(&deadline, GetTickCount64(), 1000));
+    CHECK("overlapped write fails closed after peer disconnect",
+        !write_message_with_deadline(server, payload, sizeof(payload),
+            &deadline, 500, &outcome) &&
+        (outcome.io_error == ERROR_BROKEN_PIPE ||
+         outcome.io_error == ERROR_NO_DATA ||
+         outcome.io_error == ERROR_PIPE_NOT_CONNECTED));
+cleanup:
+    if (client != INVALID_HANDLE_VALUE)
+        CloseHandle(client);
+    if (server != INVALID_HANDLE_VALUE)
+        CloseHandle(server);
+}
+
+static void test_overlapped_write_backpressure_cancellation(void)
+{
+    HANDLE server = INVALID_HANDLE_VALUE;
+    HANDLE client = INVALID_HANDLE_VALUE;
+    uint8_t payload[RAYA_FRAME_WIRE_CAPACITY];
+    raya_deadline deadline;
+    read_outcome outcome;
+    BOOL timed_out = FALSE;
+
+    memset(payload, 0x6b, sizeof(payload));
+    CHECK("create pipe for overlapped write backpressure",
+        create_message_pipe_pair(&server, &client, 25));
+    if (server == INVALID_HANDLE_VALUE || client == INVALID_HANDLE_VALUE)
+        goto cleanup;
+
+    CHECK("initialize shared write-backpressure deadline",
+        raya_deadline_init(&deadline, GetTickCount64(), 2500));
+    for (unsigned i = 0; i < 32; ++i) {
+        if (!write_message_with_deadline(server, payload, sizeof(payload),
+                &deadline, 250, &outcome)) {
+            timed_out = outcome.io_error == WAIT_TIMEOUT;
+            break;
+        }
+    }
+    CHECK("full pipe applies backpressure to overlapped writer", timed_out);
+    CHECK("timed-out overlapped write reaches terminal completion",
+        outcome.terminal_error == ERROR_OPERATION_ABORTED ||
+        outcome.terminal_error == ERROR_SUCCESS);
+    DWORD flags = 0;
+    CHECK("pipe HANDLE remains valid after write cancellation drain",
+        GetHandleInformation(server, &flags));
+cleanup:
+    if (client != INVALID_HANDLE_VALUE)
+        CloseHandle(client);
+    if (server != INVALID_HANDLE_VALUE)
+        CloseHandle(server);
+}
 int main(void)
 {
     printf("OVERLAPPED_MESSAGE_FRAME_TEST_BEGIN\n");
@@ -973,6 +1264,9 @@ int main(void)
     test_heap_reaper_owns_timed_out_message_read();
     test_heap_message_reaper_admission_cap();
     test_overlapped_frame_ack_wait_uses_heap_reaper();
+    test_complete_overlapped_server_frame_exchange();
+    test_overlapped_write_disconnect();
+    test_overlapped_write_backpressure_cancellation();
     test_overlapped_message_timeout_and_cancel();
     test_overlapped_message_shared_deadline();
     test_overlapped_message_error_more_data();

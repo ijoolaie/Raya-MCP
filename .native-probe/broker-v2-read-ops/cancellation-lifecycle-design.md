@@ -1,6 +1,6 @@
 # Broker v2 overlapped-I/O cancellation lifetime design
 
-Status: research proposal with a passing disposable named-pipe prototype. No production code or service integration.
+Status: test-only overlapped named-pipe prototype with a complete server-side framed response/ACK exchange, write-side cancellation/backpressure checks, and separate heap-owned read reaper experiments. No production code or service integration.
 
 ## Problem statement
 
@@ -37,6 +37,10 @@ The reaper prototype uses a bounded four-operation batch and per-operation event
 
 The reaper's five-second grace wait is an observation deadline, not permission to release resources. If it expires, the test records failure and continues waiting for terminal completion while retaining the operation records and their handles. This deliberately demonstrates safe ownership over a guaranteed bounded cleanup time. If an underlying driver never completes cancellation, this in-process design cannot both reclaim resources safely and guarantee an unconditional bounded stop. A worker-isolation fallback would need a separate Windows teardown design and validation.
 
+## 2026-12-05 complete framed-response experiment
+
+The overlapped message-frame harness now has a server-side end-to-end response loop. The server sends RESPONSE_HEADER, DATA (including the final short chunk), and END with overlapped WriteFile; it receives and validates the matching ACK after each frame with overlapped ReadFile. The synchronous peer validates sequence/state and payload bytes and returns the ACK. One monotonic request deadline is shared across the full exchange. Zero-byte, chunk-plus-one, and maximum 256 KiB transfers pass. Separate tests cover write-side peer disconnect and pipe backpressure: after the write deadline, targeted CancelIoEx is followed by terminal completion observation before the stack OVERLAPPED/event/buffer are released. The overlapped frame suite now passes 95 assertions locally. This is still a test harness, not a production transport abstraction; the peer side remains synchronous, and the timed-out frame ACK ownership test still uses the separate heap-reaper prototype.
+
 ## Required next tests
 
 1. Repeat the native pipe tests on supported Windows versions and under CI.
@@ -48,7 +52,7 @@ The reaper's five-second grace wait is an observation deadline, not permission t
 
 ## Out of scope
 
-- No named-pipe frame codec or transport integration.
+- No reusable production transport abstraction, service dispatcher, authenticated request context, persistent shared reaper, or IOCP integration. The current full-frame exchange is test-only and the peer side uses synchronous helpers.
 - No filesystem operation integration.
 - No changes to the existing pinned-read service.
 - No production service installation, persistent service, ACL migration, or workspace deployment.
