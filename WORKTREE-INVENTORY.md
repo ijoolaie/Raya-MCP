@@ -2,7 +2,7 @@
 **Snapshot date:** 2026-12-07 (UTC)
 **Repository:** `ijoolaie/Raya-MCP`
 **Canonical remote:** `origin/main`
-**Current verified mainline:** `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02` (PR #55 squash merge; post-merge CI run `47760393183` passed at `2026-12-07T06:05:25Z`)
+**Current verified mainline:** `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8` (PR #56 squash merge; PR CI run `47761599157` passed; post-merge CI run `47800215372` is in progress at snapshot update)
 ## Purpose and operating rules
 This register preserves the purpose, Git identity, observed working-tree state, and disposition of every worktree returned by `git worktree list --porcelain` on the snapshot date. It is an index, not a replacement for Git objects, commits, branches, or the actual files.
 - Do not delete, prune, reset, clean, rebase, or force-update a worktree/branch merely to make it resemble `main`.
@@ -14,7 +14,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 - The cache worktree marked prunable by Git is intentionally retained pending a separate, explicit preservation decision.
 ## Summary
 - **33 worktree entries observed:** 1 canonical checkout, 31 linked worktrees under `.worktrees`, and 1 cache worktree.
-- **Current isolated checkpoint worktree:** `.worktrees/mainline-after-pr50-20261206`, branch `docs/worktree-divergence-addendum-20261207`, based on PR #55 merge commit `138d1aa`; local divergence addendum commit is one commit ahead of `origin/main`.
+- **Current isolated checkpoint worktree:** `.worktrees/mainline-after-pr50-20261206`, branch `docs/pr56-post-merge-ci-sync-20261207`, based on PR #56 merge commit `fa1e2e3`; this follow-up documentation branch currently has five documentation files modified while recording the post-merge CI outcome.
 - **Known high-preservation dirty worktrees:** canonical checkout, `.worktrees/stage5`, `.worktrees/pr20-iocp-transport-20261205`, `.worktrees/pr20-async-framed-transport-20261205`, `.worktrees/reconciliation-main-20261205`, and detached `.worktrees/post-merge-status-reconciliation-20261205`.
 - **Divergent clean documentation worktrees:** `docs-pr-sync`, `docs-release-status-reconciliation`, and `pr37-merge-handoff-sync`; preserve their commits, do not merge solely to reduce ahead/behind counts.
 - **Open research PRs at snapshot:** #15, #16, #17, #18, #19, #20, and #28 (all Draft). Their status requires evidence-based review; no automatic merge.
@@ -34,7 +34,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 | 10 | `.worktrees/main-verified-20261206` | `docs/pr34-merge-handoff-20261206` | `2c5626b55c950cf74c5d50fb829c5a09c232fd4c` | Clean; tracking branch present. | Historical verification checkpoint; retain. |
 | 11 | `.worktrees/main-verified-pr35-20261206` | detached HEAD | `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9` | Clean, detached. | Preserve exact commit; do not attach/delete until its purpose and branch references are checked. |
 | 12 | `.worktrees/mainline-after-pr49-20261206` | `docs/pr49-post-merge-ci-sync-20261206` | `410919b7935f4d72ad1ae26b7e5fce38cac1532d` | Clean; tracking branch present. | Historical PR #50 checkpoint worktree; retain. |
-| 13 | `.worktrees/mainline-after-pr50-20261206` | `docs/worktree-divergence-addendum-20261207` | Local documentation commits on top of `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02` | Clean; based on PR #55 merge and ahead of `origin/main`. | **Current isolated documentation worktree.** Contains the PR #55 mainline and the detailed branch-divergence addendum. |
+| 13 | `.worktrees/mainline-after-pr50-20261206` | `docs/pr56-post-merge-ci-sync-20261207` | Documentation branch based on `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8` | Five documentation files modified for the PR #56 post-merge checkpoint; PR #56 merge commit is its base. | **Current isolated documentation worktree.** Tracks PR #56 merge and its post-merge CI; preserves the 33-entry inventory and divergence findings. Five documentation edits are pending commit. |
 | 14 | `.worktrees/post-merge-doc-reconciliation-20261205` | `docs/post-merge-status-reconciliation-20261205` | `f0f3925cd3fc22dba18df55d6f602aa51d39857a` | Clean; tracking branch present. | Historical docs reconciliation; retain. |
 | 15 | `.worktrees/post-merge-status-reconciliation-20261205` | detached HEAD | `0babf0f90acadcecfba3455cc5d7b9a45406a471` | **DIRTY:** four status/handoff documents modified (58 insertions / 17 deletions). | Preserve exact detached state and edits. Do not overwrite with newer mainline docs; reconcile content separately if needed. |
 | 16 | `.worktrees/post-publish-registry-acceptance-20261205` | `docs/record-registry-acceptance-success-20261205` | `bfa0fa4dd881084487b4f2dc4bc1f7520727033b` | Clean; tracking branch present. | Historical registry acceptance evidence; retain. |
@@ -57,6 +57,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 | 33 | `node_modules/.cache/raya-pr-validation-20261126` | detached HEAD | `11b8eb0d181ff3055ece8865e116533cada23fa2` | Git reports: `prunable gitdir file points to non-existent location`. | **PRESERVE / INVESTIGATE LATER.** No prune or deletion authorized. |
 ## Mainline and recent integration checkpoint
 - PR #54: merged by squash at `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
+- PR #56: merged by squash at `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`; PR CI run `47761599157` passed. Post-merge main CI run `47800215372` was in progress at the inventory update.
 - PR #55: merged by squash at `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02`; PR CI run `47759152394` passed at `2026-12-07T05:59:51Z`. Post-merge main CI run `47760393183` completed successfully at `2026-12-07T06:05:25Z`; all Windows / Node.js 22 steps passed.
 - PR #54 head CI: run `47755600708`, Windows / Node.js 22 passed.
 - Post-merge main CI: run `47756668950`, completed successfully at `2026-12-07T05:36:11Z`; all steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.
