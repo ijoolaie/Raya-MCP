@@ -369,9 +369,10 @@ Do not repeat already-recorded prototype tests merely to recreate evidence. Next
 ## Latest verified synchronization and preservation checkpoint — 2026-12-07
 
 - PR #54 was squash-merged to `main` as `61248d6017c75127cb3c26fd3ab9f04feea8df04`. PR-head CI run `47755600708` and post-merge `main` CI run `47756668950` both passed; post-merge CI completed at `2026-12-07T05:36:11Z`.
+- PR #55 was squash-merged to `main` as `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02`. PR CI run `47759152394` passed; post-merge `main` CI run `47760393183` passed at `2026-12-07T06:05:25Z`, including modular package boundaries/clean-install profiles and MCP/format tests.
 - Seven Draft PRs remain open (#15–#20 and #28). Their latest Windows / Node.js 22 CI checks passed, but they remain test-only research and do not satisfy Production Broker acceptance. PR #14 is already merged as a documentation-only proposal. Do not bulk-merge research.
 - Root `WORKTREE-INVENTORY.md` records all 33 worktree entries observed, with branch/HEAD, dirty/clean state and preservation disposition. No worktree, branch, file or cache registration was deleted or pruned.
 - The canonical checkout, Stage 5 research, IOCP/async transport research, detached status checkpoint and Route C acceptance artifacts remain preserved. Divergent historical documentation branches were reviewed and retained rather than merged wholesale; stale checkpoints and broad archival rewrites are not applied to current mainline.
-- The isolated documentation branch `docs/worktree-inventory-reconciliation-20261207` is based on PR #54's merge commit, contains the inventory commit and is clean, one commit ahead of `origin/main` before the batched status-document updates.
+- The isolated documentation branch `docs/worktree-divergence-addendum-20261207` is based on PR #55's merge commit; the worktree is clean and the branch is ahead of `origin/main`.
 - The synchronization process is now batched: record merge/CI outcomes at the next substantive checkpoint, not in a separate PR per CI result. Historical worktrees are not required to match `main`.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. AI-Employee remains out of scope.
