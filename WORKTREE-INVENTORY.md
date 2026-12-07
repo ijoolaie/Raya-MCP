@@ -14,7 +14,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 - The cache worktree marked prunable by Git is intentionally retained pending a separate, explicit preservation decision.
 ## Summary
 - **33 worktree entries observed:** 1 canonical checkout, 31 linked worktrees under `.worktrees`, and 1 cache worktree.
-- **Current isolated mainline worktree:** `.worktrees/mainline-after-pr50-20261206`, branch `main`, `HEAD == origin/main == f202669`; clean. PR #57 has been squash-merged and its post-merge CI passed.
+- **Current mainline baseline:** `origin/main` is `f202669`. The linked worktree `.worktrees/mainline-after-pr50-20261206` currently holds the documentation branch `docs/pr57-live-inventory-reconciliation-20261207` at `47082cf` (PR #58), clean and based on that mainline baseline. It is not currently checked out to `main`.
 - **Known high-preservation dirty worktrees:** canonical checkout, `.worktrees/stage5`, `.worktrees/pr20-iocp-transport-20261205`, `.worktrees/pr20-async-framed-transport-20261205`, `.worktrees/reconciliation-main-20261205`, and detached `.worktrees/post-merge-status-reconciliation-20261205`.
 - **Divergent clean documentation worktrees:** `docs-pr-sync`, `docs-release-status-reconciliation`, and `pr37-merge-handoff-sync`; preserve their commits, do not merge solely to reduce ahead/behind counts.
 - **Open research PRs at snapshot:** #15, #16, #17, #18, #19, #20, and #28 (all Draft). Their status requires evidence-based review; no automatic merge.
@@ -34,7 +34,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 | 10 | `.worktrees/main-verified-20261206` | `docs/pr34-merge-handoff-20261206` | `2c5626b55c950cf74c5d50fb829c5a09c232fd4c` | Clean; tracking branch present. | Historical verification checkpoint; retain. |
 | 11 | `.worktrees/main-verified-pr35-20261206` | detached HEAD | `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9` | Clean, detached. | Preserve exact commit; do not attach/delete until its purpose and branch references are checked. |
 | 12 | `.worktrees/mainline-after-pr49-20261206` | `docs/pr49-post-merge-ci-sync-20261206` | `410919b7935f4d72ad1ae26b7e5fce38cac1532d` | Clean; tracking branch present. | Historical PR #50 checkpoint worktree; retain. |
-| 13 | `.worktrees/mainline-after-pr50-20261206` | `main` | `f202669812ed87498ab259f1bbd417eadabb222d` | Clean; `HEAD == origin/main`. | **Current isolated mainline worktree.** PR #57 documentation reconciliation is merged; post-merge CI passed. |
+| 13 | `.worktrees/mainline-after-pr50-20261206` | `docs/pr57-live-inventory-reconciliation-20261207` | `47082cfed94847c4d3e69726d01831941867e152` | Clean; PR #58 branch based on `f202669` / `origin/main`. | **Active documentation reconciliation worktree for PR #58.** Keep isolated until PR #58 CI and merge disposition are complete; the remote `main` baseline remains `f202669`. |
 | 14 | `.worktrees/post-merge-doc-reconciliation-20261205` | `docs/post-merge-status-reconciliation-20261205` | `f0f3925cd3fc22dba18df55d6f602aa51d39857a` | Clean; tracking branch present. | Historical docs reconciliation; retain. |
 | 15 | `.worktrees/post-merge-status-reconciliation-20261205` | detached HEAD | `0babf0f90acadcecfba3455cc5d7b9a45406a471` | **DIRTY:** four status/handoff documents modified (58 insertions / 17 deletions); no edits made during this pass. | Preserve exact detached state and edits. Do not overwrite with newer mainline docs; reconcile content separately if needed. |
 | 16 | `.worktrees/post-publish-registry-acceptance-20261205` | `docs/record-registry-acceptance-success-20261205` | `bfa0fa4dd881084487b4f2dc4bc1f7520727033b` | Clean; tracking branch present. | Historical registry acceptance evidence; retain. |
@@ -57,7 +57,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 | 33 | `node_modules/.cache/raya-pr-validation-20261126` | detached HEAD | `11b8eb0d181ff3055ece8865e116533cada23fa2` | Git reports: `prunable gitdir file points to non-existent location`. | **PRESERVE / INVESTIGATE LATER.** No prune or deletion authorized. |
 ## Mainline and recent integration checkpoint
 - PR #57: documentation-only reconciliation was squash-merged at `f202669812ed87498ab259f1bbd417eadabb222d` at `2026-12-07T10:42:26Z`. PR-head CI `47801778979` and post-merge `main` CI `47802802403` passed; post-merge CI completed at `2026-12-07T10:48:46Z`.
-- The isolated mainline worktree is clean at `HEAD == origin/main == f202669`; no runtime/source/features/tests/builds changed in PR #57.
+- The active documentation worktree is clean at PR #58 head `47082cf`, based on `origin/main` `f202669`; it is not itself checked out to `main`. PR #57 was documentation-only; PR #58 continues the inventory/handoff reconciliation.
 
 - PR #54: merged by squash at `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
 - PR #56: merged by squash at `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`; PR CI run `47761599157` passed. Post-merge main CI run `47800215372` passed at `2026-12-07T10:32:32Z`; all Windows / Node.js 22 steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.
@@ -92,6 +92,13 @@ The seven currently open PRs (#15–#20 and #28) are all Draft and their latest 
 4. Review the seven open Draft research PRs as a grouped set; do not merge unless evidence and acceptance gates support it.
 5. Update this register only when a worktree's state or disposition actually changes.
 6. Batch the next documentation checkpoint with other substantive status changes. Do not create a PR solely to record each individual CI result.
+## PR #28 scope clarification — 2026-12-07
+
+- The 10-commit ancestry gap between local async worktree HEAD `39f406b` and PR #28 head `af86c5a` includes merged mainline/history commits (#29, #33, #34 and #35); it must not be interpreted as ten independent feature commits to port.
+- GitHub reports PR #28's actual review diff as **five files, 416 insertions / 10 deletions**: four research-only native prototype/test files under `.native-probe/broker-v2-read-ops/` and the Phase 1 acceptance matrix. No production runtime source is in the PR diff.
+- PR #28 is Draft and stacked on PR #20's research foundation. Its Windows / Node.js 22 CI passed, but that workflow does not establish that the native C/PowerShell test runner was executed in CI. The PR records a local 18/18 consolidated native test run; preserve that as local evidence until its logs/artifacts and reproducibility are independently checked.
+- The local async worktree's one-line acceptance-matrix correction remains uncommitted. Do not fast-forward it blindly: compare the corrected local matrix against PR #28's version and preserve the correction before any synchronization. No merge or native test execution was performed in this review.
+
 **Snapshot limitation:** This register captures Git worktree metadata and `git status` for the entries listed. It is not a full content audit of every clean worktree, branch, stash, reflog, remote ref, or external backup.
 ## Live recheck — 2026-12-07 10:50 UTC
 
