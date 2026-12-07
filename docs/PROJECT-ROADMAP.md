@@ -431,3 +431,12 @@ This addendum corrects the earlier broad blocker framing. Substantial Stage 5 pr
 - Isolated worktree `.worktrees/mainline-after-pr50-20261206` was fast-forwarded by the merge command to `origin/main` at `ef512d70859caee6700087e7625a1824a4efab13`, verified clean, then switched to follow-up documentation branch `docs/pr52-post-merge-ci-sync-20261207`.
 - The canonical checkout remains on its pre-existing dirty branch; this addendum is append-only. Existing tracked and untracked work is preserved. No reset, clean, prune, deletion, or unrelated staging was performed. AI-Employee remains out of scope.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
+
+## PR #57 merge and post-merge CI checkpoint — 2026-12-07
+
+- Documentation-only PR #57 was squash-merged to `main` as `f202669812ed87498ab259f1bbd417eadabb222d` at `2026-12-07T10:42:26Z`. It reconciles the worktree inventory and records the PR #56 post-merge CI outcome; no runtime/source/features/tests/builds changed.
+- PR-head CI run `47801778979` passed. Post-merge `main` CI run `47802802403` completed successfully at `2026-12-07T10:48:46Z`; all Windows / Node.js 22 steps passed, including dependency install/audit, syntax, modular package boundary/clean-install verification, MCP/format tests and cleanup.
+- The isolated worktree `.worktrees/mainline-after-pr50-20261206` is clean at `HEAD == origin/main == f202669`. The latest read-only inventory still finds 33 worktree entries and six dirty worktrees; no dirty/detached worktree was reset, cleaned, pruned, deleted or merged.
+- The Route C panel acceptance script is state-changing and remains unexecuted pending confirmation of the live panel, endpoint ID collision and config backup/restore path. Stage 5 remains isolated research with Gate E/F blocked and Production NO-GO.
+- The next safe work is content-level triage of the high-value dirty worktrees and review of PR #28's remote-only commit, not bulk synchronization or wholesale merging.
+- Formal disposition remains: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO.
