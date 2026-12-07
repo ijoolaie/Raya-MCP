@@ -92,6 +92,22 @@ The seven currently open PRs (#15–#20 and #28) are all Draft and their latest 
 4. Review the seven open Draft research PRs as a grouped set; do not merge unless evidence and acceptance gates support it.
 5. Update this register only when a worktree's state or disposition actually changes.
 6. Batch the next documentation checkpoint with other substantive status changes. Do not create a PR solely to record each individual CI result.
+## Open research PR scope review — 2026-12-07
+
+The seven open Draft PRs were re-enumerated from GitHub metadata and their actual changed-file lists. All have a successful Windows / Node.js 22 CI check, but **none changes production runtime source paths**; their diffs are research probes, native C test harnesses, setup/acceptance scripts, docs, or CI configuration. This is a path-level classification, not a code-safety or acceptance verdict.
+
+| PR | Files | Additions / deletions | Runtime source paths | Scope / caution |
+|---:|---:|---:|---:|---|
+| #15 | 5 | 2,210 / 0 | 0 | Guarded RootAPI native prototype; review hard-link/handle-relative tests |
+| #16 | 3 | 487 / 0 | 0 | Supervisor pipe security native probe |
+| #17 | 3 | 426 / 0 | 0 | Peer-token session native probe |
+| #18 | 3 | 123 / 0 | 0 | Root-handle pinning native probe |
+| #19 | 8 | 1,521 / 0 | 0 | Pinned-read research; includes setup, cleanup and elevated acceptance scripts — do not run casually |
+| #20 | 43 | 9,624 / 1 | 0 | Broker v2 research suite; includes a CI workflow change and extensive native C tests |
+| #28 | 5 | 416 / 10 | 0 | Stacked overlapped framed-response research; see scope clarification below |
+
+**Disposition:** retain all seven Draft PRs as research evidence; do not merge them into the product merely because CI is green. Their missing production authentication, integration, lifecycle and operation acceptance gates remain controlling.
+
 ## PR #28 scope clarification — 2026-12-07
 
 - The 10-commit ancestry gap between local async worktree HEAD `39f406b` and PR #28 head `af86c5a` includes merged mainline/history commits (#29, #33, #34 and #35); it must not be interpreted as ten independent feature commits to port.
