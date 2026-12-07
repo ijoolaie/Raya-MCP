@@ -2,7 +2,7 @@
 **Snapshot date:** 2026-12-07 (UTC)
 **Repository:** `ijoolaie/Raya-MCP`
 **Canonical remote:** `origin/main`
-**Current verified mainline:** `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02` (PR #55 squash merge; post-merge CI run `47760393183` was in progress at this snapshot update)
+**Current verified mainline:** `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02` (PR #55 squash merge; post-merge CI run `47760393183` passed at `2026-12-07T06:05:25Z`)
 ## Purpose and operating rules
 This register preserves the purpose, Git identity, observed working-tree state, and disposition of every worktree returned by `git worktree list --porcelain` on the snapshot date. It is an index, not a replacement for Git objects, commits, branches, or the actual files.
 - Do not delete, prune, reset, clean, rebase, or force-update a worktree/branch merely to make it resemble `main`.
@@ -57,7 +57,7 @@ This register preserves the purpose, Git identity, observed working-tree state, 
 | 33 | `node_modules/.cache/raya-pr-validation-20261126` | detached HEAD | `11b8eb0d181ff3055ece8865e116533cada23fa2` | Git reports: `prunable gitdir file points to non-existent location`. | **PRESERVE / INVESTIGATE LATER.** No prune or deletion authorized. |
 ## Mainline and recent integration checkpoint
 - PR #54: merged by squash at `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
-- PR #55: merged by squash at `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02`; PR CI run `47759152394` passed at `2026-12-07T05:59:51Z`. Post-merge main CI run `47760393183` was still in progress at this inventory update.
+- PR #55: merged by squash at `138d1aa6e4dc10dd609735baf4fbcf1e2c208d02`; PR CI run `47759152394` passed at `2026-12-07T05:59:51Z`. Post-merge main CI run `47760393183` completed successfully at `2026-12-07T06:05:25Z`; all Windows / Node.js 22 steps passed.
 - PR #54 head CI: run `47755600708`, Windows / Node.js 22 passed.
 - Post-merge main CI: run `47756668950`, completed successfully at `2026-12-07T05:36:11Z`; all steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.
 - The isolated mainline worktree was fetched and fast-forwarded from `c515ed4783dd810675a9d7aa40a1f96fa9d99cbb` to `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
