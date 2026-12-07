@@ -568,3 +568,13 @@ Formal status: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BL
 - The isolated worktree `.worktrees/mainline-after-pr50-20261206` was verified at `HEAD == origin/main == 9406e583f4bac88fbc7a8103d520be4966ed5c9f` with clean status before this documentation-only follow-up branch was created. The follow-up branch is `docs/pr51-post-merge-ci-sync-20261207`.
 - The canonical checkout remains on its pre-existing dirty branch with its tracked and untracked work preserved. No reset, clean, prune, deletion, or unrelated staging was performed. AI-Employee remains out of scope.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
+
+
+## PR #52 merge and post-merge CI checkpoint — 2026-12-07
+
+- Documentation-only PR #52, `docs: record PR 51 post-merge CI and mainline sync`, was squash-merged to `main` as `ef512d70859caee6700087e7625a1824a4efab13`. PR head was `0591268582259d22c8a89f2aad801e6c684310c4`; scope was limited to `HANDOFF.md`, `PROJECT-STATUS.md`, `docs/CURRENT-STATUS.md` and `docs/PROJECT-ROADMAP.md`. No runtime/source/features/tests/builds changed.
+- PR-head CI run `47752685794` completed successfully on Windows / Node.js 22, including dependency installation/audit, syntax checks, modular package boundary and clean-install verification, MCP/format tests and cleanup steps.
+- Post-merge `main` CI run `47753669378` was triggered for merge commit `ef512d70859caee6700087e7625a1824a4efab13`; at the time of this documentation update it remained `in_progress`. Its final conclusion must be recorded only after the run completes.
+- Isolated worktree `.worktrees/mainline-after-pr50-20261206` was fast-forwarded by the merge command to `origin/main` at `ef512d70859caee6700087e7625a1824a4efab13`, verified clean, then switched to follow-up documentation branch `docs/pr52-post-merge-ci-sync-20261207`.
+- The canonical checkout remains on its pre-existing dirty branch; this addendum is append-only. Existing tracked and untracked work is preserved. No reset, clean, prune, deletion, or unrelated staging was performed. AI-Employee remains out of scope.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
