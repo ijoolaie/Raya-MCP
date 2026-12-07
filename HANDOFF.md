@@ -376,3 +376,11 @@ Do not repeat already-recorded prototype tests merely to recreate evidence. Next
 - The isolated documentation branch `docs/worktree-divergence-addendum-20261207` is based on PR #55's merge commit; the worktree is clean and the branch is ahead of `origin/main`.
 - The synchronization process is now batched: record merge/CI outcomes at the next substantive checkpoint, not in a separate PR per CI result. Historical worktrees are not required to match `main`.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. AI-Employee remains out of scope.
+
+## PR #56 merge and post-merge CI checkpoint — 2026-12-07
+
+- Documentation-only PR #56, `docs: record PR55 CI and divergent worktree disposition`, was squash-merged to `main` as `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8` at `2026-12-07T10:26:42Z`. It updates `HANDOFF.md`, `PROJECT-STATUS.md`, `WORKTREE-INVENTORY.md`, `docs/CURRENT-STATUS.md` and `docs/PROJECT-ROADMAP.md`; no runtime/source/features/tests/builds changed.
+- PR-head CI run `47761599157` passed on Windows / Node.js 22. Post-merge `main` CI run `47800215372` completed successfully at `2026-12-07T10:32:32Z`; all Windows / Node.js 22 steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.
+- PR #56 reconciles the 33-entry worktree inventory with the latest mainline and records the preserved divergence of the canonical dirty checkout, Stage 5 research, transport research, and historical documentation worktrees. No worktree, branch, file or cache registration was deleted or pruned.
+- The isolated worktree `.worktrees/mainline-after-pr50-20261206` was fast-forwarded by the merge command to `origin/main` at `fa1e2e32cb9ce56b31ea20eda9c5bd959d5da5d8`, verified clean, then switched to `docs/pr56-post-merge-ci-sync-20261207` for this post-merge CI checkpoint.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
