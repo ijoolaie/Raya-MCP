@@ -1,0 +1,82 @@
+# Worktree Inventory and Preservation Register
+**Snapshot date:** 2026-12-07 (UTC)
+**Repository:** `ijoolaie/Raya-MCP`
+**Canonical remote:** `origin/main`
+**Current verified mainline:** `61248d6017c75127cb3c26fd3ab9f04feea8df04` (PR #54 squash merge; post-merge CI run `47756668950` passed)
+## Purpose and operating rules
+This register preserves the purpose, Git identity, observed working-tree state, and disposition of every worktree returned by `git worktree list --porcelain` on the snapshot date. It is an index, not a replacement for Git objects, commits, branches, or the actual files.
+- Do not delete, prune, reset, clean, rebase, or force-update a worktree/branch merely to make it resemble `main`.
+- A historical or research worktree does not need to be merged into `main` to preserve its history.
+- Any dirty worktree is protected: inspect and classify its changes before proposing movement or integration.
+- A detached worktree is retained as-is until its purpose and references are established.
+- `origin/main` is the published reference. Local-only work is not automatically promoted.
+- This inventory records the observed state; it does not claim that every branch has been reviewed for mergeability or that every research result is accepted.
+- The cache worktree marked prunable by Git is intentionally retained pending a separate, explicit preservation decision.
+## Summary
+- **33 worktree entries observed:** 1 canonical checkout, 31 linked worktrees under `.worktrees`, and 1 cache worktree.
+- **Current isolated checkpoint worktree:** `.worktrees/mainline-after-pr50-20261206`, branched from the PR #54 merge commit; its local inventory commit is one commit ahead of `origin/main`.
+- **Known high-preservation dirty worktrees:** canonical checkout, `.worktrees/stage5`, `.worktrees/pr20-iocp-transport-20261205`, `.worktrees/pr20-async-framed-transport-20261205`, `.worktrees/reconciliation-main-20261205`, and detached `.worktrees/post-merge-status-reconciliation-20261205`.
+- **Divergent clean documentation worktrees:** `docs-pr-sync`, `docs-release-status-reconciliation`, and `pr37-merge-handoff-sync`; preserve their commits, do not merge solely to reduce ahead/behind counts.
+- **Open research PRs at snapshot:** #15, #16, #17, #18, #19, #20, and #28 (all Draft). Their status requires evidence-based review; no automatic merge.
+- No worktree or file was deleted during this inventory.
+## Worktree register
+| # | Path (relative to repository root) | Branch / state | HEAD | Observed working-tree state | Disposition |
+|---:|---|---|---|---|---|
+| 1 | `.` | `security/hardlink-alias-policy-probe` | `017f08fabe88be725be5c2834bd5f15983cade7b` | **DIRTY, extensive.** Many tracked edits and untracked prototype/docs/assets/research files. | **Protect as canonical local work.** No reset, checkout, clean, or broad staging. Review in place or copy+verify to an isolated worktree before any integration. |
+| 2 | `.worktrees/admin-panel-credential-recovery-20261204` | `feature/admin-panel-credential-recovery-20261204` | `57e1b60d3c0625ce37c9f6c8cf48f79c54d1431c` | Clean; upstream shown as gone. | Historical feature worktree. Preserve branch/commit; inspect PR and refs before disposition. |
+| 3 | `.worktrees/ci-concurrency-20261206` | `ci/concurrency-group-20261206` | `96de76f5053e81f713c685eba0d75daab06a17c6` | Clean; tracking branch present. | Historical/merged CI work. Preserve as evidence; no need to rebase. |
+| 4 | `.worktrees/docs-pr-sync-20261206` | `docs/pr-branch-sync-20261206` | `769949fd3cb1ea411bb103ca4a7a0bd9fd4ff06c` | Clean; ahead 10 / behind 19 relative to tracked `origin/main`. | Divergent documentation history. Preserve; review unique commits only if a concrete missing change is identified. |
+| 5 | `.worktrees/docs-release-status-reconciliation-20261205` | `docs/release-status-reconciliation-20261205` | `1772f75df44f764add60cbf3657ccae218f1e026` | Clean; ahead 2 / behind 23 relative to tracked `origin/main`. | Historical documentation branch. Preserve; no forced synchronization. |
+| 6 | `.worktrees/local-trusted-mode-readiness-20261206` | `docs/local-trusted-mode-readiness-20261206` | `6134548ca84a1ec76a9e71f0994efb7d681dad94` | Clean; tracking branch present. | Retain readiness evidence; compare against merged mainline docs before any further action. |
+| 7 | `.worktrees/local-trusted-release-20261205` | `raya/local-trusted-release-20261205` | `06fc8e02052c7a8ec6555d665630a8baebee66bf` | Clean; tracking branch present. | Preserve release worktree and evidence; no automatic merge. |
+| 8 | `.worktrees/main-after-pr33-20261206` | `docs/final-handoff-sync-20261206` | `ccf5ff81afe6676db3a1572b50a9e3869c22702f` | Clean; tracking branch present. | Historical handoff checkpoint; retain. |
+| 9 | `.worktrees/main-clean-reconciliation-20261206` | `docs/pr48-post-merge-ci-sync-20261206` | `e141bca5d056b98d4997348774fdf97cdeb60d3a` | Clean; tracking branch present. | Historical reconciliation checkpoint; retain. |
+| 10 | `.worktrees/main-verified-20261206` | `docs/pr34-merge-handoff-20261206` | `2c5626b55c950cf74c5d50fb829c5a09c232fd4c` | Clean; tracking branch present. | Historical verification checkpoint; retain. |
+| 11 | `.worktrees/main-verified-pr35-20261206` | detached HEAD | `4a5a321f880a0c5c1ac6b3bde78e6cb9555197d9` | Clean, detached. | Preserve exact commit; do not attach/delete until its purpose and branch references are checked. |
+| 12 | `.worktrees/mainline-after-pr49-20261206` | `docs/pr49-post-merge-ci-sync-20261206` | `410919b7935f4d72ad1ae26b7e5fce38cac1532d` | Clean; tracking branch present. | Historical PR #50 checkpoint worktree; retain. |
+| 13 | `.worktrees/mainline-after-pr50-20261206` | `docs/worktree-inventory-reconciliation-20261207` | Inventory commit on top of `61248d6017c75127cb3c26fd3ab9f04feea8df04` | Clean after committing the inventory; branch was created from the PR #54 merge commit. | **Current isolated documentation worktree.** Contains the PR #54 post-merge mainline and this inventory change. |
+| 14 | `.worktrees/post-merge-doc-reconciliation-20261205` | `docs/post-merge-status-reconciliation-20261205` | `f0f3925cd3fc22dba18df55d6f602aa51d39857a` | Clean; tracking branch present. | Historical docs reconciliation; retain. |
+| 15 | `.worktrees/post-merge-status-reconciliation-20261205` | detached HEAD | `0babf0f90acadcecfba3455cc5d7b9a45406a471` | **DIRTY:** four status/handoff documents modified (58 insertions / 17 deletions). | Preserve exact detached state and edits. Do not overwrite with newer mainline docs; reconcile content separately if needed. |
+| 16 | `.worktrees/post-publish-registry-acceptance-20261205` | `docs/record-registry-acceptance-success-20261205` | `bfa0fa4dd881084487b4f2dc4bc1f7520727033b` | Clean; tracking branch present. | Historical registry acceptance evidence; retain. |
+| 17 | `.worktrees/pr14-sync-main-20261206` | `sync/pr14-main-20261206` | `aac2d86fba25d254f8cb8db0f5a3dff229dcdbed` | Clean; tracks `origin/docs/shared-client-isolation-mainline-20261127`. | Historical sync branch; preserve. |
+| 18 | `.worktrees/pr15-sync-main-20261206` | `sync/pr15-main-20261206` | `25533c3bf10e06a4c9ab4f69c107acf20bd237af` | Clean; tracks research branch. | Preserve; related research PR #15 remains Draft/open. |
+| 19 | `.worktrees/pr16-sync-main-20261206` | `sync/pr16-main-20261206` | `8831ff906914d42228c24a18f6c914821f22a083` | Clean; tracks research branch. | Preserve; related research PR #16 remains Draft/open. |
+| 20 | `.worktrees/pr17-sync-main-20261206` | `sync/pr17-main-20261206` | `547a8b7a15f01b15e86cc0011b7c9a92d0f0a9e2` | Clean; tracks research branch. | Preserve; related research PR #17 remains Draft/open. |
+| 21 | `.worktrees/pr18-sync-main-20261206` | `sync/pr18-main-20261206` | `d26a8093f012aa04c7d37a6f174f5d784c483f53` | Clean; tracks research branch. | Preserve; related research PR #18 remains Draft/open. |
+| 22 | `.worktrees/pr19-sync-main-20261206` | `sync/pr19-main-20261206` | `9a1c89252e7a48f847f6c75d6537db39e4b0a516` | Clean; tracks research branch. | Preserve; related research PR #19 remains Draft/open. |
+| 23 | `.worktrees/pr20-async-framed-transport-20261205` | `research/broker-v2-async-framed-transport-20261205` | `39f406b37c6a4d63d053494c53eb1da9ab4ff653` | **DIRTY:** acceptance matrix modified by one line (1 insertion / 1 deletion); branch behind 10. | Preserve uncommitted acceptance-matrix edit. Do not sync/rebase or merge until reviewed. Related PR #28 remains Draft/open. |
+| 24 | `.worktrees/pr20-hardening-20261205` | `fix/ci-pr28-base-trigger-20261205` | `254aba2dd1394c706cd32248193a2b1afcb85aa4` | Clean; no upstream shown. | Preserve isolated CI hardening branch; determine whether its change is already superseded before any further action. |
+| 25 | `.worktrees/pr20-iocp-transport-20261205` | `research/broker-v2-iocp-transport-20261205` | `39f406b37c6a4d63d053494c53eb1da9ab4ff653` | **DIRTY:** four tracked files modified (54 insertions / 18 deletions) and three untracked transport files: `build-iocp-message-pipe-transport-tests.cmd`, `iocp-message-pipe-transport-tests.c`, and `iocp-transport-design.md`. | Preserve all research source and docs. No cleanup, build, merge, or rebase. |
+| 26 | `.worktrees/pr20-sync-main-20261206` | `sync/pr20-main-20261206` | `9681daa25fc82fc4895bb1046c141ab82be233b9` | Clean; tracks research foundation branch. | Historical sync worktree; retain. |
+| 27 | `.worktrees/pr28-sync-base-20261206` | `sync/pr28-base-20261206` | `af86c5a09c4b282a737471910f6673f3a1e4cfd0` | Clean; tracks async transport branch. | Historical sync worktree; retain. |
+| 28 | `.worktrees/pr37-merge-handoff-sync-20261206` | `docs/pr37-merge-handoff-sync-20261206` | `5a7b5e2d11011451e88b6bf86a1853d348affc7c` | Clean; ahead 2 / behind 17 relative to tracked `origin/main`. | Historical documentation branch; preserve unique commits; do not merge just to synchronize. |
+| 29 | `.worktrees/pr53-post-merge-ci-sync-20261207` | `docs/pr53-post-merge-ci-sync-20261207` | `b62fa13b006118dd501aad9d7543e064653b1bc3` | Clean; PR #54 merged. | Retain as PR #54 source checkpoint. Branch cleanup is not required for project correctness. |
+| 30 | `.worktrees/raya-mcp-pr-modular-20261126` | `feature/modular-packages-pr-20261126` | `11b8eb0d181ff3055ece8865e116533cada23fa2` | Clean; behind 5. | Historical modular-package worktree. Preserve; merged outcome is on mainline. |
+| 31 | `.worktrees/reconciliation-main-20261205` | `feature/admin-panel-endpoint-profiles` | `46e656c7adeb99d94b04b0203a8e1f84affdc456` | **DIRTY:** untracked `.acceptance/` directory containing three Route C acceptance scripts: `route-c-connector-smoke.mjs`, `route-c-mcp-fixture.mjs`, and `route-c-panel-api-acceptance.mjs`. | Preserve acceptance artifacts; inspect contents before any movement. |
+| 32 | `.worktrees/stage5` | `raya/broker-stage5-integration-20261119` | `12422013e569f12f0a0780f9aeca4c22f5bb4d1a` | **DIRTY, extensive:** tracked Stage 5 source/docs changes and many untracked prototype/test/evidence files. | **Protected research/evidence worktree.** Do not alter source, run build/cleanup scripts, merge, reset, or rebase. Gate E/F remain blocked; Stage 5.20 incomplete; Phase 1 not accepted; Production NO-GO. |
+| 33 | `node_modules/.cache/raya-pr-validation-20261126` | detached HEAD | `11b8eb0d181ff3055ece8865e116533cada23fa2` | Git reports: `prunable gitdir file points to non-existent location`. | **PRESERVE / INVESTIGATE LATER.** No prune or deletion authorized. |
+## Mainline and recent integration checkpoint
+- PR #54: merged by squash at `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
+- PR #54 head CI: run `47755600708`, Windows / Node.js 22 passed.
+- Post-merge main CI: run `47756668950`, completed successfully at `2026-12-07T05:36:11Z`; all steps passed, including modular package boundaries/clean-install profiles and MCP/format tests.
+- The isolated mainline worktree was fetched and fast-forwarded from `c515ed4783dd810675a9d7aa40a1f96fa9d99cbb` to `61248d6017c75127cb3c26fd3ab9f04feea8df04`.
+- A first attempt to run `gh pr merge 54 --squash --delete-branch` reported a local Git error because `main` was already checked out in another worktree. GitHub independently confirmed PR #54 state `MERGED`; remote CI passed; the isolated mainline worktree was then safely fast-forwarded. This was a local branch-checkout conflict, not a failed remote merge.
+## Review of divergent documentation / feature branches
+
+The following clean branches were compared against the fetched `origin/main` using commit and tree-diff inspection. They are retained rather than merged automatically:
+
+- `docs-pr-sync-20261206`: 10 branch-only commits and 80 insertions / 20 deletions across four status documents. Its checkpoint is based on an older mainline SHA (`c835f3e`) and contains stale PR counts, SHA references, and CI states that have since been superseded by PRs #37–#54. **Disposition: retain as historical audit trail; do not merge its current tree.**
+- `docs-release-status-reconciliation-20261205`: two branch-only commits; a 16-file documentation reorganization with 1,659 insertions / 1,273 deletions, including an archived HANDOFF history and workspace-organization notes. The changes are not a simple status checkpoint and would replace a substantial amount of current handoff structure. **Disposition: preserve as a historical organization proposal; do not merge wholesale.** Any future reuse requires a narrow content-level comparison, not branch merge.
+- `pr37-merge-handoff-sync-20261206`: two branch-only commits and 25 insertions / 16 deletions across three documents, recording PR #37 merge and post-merge CI. These facts are superseded by later mainline checkpoints. **Disposition: retain; no merge needed.**
+- `admin-panel-credential-recovery-20261204`: four branch-only commits and 12 changed files (554 insertions / 8 deletions), including credential-recovery runtime code and tests. Its remote tracking branch is gone and the feature is not present in current `main`. **Disposition: retain for history and possible later product review; do not merge under the current no-new-capabilities scope.**
+
+The seven currently open PRs (#15–#20 and #28) are all Draft and their latest reported Windows / Node.js 22 CI checks succeeded. Green CI establishes that the research changes pass their automated workflow; it does not satisfy the missing production acceptance gates. They remain intentionally unmerged. PR #28 is stacked on PR #20's research branch and must not be treated as an independently production-ready change.
+
+## Next disposition work
+1. Preserve every dirty/detached worktree listed above; do not normalize it automatically.
+2. Review only the high-value dirty worktrees and any unique commits not represented in mainline.
+3. Classify clean historical worktrees as retained history; no need to rebase or merge them.
+4. Review the seven open Draft research PRs as a grouped set; do not merge unless evidence and acceptance gates support it.
+5. Update this register only when a worktree's state or disposition actually changes.
+6. Batch the next documentation checkpoint with other substantive status changes. Do not create a PR solely to record each individual CI result.
+**Snapshot limitation:** This register captures Git worktree metadata and `git status` for the entries listed. It is not a full content audit of every clean worktree, branch, stash, reflog, remote ref, or external backup.

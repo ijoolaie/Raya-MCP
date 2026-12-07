@@ -1,7 +1,14 @@
 # Project Roadmap — Raya Local MCP Bridge
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` is the current delivery snapshot; root `HANDOFF.md` is the current authoritative continuation handoff; `docs/archive/HANDOFF-HISTORY-2026-12-05.md` preserves the previous chronological handoff history; `docs/CURRENT-STATUS.md` is a historical engineering log.
+
+## Current synchronization checkpoint — 2026-12-07
+
+- PR #54 is merged as `61248d6017c75127cb3c26fd3ab9f04feea8df04`; PR-head CI and post-merge `main` CI both passed (runs `47755600708` and `47756668950`).
+- The 33-entry worktree preservation inventory is maintained at root [WORKTREE-INVENTORY.md](../WORKTREE-INVENTORY.md). It distinguishes active dirty work, historical clean worktrees, divergent documentation branches, detached snapshots and the prunable cache registration.
+- The fast synchronization path is evidence-driven: preserve historical worktrees instead of rebasing them all; review only dirty or uniquely divergent work; batch documentation checkpoints; do not create a PR solely to record each CI result.
+- Seven open Draft research PRs (#15–#20 and #28) have successful latest CI but remain unmerged. Gate E/F, Stage 5.20 and Phase 1 remain blocked/not accepted; Production remains NO-GO.
 
 ## Mission
 Deliver a reliable, secure, useful Windows local MCP bridge with practical Desktop Commander-like outcomes. Preserve least privilege, compatibility, bounded operations, lifecycle cleanup, and truthful security claims.

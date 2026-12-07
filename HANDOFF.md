@@ -1,6 +1,6 @@
 # Raya MCP — Project Handoff
 
-**Updated:** 2026-12-06
+**Updated:** 2026-12-07
 **Scope:** Raya MCP and directly dependent modules only
 **Canonical local root:** `C:\Users\Ali\local-mcp-bridge`
 **Remote:** `https://github.com/ijoolaie/Raya-MCP`
@@ -47,7 +47,7 @@ The Bridge depends on Core public APIs, not Local MCP. Local MCP depends on Core
 - No GitHub Release exists.
 - Remaining release gates: package visibility/collaborator-access review, clean-machine first run, external MCP-client setup, release notes, and upgrade/rollback evidence.
 
-## 4. Current GitHub pull requests
+## 4. Current GitHub pull requests — prior snapshot (superseded 2026-12-07)
 
 Eight Draft PRs remain open:
 
@@ -365,3 +365,13 @@ Do not repeat already-recorded prototype tests merely to recreate evidence. Next
 - Follow-up checkpoint is being prepared from isolated worktree `.worktrees/pr53-post-merge-ci-sync-20261207` on branch `docs/pr53-post-merge-ci-sync-20261207`, based on `c515ed4783dd810675a9d7aa40a1f96fa9d99cbb`. The worktree was clean before this documentation-only update.
 - The canonical checkout remains on its pre-existing dirty branch; its tracked and untracked changes are preserved. No reset, clean, prune, deletion, or unrelated staging was performed. AI-Employee remains out of scope.
 - Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. Final integrated validation remains deferred to the project-end checkpoint.
+
+## Latest verified synchronization and preservation checkpoint — 2026-12-07
+
+- PR #54 was squash-merged to `main` as `61248d6017c75127cb3c26fd3ab9f04feea8df04`. PR-head CI run `47755600708` and post-merge `main` CI run `47756668950` both passed; post-merge CI completed at `2026-12-07T05:36:11Z`.
+- Seven Draft PRs remain open (#15–#20 and #28). Their latest Windows / Node.js 22 CI checks passed, but they remain test-only research and do not satisfy Production Broker acceptance. PR #14 is already merged as a documentation-only proposal. Do not bulk-merge research.
+- Root `WORKTREE-INVENTORY.md` records all 33 worktree entries observed, with branch/HEAD, dirty/clean state and preservation disposition. No worktree, branch, file or cache registration was deleted or pruned.
+- The canonical checkout, Stage 5 research, IOCP/async transport research, detached status checkpoint and Route C acceptance artifacts remain preserved. Divergent historical documentation branches were reviewed and retained rather than merged wholesale; stale checkpoints and broad archival rewrites are not applied to current mainline.
+- The isolated documentation branch `docs/worktree-inventory-reconciliation-20261207` is based on PR #54's merge commit, contains the inventory commit and is clean, one commit ahead of `origin/main` before the batched status-document updates.
+- The synchronization process is now batched: record merge/CI outcomes at the next substantive checkpoint, not in a separate PR per CI result. Historical worktrees are not required to match `main`.
+- Formal disposition is unchanged: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCKED; Gate F BLOCKED — NOT ACCEPTED; Stage 5.20 INCOMPLETE; Stage 5 / Phase 1 NOT ACCEPTED; Production NO-GO. AI-Employee remains out of scope.
