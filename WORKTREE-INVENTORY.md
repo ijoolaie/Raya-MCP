@@ -150,3 +150,13 @@ The seven open Draft PRs were re-enumerated from GitHub metadata and their actua
 - The PR #19 isolated cleanup-ownership prototype was built and run locally: same-handle file create/write/readback/disposition tests passed, including atomic directory creation relative to a retained parent handle and directory disposition through that same handle. Reparse-point coverage was skipped because symbolic-link creation was unavailable (`ERROR_PRIVILEGE_NOT_HELD`, 1314). No production cleanup scripts, service setup or elevated acceptance were run.
 - On the clean mainline verification worktree, `npm ci --ignore-scripts --no-audit --no-fund`, `npm test`, `npm run lint` and `npm run verify:modular` all passed. `git status` was clean before creating this documentation branch; no product runtime code was changed by this checkpoint.
 - No worktree was deleted or pruned, no dirty worktree was reset/cleaned, and no research PR was merged. Historical clean worktrees remain historical snapshots; they do not need to be rebased merely to reduce ahead/behind counts.
+
+## Post-closeout live updates - 2026-12-08
+
+The inventory above records the state observed at its original snapshot. The following deltas were verified after PR #60 was merged; they supersede only the corresponding live-status statements above:
+
+- PR #19 rerun `47987243179` completed successfully across all eight Windows / Node.js 22 stages. PR #19 remains Draft/research-only; no production integration or merge was performed.
+- Documentation PR #60 was squash-merged as `bb65eb1102365394ab4e739d98d0beb2e1fb0b30`. Post-merge `main` CI run `47990243520` passed all eight stages. The isolated mainline worktree `.worktrees/mainline-authoritative-20261208` is now on `main` at that commit, tracks `origin/main`, and has a clean working tree.
+- IOCP research commit `0bca41a7c746a83b775daf453d8cd0399fdc2dd2` was pushed to `origin/research/broker-v2-iocp-transport-20261205`; the worktree is clean and tracks that remote branch. It remains a separate research branch, with no PR created and no merge into PR #20/#28 or `main`.
+- Route C's isolated `route-c-connector-smoke.mjs` was executed in `.worktrees/reconciliation-main-20261205` and passed: stdio fixture connected, `ping` was discovered and returned `pong`, and the connector closed with zero sessions. The panel API acceptance script remains unexecuted because it mutates the live endpoint profile and connect/disconnect state.
+- The original canonical checkout, Stage 5, and detached status checkpoint remain untouched. No worktree was deleted, pruned, reset, or cleaned; no research PR was merged.
