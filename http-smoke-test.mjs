@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const token = randomBytes(48).toString("base64");
 const child = spawn(process.execPath, [path.join(here, "server.mjs"), "--http"], {
   cwd: here,
-  env: { ...process.env, MCP_ALLOWED_ROOTS: here, MCP_BEARER_TOKEN: token, MCP_HOST: "127.0.0.1", MCP_PORT: "18766" },
+  env: { ...process.env, MCP_BEARER_TOKEN: token, MCP_HOST: "127.0.0.1", MCP_PORT: "18766" },
   windowsHide: true,
   stdio: ["ignore", "pipe", "pipe"]
 });
@@ -32,9 +32,10 @@ try {
   });
   const body = await authorized.text();
   if (authorized.status < 200 || authorized.status >= 300) throw new Error("Authenticated initialize failed: HTTP " + authorized.status + " " + body);
-  console.log(JSON.stringify({ ok: true, unauthorizedBlocked: unauthorized.status === 401, authenticatedInitializeStatus: authorized.status, responseContentType: authorized.headers.get("content-type") }, null, 2));
+  const sessionId = authorized.headers.get("mcp-session-id");
+  if (!sessionId) throw new Error("Expected stateful Streamable HTTP session id in initialize response.");
+  console.log(JSON.stringify({ ok: true, unauthorizedBlocked: unauthorized.status === 401, authenticatedInitializeStatus: authorized.status, sessionIssued: true, responseContentType: authorized.headers.get("content-type") }, null, 2));
 } finally {
-  child.kill();
-  await delay(300);
+  if (child.exitCode === null) child.kill();
+  await delay(500);
 }
-

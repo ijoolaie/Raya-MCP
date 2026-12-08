@@ -1,13 +1,13 @@
 ﻿import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 const here=path.dirname(fileURLToPath(import.meta.url));
-const transport=new StdioClientTransport({command:process.execPath,args:[path.join(here,"server.mjs")],env:{...process.env,MCP_ALLOWED_ROOTS:here}});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.join(here,"server.mjs")],env:{...getDefaultEnvironment(),MCP_ALLOWED_ROOTS:process.env.MCP_ALLOWED_ROOTS||here}});
 const client=new Client({name:"local-mcp-bridge-smoke-test",version:"0.2.0"});
-let dir;
+const dir=path.join(here,".mcp-smoke-"+process.pid);
 const outsideDir=await fs.mkdtemp(path.join(os.tmpdir(),"raya-outside-"));
 function parse(r){if(r.isError)throw new Error("Tool returned error: "+JSON.stringify(r));const t=r.content?.find(x=>x.type==="text")?.text;if(!t)throw new Error("Tool returned no text");try{return JSON.parse(t)}catch{return t}}
 async function call(name,args={}){return parse(await client.callTool({name,arguments:args}));}
@@ -17,13 +17,12 @@ try{
  await client.connect(transport);
  const {tools}=await client.listTools();
  const names=new Set(tools.map(t=>t.name));
- const expected=["workspace_roots","workspace_list","file_read","file_write","run_check","powershell_execute","get_config","get_usage_stats","get_recent_tool_calls","create_directory","get_file_info","read_multiple_files","list_directory","move_file","edit_block","start_process","read_process_output","interact_with_process","list_sessions","force_terminate","list_processes","kill_process","start_search","get_more_search_results","list_searches","stop_search","get_prompts","read_file_tail"];
+ const expected=["workspace_roots","workspace_list","file_read","file_read_chunk","file_write","file_write_chunk","run_check","powershell_execute","get_config","get_usage_stats","get_recent_tool_calls","create_directory","get_file_info","read_multiple_files","list_directory","move_file","edit_block","start_process","read_process_output","interact_with_process","list_sessions","force_terminate","list_processes","kill_process","start_search","get_more_search_results","list_searches","stop_search","get_prompts","read_file_tail"];
  check("tool inventory",expected.every(n=>names.has(n)),[...names]);
  const roots=await call("workspace_roots");
  check("workspace roots",Array.isArray(roots)&&roots.length>0,roots);
- dir=path.join(roots[0].path,".mcp-smoke-"+process.pid);
  const config=await call("get_config");
- check("config limits",config.settings?.maxSessions>=1&&config.security?.shellIsSandboxed===false,config);
+ check("config limits",Number.isInteger(config.settings?.maxSessions)&&config.settings.maxSessions>=1&&config.settings.maxSessions<=64&&config.security?.shellIsSandboxed===false,config);
  let blocked=false;try{await call("file_read",{path:"C:\\Windows\\win.ini"})}catch{blocked=true}
  check("outside-root blocked",blocked);
  await call("create_directory",{path:dir,recursive:true});
@@ -72,6 +71,47 @@ try{
  await call("file_write",{path:file,content:"alpha\nbeta\nalpha\n"});
  let overwriteBlocked=false;try{await call("file_write",{path:file,content:"bad"})}catch{overwriteBlocked=true}
  check("overwrite protected",overwriteBlocked);
+ const chunkFile=path.join(dir,"chunk-upload.txt");
+ const chunkText="A".repeat(190000)+"پایان-فایل-رایا";
+ const chunkBytes=Buffer.byteLength(chunkText,"utf8");
+ const uploadId="00000000-0000-4000-8000-000000000001";
+ const firstChunk=chunkText.slice(0,190000);
+ const firstUpload=await call("file_write_chunk",{path:chunkFile,uploadId,content:firstChunk,offsetBytes:0,totalBytes:chunkBytes});
+ const secondUpload=await call("file_write_chunk",{path:chunkFile,uploadId,content:chunkText.slice(190000),offsetBytes:190000,totalBytes:chunkBytes});
+ check("chunked atomic file upload",firstUpload.complete===false&&secondUpload.complete===true&&await fs.readFile(chunkFile,"utf8")===chunkText,secondUpload);
+ const boundFile=path.join(dir,"chunk-bound-total.txt");
+  const boundId="00000000-0000-4000-8000-000000000002";
+  const boundFirst=await call("file_write_chunk",{path:boundFile,uploadId:boundId,content:"part",offsetBytes:0,totalBytes:8});
+  let changedTotalBlocked=false;
+  try { await call("file_write_chunk",{path:boundFile,uploadId:boundId,content:"tail",offsetBytes:4,totalBytes:9}); } catch { changedTotalBlocked=true; }
+  check("chunk upload total size is immutable",boundFirst.complete===false&&changedTotalBlocked);
+  const boundLast=await call("file_write_chunk",{path:boundFile,uploadId:boundId,content:"tail",offsetBytes:4,totalBytes:8});
+  check("chunk upload resumes with original total",boundLast.complete===true&&await fs.readFile(boundFile,"utf8")==="parttail");
+  const concurrentChunkFile=path.join(dir,"chunk-concurrent.txt");
+  const concurrentChunkId="00000000-0000-4000-8000-000000000004";
+  const concurrentChunk= "C".repeat(100000);
+  const concurrentUploads=await Promise.allSettled([
+    call("file_write_chunk",{path:concurrentChunkFile,uploadId:concurrentChunkId,content:concurrentChunk,offsetBytes:0,totalBytes:200000}),
+    call("file_write_chunk",{path:concurrentChunkFile,uploadId:concurrentChunkId,content:concurrentChunk,offsetBytes:0,totalBytes:200000})
+  ]);
+  const concurrentAccepted=concurrentUploads.filter(x=>x.status==="fulfilled").length;
+  check("concurrent operations for one upload are rejected",concurrentAccepted===1);
+  const concurrentFinal=await call("file_write_chunk",{path:concurrentChunkFile,uploadId:concurrentChunkId,content:concurrentChunk,offsetBytes:100000,totalBytes:200000});
+  check("serialized chunk upload completes after rejected race",concurrentFinal.complete===true&&(await fs.readFile(concurrentChunkFile,"utf8"))==="C".repeat(200000));
+  const protectedChunkTarget=path.join(dir,"chunk-existing.txt");
+  await fs.writeFile(protectedChunkTarget,"keep-existing","utf8");
+  const protectedChunkId="00000000-0000-4000-8000-000000000003";
+  let chunkOverwriteBlocked=false;
+  try { await call("file_write_chunk",{path:protectedChunkTarget,uploadId:protectedChunkId,content:"replace",offsetBytes:0,totalBytes:7}); } catch { chunkOverwriteBlocked=true; }
+  check("chunk upload never replaces existing target",chunkOverwriteBlocked&&await fs.readFile(protectedChunkTarget,"utf8")==="keep-existing");
+  let failedTempAbsent=false;
+  try { await fs.access(protectedChunkTarget+".raya-upload-"+protectedChunkId); } catch(e) { failedTempAbsent=e.code==="ENOENT"; }
+  check("failed chunk publication removes owned temporary file",failedTempAbsent);
+  const chunkRead=await call("file_read_chunk",{path:chunkFile,offsetBytes:190000,maxBytes:256});
+ check("bounded chunked file read",chunkRead.done===true&&Buffer.from(chunkRead.contentBase64,"base64").toString("utf8")==="پایان-فایل-رایا",chunkRead);
+ let utf8OversizeBlocked=false;
+ try { await call("file_write",{path:path.join(dir,"utf8-too-large.txt"),content:"😀".repeat(70000)}); } catch { utf8OversizeBlocked=true; }
+ check("UTF-8 byte limit enforced",utf8OversizeBlocked);
  const raceFile=path.join(dir,"concurrent-create.txt");
  const raceResults=await Promise.allSettled([
   call("file_write",{path:raceFile,content:"writer-A"}),
@@ -113,6 +153,9 @@ try{
  check("process starts",Boolean(proc.sessionId)&&Boolean(proc.pid),proc);
  const output=await call("read_process_output",{sessionId:proc.sessionId,maxChars:2000});
  check("process output",output.stdout.includes("raya-process-ok")&&output.status!=="running",output);
+ const overflowProc=await call("start_process",{executable:process.execPath,args:["-e","process.stdout.write('X'.repeat(180000))"],cwd:here,initialWaitMs:500});
+ const overflowOut=await call("read_process_output",{sessionId:overflowProc.sessionId,stdoutOffset:0,maxChars:1000});
+ check("process output ring offsets remain absolute",overflowOut.stdoutBaseOffset>0&&overflowOut.stdoutDroppedBefore===overflowOut.stdoutBaseOffset&&overflowOut.stdoutNextOffset>overflowOut.stdoutBaseOffset,overflowOut);
  const sessions=await call("list_sessions",{includeFinished:true});
  check("session listing",sessions.some(s=>s.sessionId===proc.sessionId),sessions);
  const echoProc=await call("start_process",{executable:process.execPath,args:["-e","process.stdin.on('data',d=>{process.stdout.write('echo:'+d.toString());process.exit(0)})"],cwd:here,initialWaitMs:100});

@@ -1,16 +1,16 @@
-﻿import {Client} from "@modelcontextprotocol/sdk/client/index.js";
-import {StdioClientTransport} from "@modelcontextprotocol/sdk/client/stdio.js";
+import {Client} from "@modelcontextprotocol/sdk/client/index.js";
+import {StdioClientTransport,getDefaultEnvironment} from "@modelcontextprotocol/sdk/client/stdio.js";
 import fs from "node:fs/promises";import path from "node:path";import {fileURLToPath} from "node:url";
 const here=path.dirname(fileURLToPath(import.meta.url)),dir=path.join(here,".format-smoke-"+process.pid);
-const transport=new StdioClientTransport({command:process.execPath,args:[path.join(here,"server.mjs")],env:{...process.env,MCP_ALLOWED_ROOTS:here}});
+const transport=new StdioClientTransport({command:process.execPath,args:[path.join(here,"server.mjs")],env:{...getDefaultEnvironment(),MCP_ALLOWED_ROOTS:dir}});
 const client=new Client({name:"raya-format-smoke",version:"0.1.0"}),checks=[];
 function parse(r){if(r.isError)throw new Error(JSON.stringify(r));const t=r.content?.find(x=>x.type==="text")?.text;try{return JSON.parse(t)}catch{return t}}
 async function call(name,args={}){return parse(await client.callTool({name,arguments:args}));}
 function check(name,ok,detail){if(!ok)throw new Error("FAILED "+name+" "+JSON.stringify(detail));checks.push(name);}
 try{
+ await fs.mkdir(dir,{recursive:true});
  await client.connect(transport);const {tools}=await client.listTools(),names=new Set(tools.map(t=>t.name));
  for(const name of ["set_config_value","read_url","excel_read_workbook","excel_write_cells","excel_read_range","excel_search_workbook","docx_search","pdf_merge","docx_replace_text","excel_set_formula","pdf_add_text","docx_read","docx_create","pdf_extract_text","pdf_info","pdf_create"])check("tool:"+name,names.has(name),[...names]);
- await fs.mkdir(dir,{recursive:true});
  const xlsx=path.join(dir,"sample.xlsx");
  const ew=await call("excel_write_cells",{path:xlsx,sheetName:"Sheet1",cells:[{address:"A1",value:"Name"},{address:"B1",value:42}],createSheet:true});
  check("xlsx write",ew.cellsWritten===2,ew);
