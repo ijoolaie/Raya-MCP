@@ -14,6 +14,8 @@ cl /nologo /W4 /WX /TC configure-virtual-service-account.c /link Advapi32.lib /O
 if errorlevel 1 goto fail
 cl /nologo /W4 /WX /TC broker-v2-security-negative.c /link Advapi32.lib /OUT:broker-v2-security-negative.exe
 if errorlevel 1 goto fail
+cl /nologo /W4 /WX /TC cleanup-ownership-prototype.c /link Advapi32.lib Ole32.lib /OUT:cleanup-ownership-prototype.exe
+if errorlevel 1 goto fail
 popd
 exit /b 0
 :fail
