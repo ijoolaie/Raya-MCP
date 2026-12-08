@@ -1,6 +1,6 @@
 # Broker v2 overlapped-I/O cancellation lifetime design
 
-Status: test-only overlapped named-pipe prototype with a complete server-side framed response/ACK exchange, write-side cancellation/backpressure checks, and separate heap-owned read reaper experiments. No production code or service integration.
+Status: test-only overlapped named-pipe prototypes: a server-side framed response/ACK experiment, a separate full-duplex IOCP experiment covering RYA2 response frames, REQUEST/ERROR and a four-client concurrency sample, write-side cancellation/backpressure checks, and heap-owned read-reaper experiments. No production code or service integration.
 
 ## Problem statement
 
@@ -41,18 +41,26 @@ The reaper's five-second grace wait is an observation deadline, not permission t
 
 The overlapped message-frame harness now has a server-side end-to-end response loop. The server sends RESPONSE_HEADER, DATA (including the final short chunk), and END with overlapped WriteFile; it receives and validates the matching ACK after each frame with overlapped ReadFile. The synchronous peer validates sequence/state and payload bytes and returns the ACK. One monotonic request deadline is shared across the full exchange. Zero-byte, chunk-plus-one, and maximum 256 KiB transfers pass. Separate tests cover write-side peer disconnect and pipe backpressure: after the write deadline, targeted CancelIoEx is followed by terminal completion observation before the stack OVERLAPPED/event/buffer are released. The overlapped frame suite now passes 95 assertions locally. This is still a test harness, not a production transport abstraction; the peer side remains synchronous, and the timed-out frame ACK ownership test still uses the separate heap-reaper prototype.
 
+## 2026-12-05 full-duplex IOCP feasibility experiment
+
+A separate `iocp-message-pipe-transport-tests.c` experiment opens both ends of a local message-mode pipe with overlapped I/O and associates both handles with one completion port. Server writes/client reads and client ACK writes/server reads are issued as paired operations. Distinct completion keys identify the endpoint; each operation record owns its OVERLAPPED and buffer until its completion packet is dequeued.
+
+The test covers synthetic bidirectional marker messages and actual RYA2 RESPONSE_HEADER, DATA and END frames using the research codec and response TX/RX state machines. Each frame is acknowledged and sequence-validated. Zero-byte, chunk-plus-one, and maximum 256 KiB responses share one monotonic request deadline across IOCP completion waits. Additional cases round-trip REQUEST fields and a terminal ERROR plus its ACK; exercise four independent clients with concurrent response/ACK operations on one completion port; and cover an IOCP wait timeout, targeted cancellation and terminal drain, a cancel-versus-arrival race, peer writer completion, and closing the completion port only after outstanding I/O drains.
+
+The source contains 14 `CHECK` assertions per run. Existing 2026-12-05 notes record 30 consecutive runs (420 assertions, zero failures); that historical run count was not independently reproduced during this review. This is feasibility evidence only. There is no persistent worker pool, bounded operation registry/admission policy, multiple IOCP worker threads, overlapped connect lifecycle, full disconnect/error matrix, or production shutdown coordinator. See `iocp-transport-design.md`.
+
 ## Required next tests
 
 1. Repeat the native pipe tests on supported Windows versions and under CI.
 2. Exercise synchronous issue failure, partial transfers, broken pipe, peer close, and shutdown with a mixture of normal and canceled operations.
 3. Test cancellation races repeatedly and with multiple concurrent operations.
 4. Add deterministic fault injection for a completion that is delayed beyond the request deadline.
-5. Choose and document the production admission cap and the event-versus-IOCP decision.
+5. Compare the measured IOCP prototype with the per-operation reaper under bounded multi-client load, then choose and document the production admission cap and worker model.
 6. Only then implement the production operation registry and shutdown path in an isolated Broker prototype.
 
 ## Out of scope
 
-- No reusable production transport abstraction, service dispatcher, authenticated request context, persistent shared reaper, or IOCP integration. The current full-frame exchange is test-only and the peer side uses synchronous helpers.
+- No reusable production transport abstraction, service dispatcher, authenticated request context, persistent shared reaper, or IOCP worker/operation lifecycle. The full-frame server-side exchange remains test-only with a synchronous peer; the separate IOCP experiment covers real response frames, REQUEST/ERROR acknowledgement and a bounded four-client test sample, but has no production dispatcher or admission/lifecycle management.
 - No filesystem operation integration.
 - No changes to the existing pinned-read service.
 - No production service installation, persistent service, ACL migration, or workspace deployment.

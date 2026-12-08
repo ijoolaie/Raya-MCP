@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([int]$OverlappedRepeatCount = 5)
+param([int]$OverlappedRepeatCount = 5, [int]$IocpRepeatCount = 5)
 $ErrorActionPreference = 'Stop'
 $testDir = $PSScriptRoot
 $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
@@ -22,7 +22,8 @@ $builds = @(
     'build-read-frame-tests.cmd',
     'build-request-error-tests.cmd',
     'build-message-pipe-frame-transport-tests.cmd',
-    'build-overlapped-message-frame-tests.cmd'
+    'build-overlapped-message-frame-tests.cmd',
+    'build-iocp-message-pipe-transport-tests.cmd'
 )
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logDir = Join-Path $env:TEMP "raya-broker-v2-test-suite-$stamp"
@@ -65,6 +66,15 @@ if (Test-Path -LiteralPath $overlappedExe) {
 }
 
 Write-Host ''
+$iocpExe = Join-Path $testDir 'iocp-message-pipe-transport-tests.exe'
+if (Test-Path -LiteralPath $iocpExe) {
+    for ($i = 1; $i -le $IocpRepeatCount; $i++) {
+        if (-not (Invoke-NativeCheck ("iocp-repeat-" + $i) ('"' + $iocpExe + '"'))) { $failed = $true }
+    }
+} else {
+    $results.Add([pscustomobject]@{ Name='iocp-repeat'; Result='FAIL'; ExitCode=2; Log='' })
+    $failed = $true
+}
 Write-Host '=== CONSOLIDATED SUMMARY ===' -ForegroundColor Cyan
 $results | Format-Table -AutoSize
 $summary = Join-Path $logDir 'summary.csv'

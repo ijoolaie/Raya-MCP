@@ -267,6 +267,14 @@ the final product policy remains an explicit security acceptance question.
 overlapped-message-frame-tests.c adds a real Windows message-mode pipe experiment with FILE_FLAG_OVERLAPPED. It applies one monotonic request deadline and per-frame cap to ACK reads, covers delayed success, deadline sharing, ERROR_MORE_DATA and disconnect, and tests both safe synchronous cancellation drain and heap-owned timeout handoff. On timeout the request transfers the pending OVERLAPPED, event, buffer and pipe HANDLE to a per-operation reaper thread, then returns with a caller-owned completion ticket. The reaper observes terminal completion before closing/freeing resources. The outstanding reaper-operation cap is four; a fifth operation is rejected with ERROR_BUSY. This is a test prototype using one reaper thread per timed-out operation, not a shared persistent reaper or final IOCP architecture. A focused TX/RX test now drives a real response header ACK through the heap-owned overlapped read, then forces a DATA ACK timeout and verifies reaper handoff; the complete server-side TX/RX exchange is now covered by a separate test-only path below; the application/service transport remains unintegrated.
 
 - build-overlapped-message-frame-tests.cmd: 95 assertions for overlapped message-mode reads/writes, complete server-side response/ACK exchange, 256 KiB transfer, write backpressure/cancellation, heap-owned timeout handoff, reaper cleanup, four-operation cap, deadline sharing, ERROR_MORE_DATA and disconnect.
+## IOCP message-pipe transport experiment
+
+`iocp-message-pipe-transport-tests.c` is a separate test-only full-duplex IOCP experiment. It opens both ends of a local message-mode named pipe for overlapped I/O, associates both handles with one completion port, and validates paired write/read completions using distinct completion keys. It exercises both synthetic transport markers and the actual RYA2 RESPONSE_HEADER/DATA/END codec and TX/RX state machine, including per-frame ACK validation.
+
+- `build-iocp-message-pipe-transport-tests.cmd`: 14 assertions for full-duplex exchange, actual RYA2 response framing and sequencing, zero-byte/chunk-plus-one/256 KiB bodies, REQUEST payload round-trip, terminal ERROR and ACK, four concurrent clients sharing one completion port, IOCP wait timeout, targeted cancellation, terminal completion drain, cancel-versus-arrival race, peer writer termination, and completion-port shutdown after drain.
+- Recorded local x64/MSVC evidence dated 2026-12-05: 30 consecutive executions passed (420 assertions, zero failures). This review inspected the source and harness but did not independently reproduce that 30-run claim. A 2026-12-08 rerun attempt stopped before compilation because `cl.exe` was unavailable in the current process.
+- This is not a production worker pool or operation registry. Malformed REQUEST/ERROR payload and sequence cases, bounded multi-request admission, multiple IOCP worker threads, overlapped connect lifecycle, and the complete protocol disconnect/error matrix remain unimplemented. See `iocp-transport-design.md` for ownership rules and remaining gates.
+
 ## Test commands
 
 Run from an x64 Native Tools Command Prompt:
@@ -295,6 +303,7 @@ Run from an x64 Native Tools Command Prompt:
   experiment (123 assertions), including end-to-end READ_FILE, rootless WORKSPACE_ROOTS discovery, and disconnects at four protocol phases.
 - build-overlapped-message-frame-tests.cmd: overlapped message-mode ACK/deadline
   experiment (95 assertions), including full overlapped-server RESPONSE_HEADER/DATA/END plus per-frame ACK exchange for zero-byte, chunk-plus-one and 256 KiB bodies, peer disconnect, write backpressure/cancellation and terminal completion drain.
+- `build-iocp-message-pipe-transport-tests.cmd`: full-duplex IOCP message-pipe transport (14 assertions): marker exchange; RYA2 RESPONSE_HEADER/DATA/END with per-frame ACKs; zero-byte, chunk-plus-one and 256 KiB bodies; REQUEST round-trip; terminal ERROR and ACK; four concurrent clients sharing one completion port; timeout, cancellation/drain, cancel-versus-arrival race and shutdown after drain.
 
 ## Consolidated test runner
 
@@ -306,27 +315,27 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run-all-broker-v2-test
 ```
 
 The runner discovers the latest Visual Studio installation with vswhere,
-initializes the x64 MSVC environment for every build, executes all 13 native
-build/test scripts, and repeats the overlapped message-frame executable five
-additional times. It fails fast per check while continuing the remaining
+initializes the x64 MSVC environment for every build, executes all 14 native
+build/test scripts, and repeats the overlapped message-frame and IOCP executables five
+additional times each. It fails fast per check while continuing the remaining
 checks, writes an individual log per invocation plus a CSV summary under the
 user TEMP directory, and returns a nonzero exit code if any check fails.
-Override the repeat count with `-OverlappedRepeatCount N`.
+Override repeat counts with `-OverlappedRepeatCount N -IocpRepeatCount M`.
 
-2026-12-05 local consolidated run: 18/18 invocations passed (13 suite scripts
-plus five overlapped repeats). Suites that emit machine-readable assertion
-summaries reported at least 1,320 passing assertions and zero failures across
-the 16 logs with explicit assertion totals. Two legacy suites report named
+Recorded 2026-12-05 local consolidated-run evidence: 24/24 invocations passed (14 suite scripts, five overlapped-frame repeats, and five IOCP repeats). Logs were not independently revalidated in this review.
+The IOCP suite's separate 30-run / 420-assertion result is also a historical recorded claim; it was not independently reproduced in this review. Suites that emit machine-readable assertion
+summaries reported at least 1,404 passing assertions and zero failures across
+the 22 logs with explicit assertion totals. Two legacy suites report named
 PASS checks without a numeric aggregate. This is local Windows evidence; CI
-must independently validate the pushed commit.
+must independently validate any future pushed commit.
 
 ## Not yet established
 
 This is not production acceptance. The secure test-only registry now validates
 root and opened-descendant owner/DACL policy, but it does not authenticate callers
-or connect the expected SIDs to a production pipe peer. Remaining work includes wiring the
-persistent heap-owned reaper ownership and full asynchronous frame/ACK integration,
-broader async disconnect/cancellation races, production root configuration and
+or connect the expected SIDs to a production pipe peer. Remaining work includes a bounded production IOCP worker/operation registry,
+request/peer authentication, full async disconnect/cancellation races, production
+root configuration and
 request identity binding, directory enumeration consistency under concurrent
 mutation, write/edit/move semantics, broader adversarial race testing, and a
 decision on the residual hard-link mutation behavior. None of the native I/O,
