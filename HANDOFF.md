@@ -1,6 +1,6 @@
 # Raya MCP — Project Handoff
 
-**Updated:** 2026-12-07
+**Updated:** 2026-12-08
 **Scope:** Raya MCP and directly dependent modules only
 **Canonical local root:** `C:\Users\Ali\local-mcp-bridge`
 **Remote:** `https://github.com/ijoolaie/Raya-MCP`
@@ -23,6 +23,8 @@
 AI-Employee is a separate product/repository. It is explicitly out of scope and must not be imported, merged, reorganized, or treated as a Raya MCP module.
 
 Detailed binding decisions: [docs/PROJECT-DECISIONS-2026-12-05.md](docs/PROJECT-DECISIONS-2026-12-05.md).
+
+**Current binding priority (2026-12-08):** consolidation and exact Local/Remote synchronization take precedence over feature or research work. Follow [the clean-baseline and history-preservation decision](docs/PROJECT-DECISIONS-2026-12-08.md): establish one clean Local baseline, preserve all prior folders/worktrees as history, then reconcile Local and Remote with exact SHA evidence. Do not resume optional prototypes until the user explicitly changes this priority.
 
 ## 2. Product composition
 

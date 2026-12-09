@@ -74,3 +74,4 @@ raya-admin-panel/panel-config.json.backup-*
 *.dpapi
 panel-token.txt
 *.tar.gz
+raya-admin-panel/mcp-endpoints.json
