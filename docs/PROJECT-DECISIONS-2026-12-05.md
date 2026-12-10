@@ -65,3 +65,29 @@ This record captures the user's binding execution decisions for the current Raya
 - The isolated readiness branch must remain based on the verified `origin/main` SHA and be submitted through a Draft PR. Do not write into the original dirty checkout until its pre-existing edits have been separately inventoried and preserved.
 - Clean-machine first-run remains NOT RUN until a disposable Windows profile/VM is available. Never substitute the currently connected live MCP runtime for clean-machine acceptance.
 - The seven open Draft PRs #15–#20 and #28 remain research-only. Passing research CI is not a reason to merge them or claim Production Broker acceptance.
+
+
+## 10. Mandatory phase-end synchronization and documentation update — 2026-12-09
+
+This is a binding, ongoing execution decision for every subsequent project phase and work stage:
+
+1. A phase/stage is not closed merely because its implementation or tests are complete. Before moving forward, record its actual outcome, accepted deliverables, test/acceptance evidence, skipped or blocked checks, residual risks, and the exact next action.
+2. At the end of **every** phase/stage, update the relevant project records before starting the next one. At minimum reconcile root `PROJECT-STATUS.md`, `docs/PROJECT-ROADMAP.md`, and root `HANDOFF.md`; update this decision record whenever a binding decision changes. Update design, implementation, parity, operations, and user documentation when the delivered behavior or evidence affects them.
+3. The handoff must identify what is verified, what is only implemented or historical, what remains NOT RUN / blocked / not accepted, dependencies, constraints, and the next phase's entry point.
+4. Synchronization is a separate required closeout item, not an assumption: inspect Git status and diff; account for every changed/untracked file; verify the intended local branch and commit; then reconcile the relevant remote PR/branch and resulting GitHub `main` SHA through the normal reviewed process. Record exact SHAs, PR/merge identifiers, CI results, and any pending state.
+5. Never claim local/remote synchronization while documentation or code changes remain uncommitted, an intended PR remains unmerged, or the resulting remote SHA has not been verified. Clearly label such work as local-only / pending synchronization.
+6. Do not create a separate PR solely for a trivial CI-result note; batch related documentation checkpoints where safe, while still completing and recording synchronization at each phase boundary.
+7. Preserve historical records. Add a dated current checkpoint or superseding section rather than silently rewriting historical evidence. Do not delete or overwrite unrelated work to make synchronization easier.
+8. If a required synchronization or documentation update is blocked, keep the phase open or explicitly mark its closeout as pending; do not silently proceed as though it were complete.
+
+**Required phase-end checklist:**
+- [ ] Acceptance outcome and evidence recorded.
+- [ ] Blocked/skipped checks and residual risks recorded.
+- [ ] `PROJECT-STATUS.md`, `PROJECT-ROADMAP.md`, and `HANDOFF.md` reconciled.
+- [ ] Relevant decision/design/implementation/user docs updated.
+- [ ] Git diff reviewed; every changed/untracked file accounted for; no secrets or unrelated files.
+- [ ] Local branch/commit state verified.
+- [ ] Remote PR/branch/merge and final `main` SHA verified, or explicitly marked pending with reason.
+- [ ] Next action and entry constraints handed off before work resumes.
+
+This rule supplements the existing execution policy and remains in force after the current consolidation closeout.

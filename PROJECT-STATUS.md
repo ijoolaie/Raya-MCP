@@ -1,4 +1,23 @@
 # Raya MCP Stack — Integration Status
+## Authoritative checkpoint — 2026-12-09
+
+**Canonical CLEAN checkout:** `C:\Users\Ali\Raya-MCP-Local-20261208`
+**Runtime checkout:** `C:\Users\Ali\Raya-MCP-Runtime-20261208`
+**Branch / HEAD:** `main` @ `69acb0120fe6f303ee6e8e324420878cd648f962`
+**Remote:** `origin/main` verified at the same SHA by the 2026-12-09 closeout record.
+**Evidence source:** [Final integration closeout](docs/FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md).
+
+- The clean-baseline and Local/GitHub synchronization objective is complete. The CLEAN baseline, Runtime checkout, and Admin Panel integration are distinct; Runtime is not automatically synchronized from CLEAN.
+- The closeout records successful CLEAN integrated tests, lint/syntax checks, and `git diff --check`; it also records a successful isolated CLEAN Admin Panel connection to both CLEAN and Runtime MCP endpoints. These are recorded evidence, not a claim of production acceptance.
+- Current working-tree observation before this documentation reconciliation: `main...origin/main`, with `docs/FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md` as the sole untracked file. The report is intentionally not yet committed or pushed. This reconciliation has created local documentation modifications; remote synchronization is therefore pending until a reviewed commit/PR is approved and merged.
+- Release state remains bounded: published v0.1.0 packages and hosted Registry consumer acceptance are recorded; clean-machine first-run acceptance is NOT RUN; external MCP-client setup, package access review, release notes, and upgrade/rollback remain open. Native Broker Gate E/F remain blocked/not accepted; Stage 5.20 is incomplete; Phase 1 is not accepted; Production is NO-GO.
+- Open Draft research PRs #15–#20 and #28 remain unmerged. CI success is not production acceptance. No feature work or research promotion is authorized by this checkpoint.
+- Next action: review the completed documentation-only diff and Git status, then prepare synchronization through the normal reviewed Git process. After that, assess availability of a disposable Windows profile/VM before attempting the published-package first-run acceptance. Do not use the live Runtime or active user profile as a substitute.
+
+**Status vocabulary:** verified repository state is distinguished from historical evidence and pending acceptance. No test is marked passed unless its result is recorded in the dated closeout or a new execution record.
+
+
+
 
 **Review date:** 2026-12-07
 

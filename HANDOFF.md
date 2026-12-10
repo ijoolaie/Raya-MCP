@@ -1,4 +1,20 @@
 # Raya MCP — Project Handoff
+## Authoritative checkpoint — 2026-12-09
+
+**Authoritative baseline:** CLEAN checkout `C:\Users\Ali\Raya-MCP-Local-20261208`; branch `main`; HEAD `69acb0120fe6f303ee6e8e324420878cd648f962`; `origin/main` matched this SHA at the closeout checkpoint. Runtime remains separate at `C:\Users\Ali\Raya-MCP-Runtime-20261208`. The detailed evidence is in [FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md](docs/FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md).
+
+**Completed:** clean baseline and Local/GitHub mainline synchronization; CLEAN tests/lint/syntax and diff check as recorded in the closeout; isolated CLEAN Admin Panel connectivity to both CLEAN and Runtime endpoints; preservation of prior history and research work. This is repository consolidation acceptance only, not production acceptance.
+
+**Current local state:** before this documentation update, `git status` showed `main...origin/main` and the closeout report as the only untracked file. The report has not been committed/pushed. The status/roadmap/handoff/decision updates now being made are local documentation changes; remote synchronization remains pending.
+
+**Open gates:** clean-machine first-run acceptance (NOT RUN), package visibility/access review, external MCP-client setup, release notes, upgrade/rollback. Native Broker Gate E/F remain blocked/not accepted; Stage 5.20 incomplete; Phase 1 not accepted; Production NO-GO. Draft PRs #15–#20 and #28 remain unmerged research.
+
+**Next action:** review the documentation-only diff and local Git status. Then, only through the normal reviewed Git process and with explicit authorization, commit/PR/merge and verify exact local/remote SHA plus CI. After synchronization, check for a disposable Windows profile/VM and perform the first-run protocol only there. If no disposable environment is available, leave the acceptance NOT RUN and record the blocker.
+
+**Constraints:** no feature development; no merging research PRs; no live Runtime/panel/tunnel/credential/ACL/config changes; no deleting/resetting/cleaning/pruning historical work; no force-push. Never treat a planned or blocked test as passed.
+
+
+
 
 **Updated:** 2026-12-08
 **Scope:** Raya MCP and directly dependent modules only

@@ -1,4 +1,21 @@
 # Project Roadmap — Raya Local MCP Bridge
+## Authoritative checkpoint — 2026-12-09
+
+The consolidation closeout is recorded in [FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md](FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md). The canonical CLEAN checkout is `C:\Users\Ali\Raya-MCP-Local-20261208`, branch `main`, HEAD and `origin/main` at `69acb0120fe6f303ee6e8e324420878cd648f962` at the closeout checkpoint. The report itself was the sole untracked file before this documentation reconciliation; these new documentation edits are local and not yet committed or remotely synchronized.
+
+**Current sequence (evidence-based):**
+1. **Completed:** reconciled current status, roadmap, handoff, and binding decisions against the 2026-12-09 closeout; historical snapshots remain intact.
+2. Review the documentation-only diff, verify no unrelated files or secrets are included, and record the resulting local Git state.
+3. Synchronize through the normal reviewed commit/PR/merge path only when explicitly authorized; then verify local `main`, `origin/main`, and GitHub `main` exact SHA and record CI outcome. No force-push or destructive Git operation.
+4. Only after documentation synchronization, check whether a disposable Windows profile/VM is available for the documented first-run acceptance. If unavailable, retain the status as NOT RUN; do not substitute the live user profile or Runtime.
+5. Continue the release gates in order: package visibility/access review, external MCP-client setup, release notes, and upgrade/rollback evidence. Keep Native Broker research separate and Production NO-GO until its own gates are accepted.
+
+**Current gate boundary:** v0.1.0 packages are published and hosted Registry consumer acceptance is recorded as passed. Clean-machine first-run is NOT RUN. External client setup, package access review, release notes, and upgrade/rollback remain open. Gate E/F remain blocked/not accepted; Stage 5.20 is incomplete; Phase 1 is not accepted; Production is NO-GO. See the dated closeout and readiness evidence for exact scope.
+
+**Phase-boundary rule:** no phase is complete until its acceptance evidence and limitations are recorded, relevant documentation is synchronized, and the next handoff is explicit. At every phase end, record local/remote synchronization status separately; never call it synchronized while changes remain uncommitted or unmerged.
+
+
+
 
 Last updated: 2026-12-07
 Authority: this file defines phase sequence and gates; root `PROJECT-STATUS.md` is the current delivery snapshot; root `HANDOFF.md` is the current authoritative continuation handoff; `docs/archive/HANDOFF-HISTORY-2026-12-05.md` preserves the previous chronological handoff history; `docs/CURRENT-STATUS.md` is a historical engineering log.
