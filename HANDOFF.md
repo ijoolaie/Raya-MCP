@@ -5,8 +5,8 @@
 - Updated `packages/raya-bridge/src/admin-panel/index.html` so the dashboard port card and health footer use the server-injected `__PANEL_PORT__` placeholder instead of hard-coded `8766`.
 - `server.mjs` already injects the actual configured port with `replaceAll("__PANEL_PORT__", String(PORT))`; no server, launcher, tunnel, token, credential, or port configuration was changed.
 - Static verification: both hard-coded `8766` labels are absent; the two new placeholders plus the existing About-page placeholder are present. `node --check` on `server.mjs` and `git diff --check` passed.
-- Runtime/browser refresh acceptance is still pending. The running MCP panel should be refreshed to verify `8767`; the legacy TheLord panel is a separate source/runtime and is not changed by this CLEAN file edit.
-- Committed and pushed on `fix/admin-panel-dynamic-port-label-20261210`; local and remote branch SHA both equal `5ebd197c94e7bf3ab2e076758a96e429c850f6ca`. PR creation/merge and CI verification remain pending.
+- Runtime/browser refresh acceptance: **CONFIRMED by user on 2026-12-10**. After `Ctrl+R`, the MCP panel correctly displays `8767`; this confirms the dynamic port label in the running MCP panel. The legacy TheLord panel remains a separate source/runtime and was not changed by this CLEAN file edit.
+- Latest documentation/code branch: `fix/admin-panel-dynamic-port-label-20261210`; local and remote branch SHA both equal `91401d8c6049c5e8b395d2f83be4d46468922dc3`; working tree clean. PR creation/merge and CI verification remain pending.
 
 ## Authoritative checkpoint — 2026-12-09
 
