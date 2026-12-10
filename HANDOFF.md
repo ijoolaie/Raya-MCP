@@ -5,7 +5,7 @@
 
 **Completed:** clean baseline and Local/GitHub mainline synchronization; CLEAN tests/lint/syntax and diff check as recorded in the closeout; isolated CLEAN Admin Panel connectivity to both CLEAN and Runtime endpoints; preservation of prior history and research work. This is repository consolidation acceptance only, not production acceptance.
 
-**Current local state:** before this documentation update, `git status` showed `main...origin/main` and the closeout report as the only untracked file. The report has not been committed/pushed. The status/roadmap/handoff/decision updates now being made are local documentation changes; remote synchronization remains pending.
+**Initial reconciliation snapshot (before PR #63):** `git status` showed `main...origin/main` and the closeout report as the only untracked file. At that point, the report and status/roadmap/handoff/decision updates were local documentation changes and remote synchronization was pending. The subsequent PR #63 synchronization state is recorded in the dated checkpoint below.
 
 **Open gates:** clean-machine first-run acceptance (NOT RUN), package visibility/access review, external MCP-client setup, release notes, upgrade/rollback. Native Broker Gate E/F remain blocked/not accepted; Stage 5.20 incomplete; Phase 1 not accepted; Production NO-GO. Draft PRs #15–#20 and #28 remain unmerged research.
 
