@@ -1,4 +1,13 @@
 # Raya MCP — Project Handoff
+
+## Operational update — 2026-12-10: Admin Panel port label
+
+- Updated `packages/raya-bridge/src/admin-panel/index.html` so the dashboard port card and health footer use the server-injected `__PANEL_PORT__` placeholder instead of hard-coded `8766`.
+- `server.mjs` already injects the actual configured port with `replaceAll("__PANEL_PORT__", String(PORT))`; no server, launcher, tunnel, token, credential, or port configuration was changed.
+- Static verification: both hard-coded `8766` labels are absent; the two new placeholders plus the existing About-page placeholder are present. `node --check` on `server.mjs` and `git diff --check` passed.
+- Runtime/browser refresh acceptance is still pending. The running MCP panel should be refreshed to verify `8767`; the legacy TheLord panel is a separate source/runtime and is not changed by this CLEAN file edit.
+- Git synchronization is pending until the reviewed commit/push and remote SHA/CI are verified.
+
 ## Authoritative checkpoint — 2026-12-09
 
 **Authoritative baseline:** CLEAN checkout `C:\Users\Ali\Raya-MCP-Local-20261208`; branch `main`; HEAD `69acb0120fe6f303ee6e8e324420878cd648f962`; `origin/main` matched this SHA at the closeout checkpoint. Runtime remains separate at `C:\Users\Ali\Raya-MCP-Runtime-20261208`. The detailed evidence is in [FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md](docs/FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md).

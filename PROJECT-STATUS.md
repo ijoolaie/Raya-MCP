@@ -1,4 +1,13 @@
 # Raya MCP Stack — Integration Status
+
+## Operational update — 2026-12-10: Admin Panel port label
+
+- The CLEAN Admin Panel HTML now renders the configured panel port dynamically in the dashboard card and health footer; the prior hard-coded `8766` values were replaced with `__PANEL_PORT__`.
+- The existing server-side HTML response already substitutes the actual `PORT` value. No runtime configuration or active process was changed.
+- Static checks passed: no hard-coded `8766` remains in those two labels; placeholder counts are correct; `node --check` and `git diff --check` passed.
+- Browser verification after refreshing the MCP panel remains pending. This edit affects the CLEAN panel source used by the isolated MCP launcher, not the separate Legacy TheLord panel.
+- Local/remote synchronization remains pending until a reviewed commit/push and exact SHA/CI verification.
+
 ## Authoritative checkpoint — 2026-12-09
 
 **Canonical CLEAN checkout:** `C:\Users\Ali\Raya-MCP-Local-20261208`
