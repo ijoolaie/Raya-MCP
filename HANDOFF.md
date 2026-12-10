@@ -425,10 +425,9 @@ Do not repeat already-recorded prototype tests merely to recreate evidence. Next
 
 ## GitHub synchronization checkpoint — 2026-12-10
 
-- Documentation commits: `53e6f02ff324b94a8eda7d186a6801e35fa8077c` and `7dcb63cf7b48aa6b4bf3ed4d6ab2fac7c89df570`.
 - Review PR: [#63](https://github.com/ijoolaie/Raya-MCP/pull/63), Ready for review / OPEN; branch `docs/phase-end-sync-closeout-20261210`.
-- Verified PR head SHA: `7dcb63cf7b48aa6b4bf3ed4d6ab2fac7c89df570`; PR base `main` SHA: `69acb0120fe6f303ee6e8e324420878cd648f962`.
-- CI run `48481412837` (`Windows / Node.js 22`): SUCCESS; all steps completed successfully.
-- GitHub reports merge state `CLEAN` and mergeability `MERGEABLE`. The PR has not been merged; `main` remains unchanged.
-- Local working tree is clean; local HEAD and pushed PR branch both match `7dcb63cf7b48aa6b4bf3ed4d6ab2fac7c89df570`.
+- PR base `main` was verified at `69acb0120fe6f303ee6e8e324420878cd648f962` for this review cycle. The live PR page is authoritative for the current head SHA and commit list; these values are not duplicated here to avoid a stale self-referential checkpoint.
+- The Windows / Node.js 22 CI check passed for the reviewed PR revision. GitHub Actions automatically reruns checks when the documentation branch is updated; the live PR check is authoritative for the latest revision.
+- At the last live review, GitHub reported merge state `CLEAN` and mergeability `MERGEABLE`. The PR has not been merged; `main` remains unchanged.
+- The local branch tracks the pushed PR branch; the working tree was clean after the documentation-only updates.
 - Next action: obtain/complete review and merge only through the approved process; then verify the resulting `main` SHA and post-merge CI before closing this phase.
