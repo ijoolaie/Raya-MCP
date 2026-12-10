@@ -1,12 +1,13 @@
 # Raya MCP — Project Handoff
 
-## Operational update — 2026-12-10: Admin Panel port label
+## Operational update — 2026-12-10: Admin Panel port label (CLOSED)
 
 - Updated `packages/raya-bridge/src/admin-panel/index.html` so the dashboard port card and health footer use the server-injected `__PANEL_PORT__` placeholder instead of hard-coded `8766`.
 - `server.mjs` already injects the actual configured port with `replaceAll("__PANEL_PORT__", String(PORT))`; no server, launcher, tunnel, token, credential, or port configuration was changed.
-- Static verification: both hard-coded `8766` labels are absent; the two new placeholders plus the existing About-page placeholder are present. `node --check` on `server.mjs` and `git diff --check` passed.
-- Runtime/browser refresh acceptance: **CONFIRMED by user on 2026-12-10**. After `Ctrl+R`, the MCP panel correctly displays `8767`; this confirms the dynamic port label in the running MCP panel. The legacy TheLord panel remains a separate source/runtime and was not changed by this CLEAN file edit.
-- Latest documentation/code branch: `fix/admin-panel-dynamic-port-label-20261210`; local and remote branch SHA both equal `91401d8c6049c5e8b395d2f83be4d46468922dc3`; working tree clean. PR creation/merge and CI verification remain pending.
+- Static verification passed: both hard-coded `8766` labels are absent; the two new placeholders plus the existing About-page placeholder are present. `node --check` on `server.mjs` and `git diff --check` passed.
+- Runtime/browser refresh acceptance: **CONFIRMED by user on 2026-12-10**. After `Ctrl+R`, the isolated MCP panel correctly displays `8767`; the separate legacy TheLord panel/source was not changed.
+- PR #64 was squash-merged to `main` at `24efc1561ba06cd0aa818db9e6dd4fa8aa57bdb2` on 2026-12-10. PR-head CI run `48618411041` passed; post-merge `main` CI run `48619594969` also passed all Windows / Node.js 22 steps, including modular package boundary/clean-install verification and MCP/format tests.
+- CLEAN checkout `C:\Users\Ali\Raya-MCP-Local-20261208` was fast-forwarded with `git pull --ff-only origin main`; verified `HEAD == origin/main == 24efc1561ba06cd0aa818db9e6dd4fa8aa57bdb2`, working tree clean. Feature branch `fix/admin-panel-dynamic-port-label-20261210` remains preserved at `9b7827cbe6799960ba3c59b1eef0f6cf8c27d7e1`.
 
 ## Authoritative checkpoint — 2026-12-09
 

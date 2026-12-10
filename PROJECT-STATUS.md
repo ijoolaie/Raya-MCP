@@ -6,7 +6,8 @@
 - The existing server-side HTML response already substitutes the actual `PORT` value. No runtime configuration or active process was changed.
 - Static checks passed: no hard-coded `8766` remains in those two labels; placeholder counts are correct; `node --check` and `git diff --check` passed.
 - Browser verification was confirmed by the user on 2026-12-10: after `Ctrl+R`, the MCP panel correctly displays `8767`. This edit affects the CLEAN panel source used by the isolated MCP launcher, not the separate Legacy TheLord panel.
-- Latest commit on `fix/admin-panel-dynamic-port-label-20261210` is `91401d8c6049c5e8b395d2f83be4d46468922dc3`; local and remote branch SHA match and the code branch was clean at that checkpoint. PR creation/merge and CI verification remain pending.
+- PR #64 was squash-merged to `main` at `24efc1561ba06cd0aa818db9e6dd4fa8aa57bdb2`. PR-head CI run `48618411041` and post-merge `main` CI run `48619594969` both passed all Windows / Node.js 22 steps, including modular package boundary/clean-install verification and MCP/format tests.
+- CLEAN checkout `C:\Users\Ali\Raya-MCP-Local-20261208` was fast-forwarded with `git pull --ff-only origin main`; verified local `HEAD == origin/main == 24efc1561ba06cd0aa818db9e6dd4fa8aa57bdb2` and clean working tree. Feature branch `fix/admin-panel-dynamic-port-label-20261210` remains preserved at `9b7827cbe6799960ba3c59b1eef0f6cf8c27d7e1`.
 
 ## Authoritative checkpoint — 2026-12-09
 
