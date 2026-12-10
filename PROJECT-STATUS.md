@@ -6,7 +6,7 @@
 - The existing server-side HTML response already substitutes the actual `PORT` value. No runtime configuration or active process was changed.
 - Static checks passed: no hard-coded `8766` remains in those two labels; placeholder counts are correct; `node --check` and `git diff --check` passed.
 - Browser verification after refreshing the MCP panel remains pending. This edit affects the CLEAN panel source used by the isolated MCP launcher, not the separate Legacy TheLord panel.
-- Local/remote synchronization remains pending until a reviewed commit/push and exact SHA/CI verification.
+- The fix is committed and pushed on `fix/admin-panel-dynamic-port-label-20261210`; local and remote branch SHA match at `5ebd197c94e7bf3ab2e076758a96e429c850f6ca`. PR creation/merge and CI verification remain pending.
 
 ## Authoritative checkpoint — 2026-12-09
 

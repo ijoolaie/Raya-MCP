@@ -6,7 +6,7 @@
 - `server.mjs` already injects the actual configured port with `replaceAll("__PANEL_PORT__", String(PORT))`; no server, launcher, tunnel, token, credential, or port configuration was changed.
 - Static verification: both hard-coded `8766` labels are absent; the two new placeholders plus the existing About-page placeholder are present. `node --check` on `server.mjs` and `git diff --check` passed.
 - Runtime/browser refresh acceptance is still pending. The running MCP panel should be refreshed to verify `8767`; the legacy TheLord panel is a separate source/runtime and is not changed by this CLEAN file edit.
-- Git synchronization is pending until the reviewed commit/push and remote SHA/CI are verified.
+- Committed and pushed on `fix/admin-panel-dynamic-port-label-20261210`; local and remote branch SHA both equal `5ebd197c94e7bf3ab2e076758a96e429c850f6ca`. PR creation/merge and CI verification remain pending.
 
 ## Authoritative checkpoint — 2026-12-09
 
