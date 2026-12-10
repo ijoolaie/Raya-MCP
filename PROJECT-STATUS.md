@@ -1,4 +1,23 @@
 # Raya MCP Stack — Integration Status
+## Authoritative checkpoint — 2026-12-09
+
+**Canonical CLEAN checkout:** `C:\Users\Ali\Raya-MCP-Local-20261208`
+**Runtime checkout:** `C:\Users\Ali\Raya-MCP-Runtime-20261208`
+**Branch / HEAD:** `main` @ `69acb0120fe6f303ee6e8e324420878cd648f962`
+**Remote:** `origin/main` verified at the same SHA by the 2026-12-09 closeout record.
+**Evidence source:** [Final integration closeout](docs/FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md).
+
+- The clean-baseline and Local/GitHub synchronization objective is complete. The CLEAN baseline, Runtime checkout, and Admin Panel integration are distinct; Runtime is not automatically synchronized from CLEAN.
+- The closeout records successful CLEAN integrated tests, lint/syntax checks, and `git diff --check`; it also records a successful isolated CLEAN Admin Panel connection to both CLEAN and Runtime MCP endpoints. These are recorded evidence, not a claim of production acceptance.
+- Initial working-tree observation before this documentation reconciliation: `main...origin/main`, with `docs/FINAL-INTEGRATION-CLOSEOUT-2026-12-09.md` as the sole untracked file. At that initial checkpoint the report and reconciliation edits were not yet committed or pushed. Their subsequent reviewed synchronization state is recorded in the 2026-12-10 GitHub checkpoint below.
+- Release state remains bounded: published v0.1.0 packages and hosted Registry consumer acceptance are recorded; clean-machine first-run acceptance is NOT RUN; external MCP-client setup, package access review, release notes, and upgrade/rollback remain open. Native Broker Gate E/F remain blocked/not accepted; Stage 5.20 is incomplete; Phase 1 is not accepted; Production is NO-GO.
+- Open Draft research PRs #15–#20 and #28 remain unmerged. CI success is not production acceptance. No feature work or research promotion is authorized by this checkpoint.
+- Next action: review the completed documentation-only diff and Git status, then prepare synchronization through the normal reviewed Git process. After that, assess availability of a disposable Windows profile/VM before attempting the published-package first-run acceptance. Do not use the live Runtime or active user profile as a substitute.
+
+**Status vocabulary:** verified repository state is distinguished from historical evidence and pending acceptance. No test is marked passed unless its result is recorded in the dated closeout or a new execution record.
+
+
+
 
 **Review date:** 2026-12-07
 
@@ -283,3 +302,12 @@ Formal disposition remains: Gate D COMPLETE — NO ACTION APPROVED; Gate E BLOCK
 - Stage 5 remains NOT ACCEPTED: Stage 5.20 INCOMPLETE, Gate E BLOCKED, Gate F BLOCKED / NOT ACCEPTED, Phase 1 NOT ACCEPTED, Production NO-GO. No risky acceptance scripts were executed.
 - This follow-up is documentation-only. No runtime/source, feature, test, build, acceptance-gate, or dirty-worktree changes were made.
 - Canonical checkout risk finding: `security/hardlink-alias-policy-probe` is at `017f08f`, with 43 commits present on `origin/main` but absent from this branch and 9 branch-only commits; its working tree also has 30 tracked modifications and 119 untracked paths. Its uncommitted `start-mcp-stdio.cmd` change sets `MCP_ENABLE_POWERSHELL=true`. The corresponding tool implementation explicitly describes arbitrary PowerShell as running with the MCP server user's permissions and not as a sandbox. The launcher change's comment claims user approval, but this review has not independently established that approval. Do not launch this modified script or merge that change until explicit authorization and a focused security review are recorded.
+
+## GitHub synchronization checkpoint — 2026-12-10
+
+- Review PR: [#63](https://github.com/ijoolaie/Raya-MCP/pull/63), Ready for review / OPEN; branch `docs/phase-end-sync-closeout-20261210`.
+- PR base `main` was verified at `69acb0120fe6f303ee6e8e324420878cd648f962` for this review cycle. The live PR page is authoritative for the current head SHA and commit list; these values are not duplicated here to avoid a stale self-referential checkpoint.
+- The Windows / Node.js 22 CI check passed for the reviewed PR revision. GitHub Actions automatically reruns checks when the documentation branch is updated; the live PR check is authoritative for the latest revision.
+- At the last live review, GitHub reported merge state `CLEAN` and mergeability `MERGEABLE`. The PR has not been merged; `main` remains unchanged.
+- The local branch tracks the pushed PR branch; the working tree was clean after the documentation-only updates.
+- Next action: obtain/complete review and merge only through the approved process; then verify the resulting `main` SHA and post-merge CI before closing this phase.
